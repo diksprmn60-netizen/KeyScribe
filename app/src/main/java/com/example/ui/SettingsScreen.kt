@@ -134,6 +134,8 @@ fun SettingsScreen(
     var feedUrlDraft by remember(settings.updateFeedUrl) { mutableStateOf(settings.updateFeedUrl) }
     var backupBanner by remember { mutableStateOf<String?>(null) }
     var overlayNotice by remember { mutableStateOf<String?>(null) }
+    var trackpadHeightDraft by remember(settings.trackpadHeightDp) { mutableStateOf(settings.trackpadHeightDp.toFloat()) }
+    var trackpadWidthDraft by remember(settings.trackpadWidthFraction) { mutableStateOf(settings.trackpadWidthFraction) }
     var showPacksDialog by remember { mutableStateOf(false) }
     var packsNotice by remember { mutableStateOf<String?>(null) }
     val hasOverlayPermission = Settings.canDrawOverlays(context)
@@ -648,8 +650,9 @@ fun SettingsScreen(
                     Text("${settings.trackpadHeightDp} dp", fontFamily = MonoFontFamily, fontSize = 12.sp, color = colors.primary)
                 }
                 Slider(
-                    value = settings.trackpadHeightDp.toFloat(),
-                    onValueChange = { scope.launch { settingsRepository.setTrackpadHeightDp(it.toInt()) } },
+                    value = trackpadHeightDraft,
+                    onValueChange = { trackpadHeightDraft = it },
+                    onValueChangeFinished = { scope.launch { settingsRepository.setTrackpadHeightDp(trackpadHeightDraft.toInt()) } },
                     valueRange = 140f..280f,
                 )
             }
@@ -659,8 +662,9 @@ fun SettingsScreen(
                     Text("${(settings.trackpadWidthFraction * 100).toInt()}%", fontFamily = MonoFontFamily, fontSize = 12.sp, color = colors.primary)
                 }
                 Slider(
-                    value = settings.trackpadWidthFraction,
-                    onValueChange = { scope.launch { settingsRepository.setTrackpadWidthFraction(it) } },
+                    value = trackpadWidthDraft,
+                    onValueChange = { trackpadWidthDraft = it },
+                    onValueChangeFinished = { scope.launch { settingsRepository.setTrackpadWidthFraction(trackpadWidthDraft) } },
                     valueRange = 0.65f..1.0f,
                 )
             }
