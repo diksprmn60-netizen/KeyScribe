@@ -6,6 +6,8 @@ The GitHub Actions workflow in `.github/workflows/android-ci.yml` runs unit test
 
 The workflow uses Node.js 24-compatible GitHub Actions releases (checkout v7, setup-java v6, setup-gradle v6, setup-android v4, and upload-artifact v7). It uses Gradle 9.3.1 directly because this repository currently does not contain the Gradle wrapper scripts or wrapper JAR. The build job creates an ephemeral debug keystore; it is not committed or retained as a repository secret.
 
+Android API 37's SDK package is named `platforms;android-37.0` (the minor API level is explicitly pinned to 0 in `app/build.gradle.kts`). Do not use `platforms;android-37`: that package identifier is not published.
+
 ## Firebase configuration
 
 `app/google-services.json` is intentionally ignored by Git. For a CI build that needs a real Firebase project, add a repository Actions secret named `GOOGLE_SERVICES_JSON` containing the complete JSON file contents. The workflow writes it only into the ephemeral runner workspace.
@@ -19,7 +21,7 @@ Do not commit:
 
 ## Local debug build
 
-Install JDK 17 and Android SDK platform 37. Android Gradle Plugin will resolve the compatible Android Build Tools version. Generate a local debug keystore at the repository root (or use a secure local signing setup) before invoking the current debug signing configuration:
+Install JDK 17 and Android SDK platform 37.0. Android Gradle Plugin will resolve the compatible Android Build Tools version. Generate a local debug keystore at the repository root (or use a secure local signing setup) before invoking the current debug signing configuration:
 
 ```bash
  keytool -genkeypair -v -keystore debug.keystore \
