@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.outlined.PushPin
@@ -269,7 +269,7 @@ fun CompactLiveMiniBar(
                 modifier = Modifier.testTag("ime_minibar_popout"),
             ) {
                 Icon(
-                    Icons.Filled.OpenInNew,
+                    Icons.AutoMirrored.Filled.OpenInNew,
                     contentDescription = "Pop out floating window",
                     tint = if (state.isOverlayActive) palette.accent else palette.keySubText,
                     modifier = Modifier.size(16.dp),
