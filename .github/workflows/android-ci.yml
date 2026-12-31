@@ -73,8 +73,48 @@ jobs:
       - name: Verify version metadata
         run: bash scripts/verify-version.sh
 
+      - name: Cache Robolectric SDK 35 runtime
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented/15-robolectric-13954326-i7
+          key: ${{ runner.os }}-robolectric-4.16.1-sdk35-13954326-i7
+
+      - name: Pre-fetch Robolectric SDK 35 runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROBO_VERSION="15-robolectric-13954326-i7"
+          ROBO_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/${ROBO_VERSION}"
+          BASE_URL="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/${ROBO_VERSION}"
+          mkdir -p "${ROBO_DIR}"
+
+          if [ -s "${ROBO_DIR}/android-all-instrumented-${ROBO_VERSION}.jar" ]; then
+            if ! unzip -tq "${ROBO_DIR}/android-all-instrumented-${ROBO_VERSION}.jar" >/dev/null 2>&1; then
+              echo "Cached Robolectric JAR failed integrity check; re-downloading."
+              rm -f "${ROBO_DIR}/android-all-instrumented-${ROBO_VERSION}.jar"
+            fi
+          fi
+
+          for ext in pom pom.sha512 jar jar.sha512; do
+            FILE="android-all-instrumented-${ROBO_VERSION}.${ext}"
+            if [ ! -s "${ROBO_DIR}/${FILE}" ]; then
+              echo "Downloading ${FILE}..."
+              curl --fail --location --silent --show-error \
+                --retry 5 --retry-delay 5 --retry-all-errors \
+                --connect-timeout 30 --max-time 300 \
+                -o "${ROBO_DIR}/${FILE}.tmp" \
+                "${BASE_URL}/${FILE}"
+              mv "${ROBO_DIR}/${FILE}.tmp" "${ROBO_DIR}/${FILE}"
+            fi
+          done
+          unzip -tq "${ROBO_DIR}/android-all-instrumented-${ROBO_VERSION}.jar" >/dev/null
+          echo "ROBOLECTRIC_DEP_DIR=${ROBO_DIR}" >> "$GITHUB_ENV"
+
       - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest --stacktrace
+        run: |
+          gradle --no-daemon testDebugUnitTest --stacktrace \
+            -Drobolectric.offline=true \
+            -Drobolectric.dependency.dir="${ROBOLECTRIC_DEP_DIR}"
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug --stacktrace

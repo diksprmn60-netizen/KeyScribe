@@ -77,6 +77,26 @@ class KeyScribeImeService : InputMethodService() {
 
     private var latestSettings by mutableStateOf(KeyboardSettings())
     private var sessionInfo by mutableStateOf(InputSessionInfo(hasEditableFocus = false))
+    private var clipboardManager: ClipboardManager? = null
+    private val autoSaveClipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (!latestSettings.clipboardHistoryEnabled ||
+            latestSettings.incognitoMode ||
+            sessionInfo.isPasswordField ||
+            sessionInfo.isIncognitoField
+        ) {
+            return@OnPrimaryClipChangedListener
+        }
+        val result = clipboardVault.captureFromSystemClipboardDetailed()
+        if (result is com.example.data.ClipboardReadResult.Text) {
+            serviceScope.launch {
+                clipboardVault.saveTextAuto(
+                    rawText = result.value,
+                    historyEnabled = latestSettings.clipboardHistoryEnabled && !latestSettings.incognitoMode,
+                    isSensitive = false,
+                )
+            }
+        }
+    }
     private var initialModeOverride by mutableStateOf<KeyboardMode?>(null)
     private var currentSurfaceMode by mutableStateOf(KeyboardSurfaceMode.FULL)
     private var requestedSurfaceMode by mutableStateOf<KeyboardSurfaceMode?>(null)
@@ -420,6 +440,8 @@ class KeyScribeImeService : InputMethodService() {
         serviceScope.launch {
             clipboardVault.sweepOrphansAndStaleCaptures()
         }
+        clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        runCatching { clipboardManager?.addPrimaryClipChangedListener(autoSaveClipListener) }
     }
 
     override fun onCreateInputView(): View {
@@ -463,6 +485,9 @@ class KeyScribeImeService : InputMethodService() {
                         requestedSurfaceMode = requestedSurfaceMode,
                         onClearRequestedSurfaceMode = { requestedSurfaceMode = null },
                         onUpdateLayoutMode = null,
+                        onToggleClipboardHistory = { enabled ->
+                            serviceScope.launch { settingsRepository.setClipboardHistoryEnabled(enabled) }
+                        },
                     )
                 }
             }
@@ -666,6 +691,7 @@ class KeyScribeImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        runCatching { clipboardManager?.removePrimaryClipChangedListener(autoSaveClipListener) }
         peripheralMonitor.stop()
         serviceScope.cancel()
         imeLifecycleOwner.onDestroy()

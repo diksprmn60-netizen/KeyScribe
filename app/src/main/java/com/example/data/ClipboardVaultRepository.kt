@@ -42,6 +42,35 @@ sealed interface ClipboardReadResult {
     data object Empty : ClipboardReadResult
 }
 
+/**
+ * Pure helper controlling Gboard-style clipboard history capture and deduplication.
+ * Returns Skip when disabled/sensitive/blank, BumpExisting to promote a duplicate,
+ * or InsertNew to persist a fresh snippet.
+ */
+object ClipboardAutoSavePolicy {
+    sealed interface Action {
+        data object Skip : Action
+        data class BumpExisting(val id: Long) : Action
+        data class InsertNew(val cleanText: String) : Action
+    }
+
+    fun decide(
+        rawText: String,
+        historyEnabled: Boolean,
+        isSensitive: Boolean,
+        existingMatchId: Long?,
+    ): Action {
+        if (!historyEnabled || isSensitive) return Action.Skip
+        val clean = rawText.trim()
+        if (clean.isEmpty()) return Action.Skip
+        return if (existingMatchId != null && existingMatchId > 0L) {
+            Action.BumpExisting(existingMatchId)
+        } else {
+            Action.InsertNew(clean)
+        }
+    }
+}
+
 class ClipboardVaultRepository(
     private val context: Context,
     private val dao: ClipboardDao,
@@ -58,6 +87,14 @@ class ClipboardVaultRepository(
     suspend fun saveText(text: String, title: String = "", pinned: Boolean = false) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        val existing = dao.findLatestByText(clean)
+        if (existing != null) {
+            dao.touchTimestamp(existing.id, System.currentTimeMillis())
+            if (pinned && !existing.isPinned) {
+                dao.setPinned(existing.id, true)
+            }
+            return
+        }
         dao.insert(
             ClipboardItemEntity(
                 itemType = ClipboardItemType.TEXT.name,
@@ -68,6 +105,44 @@ class ClipboardVaultRepository(
                 isPinned = pinned,
             )
         )
+    }
+
+    suspend fun saveTextAuto(
+        rawText: String,
+        historyEnabled: Boolean,
+        isSensitive: Boolean = false,
+    ): Boolean {
+        if (!historyEnabled || isSensitive) return false
+        val clean = rawText.trim()
+        if (clean.isEmpty()) return false
+        val existing = dao.findLatestByText(clean)
+        return when (
+            val action = ClipboardAutoSavePolicy.decide(
+                rawText = clean,
+                historyEnabled = historyEnabled,
+                isSensitive = isSensitive,
+                existingMatchId = existing?.id,
+            )
+        ) {
+            ClipboardAutoSavePolicy.Action.Skip -> false
+            is ClipboardAutoSavePolicy.Action.BumpExisting -> {
+                dao.touchTimestamp(action.id, System.currentTimeMillis())
+                true
+            }
+            is ClipboardAutoSavePolicy.Action.InsertNew -> {
+                dao.insert(
+                    ClipboardItemEntity(
+                        itemType = ClipboardItemType.TEXT.name,
+                        title = action.cleanText.lines().firstOrNull()?.take(36).orEmpty().ifBlank { "Text Snippet" },
+                        textContent = action.cleanText,
+                        mimeType = "text/plain",
+                        sizeBytes = action.cleanText.toByteArray(Charsets.UTF_8).size.toLong(),
+                        isPinned = false,
+                    )
+                )
+                true
+            }
+        }
     }
 
     suspend fun importLocalFile(

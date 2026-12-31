@@ -50,6 +50,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -245,6 +249,42 @@ internal fun TypingAndAiDeckPanel(
             settings = settings,
             settingsRepository = settingsRepository,
         )
+
+        var showOfflineOcrSheet by remember { mutableStateOf(false) }
+        val activeOcrPack = com.example.ai.OcrScriptPack.fromName(settings.selectedOcrScript)
+        if (showOfflineOcrSheet) {
+            com.example.scanner.OfflineOcrModelsSheet(
+                selectedScript = activeOcrPack,
+                onSelectScript = { pack ->
+                    scope.launch { settingsRepository.setSelectedOcrScript(pack.name) }
+                },
+                onDismiss = { showOfflineOcrSheet = false },
+            )
+        }
+        SectionCard(title = "Offline AI OCR & Scan Security", icon = Icons.Filled.Layers) {
+            Text(
+                text = "Active OCR pack: ${activeOcrPack.displayName}. Download additional scripts or handwriting AI models for offline PDF OCR.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = { showOfflineOcrSheet = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("settings_open_offline_ocr_models"),
+            ) {
+                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.size(6.dp))
+                Text("Manage Offline OCR AI Models", fontSize = 12.sp)
+            }
+            ToggleRow(
+                title = "Encrypt saved scans on-device by default",
+                subtitle = "Stores an AES-256-GCM encrypted copy in KeyScribe Vault when exporting",
+                checked = settings.encryptScansOnDevice,
+                onCheckedChange = { scope.launch { settingsRepository.setEncryptScansOnDevice(it) } },
+            )
+        }
     }
 }
 
@@ -386,6 +426,24 @@ internal fun ToolbarAndPacksDeckPanel(
                 subtitle = "Show compact AI ON / OFFLINE pill",
                 checked = settings.showToolbarAiBadge,
                 onCheckedChange = { scope.launch { settingsRepository.setShowToolbarAiBadge(it) } },
+            )
+            ToggleRow(
+                title = "Quick Paste Button",
+                subtitle = "One-tap paste button right in the top toolbar",
+                checked = settings.showToolbarQuickPaste,
+                onCheckedChange = { scope.launch { settingsRepository.setShowToolbarQuickPaste(it) } },
+            )
+            ToggleRow(
+                title = "Clipboard Mini Prompter",
+                subtitle = "Show copied text above keys and hide after pasting",
+                checked = settings.showClipboardPrompter,
+                onCheckedChange = { scope.launch { settingsRepository.setShowClipboardPrompter(it) } },
+            )
+            ToggleRow(
+                title = "Clipboard History Auto-Save",
+                subtitle = "Automatically save copied text into Pinned & Recent clips (skips passwords & sensitive clips)",
+                checked = settings.clipboardHistoryEnabled,
+                onCheckedChange = { scope.launch { settingsRepository.setClipboardHistoryEnabled(it) } },
             )
             ToggleRow(
                 title = "Settings Gear Icon",

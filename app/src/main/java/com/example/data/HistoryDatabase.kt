@@ -169,6 +169,12 @@ interface ClipboardDao {
     @Query("SELECT * FROM clipboard_items ORDER BY isPinned DESC, createdAt DESC")
     suspend fun getAllSnapshot(): List<ClipboardItemEntity>
 
+    @Query("SELECT * FROM clipboard_items WHERE itemType = 'TEXT' AND textContent = :text ORDER BY createdAt DESC LIMIT 1")
+    suspend fun findLatestByText(text: String): ClipboardItemEntity?
+
+    @Query("UPDATE clipboard_items SET createdAt = :timestampMs WHERE id = :id")
+    suspend fun touchTimestamp(id: Long, timestampMs: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: ClipboardItemEntity): Long
 

@@ -28,12 +28,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.OfflineBolt
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -42,6 +45,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,12 +79,16 @@ fun PageReviewPane(
     pages: List<ScannedPage>,
     selectedIndex: Int,
     activeMode: ScanMode,
+    activeOcrLabel: String = "Latin Built-In",
     isBusy: Boolean,
     statusMessage: String?,
     onSelectPage: (Int) -> Unit,
     onRetakeCurrent: () -> Unit,
     onAddPage: () -> Unit,
     onEditCurrent: () -> Unit,
+    onOpenMagicEraser: () -> Unit,
+    onOpenMarkupSign: () -> Unit,
+    onOpenOfflineModels: () -> Unit,
     onRotateCurrent: () -> Unit,
     onDeleteCurrent: () -> Unit,
     onMovePage: (Int, Int) -> Unit,
@@ -118,7 +127,7 @@ fun PageReviewPane(
                     color = Color.White,
                 )
                 Text(
-                    text = "${page?.filter?.label ?: "Enhanced"} · ${activeMode.label}",
+                    text = "${page?.filter?.label ?: "Shadow-Free"} · OCR: $activeOcrLabel",
                     fontFamily = MonoFontFamily,
                     fontSize = 10.sp,
                     color = Color(0xFF94A3B8),
@@ -189,8 +198,11 @@ fun PageReviewPane(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            ReviewActionChip("Crop", Icons.Filled.Crop, !isBusy, onEditCurrent)
+            ReviewActionChip("Eraser", Icons.Filled.AutoFixHigh, !isBusy, onOpenMagicEraser, highlight = true)
+            ReviewActionChip("Sign/Mark", Icons.Filled.Edit, !isBusy, onOpenMarkupSign, highlight = true)
+            ReviewActionChip("AI Packs", Icons.Filled.OfflineBolt, !isBusy, onOpenOfflineModels)
             ReviewActionChip("Retake", Icons.Filled.Refresh, !isBusy, onRetakeCurrent)
-            ReviewActionChip("Edit", Icons.Filled.Crop, !isBusy, onEditCurrent)
             ReviewActionChip("Rotate", Icons.AutoMirrored.Filled.RotateRight, !isBusy, onRotateCurrent)
             ReviewActionChip("Add Page", Icons.Filled.AddAPhoto, !isBusy, onAddPage, highlight = true)
             if (selectedIndex > 0) {
@@ -298,7 +310,7 @@ fun PageReviewPane(
                 ) {
                     Icon(Icons.Filled.PictureAsPdf, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Save PDF", color = Color.White, fontSize = 12.sp)
+                    Text("Export PDF/DOCX", color = Color.White, fontSize = 12.sp)
                 }
                 OutlinedButton(
                     onClick = onSaveImage,
@@ -322,12 +334,14 @@ fun CropAndFilterEditorPane(
     page: ScannedPage,
     isApplying: Boolean,
     onCancel: () -> Unit,
-    onApply: (ScanQuad, ScanFilter, Int) -> Unit,
+    onApply: (ScanQuad, ScanFilter, Int, Boolean, Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var quad by remember(page.id) { mutableStateOf(page.quad) }
     var filter by remember(page.id) { mutableStateOf(page.filter) }
     var rotation by remember(page.id) { mutableStateOf(page.rotationDegrees) }
+    var dewarpEnabled by remember(page.id) { mutableStateOf(page.dewarpEnabled) }
+    var dewarpStrength by remember(page.id) { mutableStateOf(page.dewarpStrength) }
     var draggingCorner by remember { mutableStateOf<Int?>(null) }
 
     Column(
@@ -474,6 +488,46 @@ fun CropAndFilterEditorPane(
             }
         }
 
+        // Book Page De-warp Toggle + Intensity Slider
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0x18FFFFFF))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Book De-warp",
+                fontFamily = DisplayFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+            Switch(
+                checked = dewarpEnabled,
+                onCheckedChange = { dewarpEnabled = it },
+                modifier = Modifier.testTag("edit_dewarp_toggle"),
+            )
+            if (dewarpEnabled) {
+                Slider(
+                    value = dewarpStrength,
+                    onValueChange = { dewarpStrength = it },
+                    valueRange = 0.2f..1.0f,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "Flattens curved pages",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
+                    color = Color(0xFF94A3B8),
+                )
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -485,7 +539,7 @@ fun CropAndFilterEditorPane(
                 Text("Full Frame", color = Color.White, fontSize = 12.sp)
             }
             Button(
-                onClick = { onApply(quad, filter, rotation) },
+                onClick = { onApply(quad, filter, rotation, dewarpEnabled, dewarpStrength) },
                 enabled = !isApplying,
                 modifier = Modifier
                     .weight(1f)

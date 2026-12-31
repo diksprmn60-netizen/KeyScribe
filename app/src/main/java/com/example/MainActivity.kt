@@ -25,10 +25,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -77,6 +79,7 @@ import com.example.scanner.ScanMode
 import com.example.scanner.SmartScannerActivity
 import com.example.text.TextPredictionEngine
 import com.example.text.TextShortcutsRepository
+import com.example.ui.GuideScreen
 import com.example.ui.HistoryScreen
 import com.example.ui.MathAndScanStudioScreen
 import com.example.ui.PlaygroundScreen
@@ -95,6 +98,7 @@ private enum class AppTab(
     PLAYGROUND(R.string.nav_playground, Icons.Filled.Keyboard, Icons.Outlined.Keyboard),
     STUDIO(R.string.nav_studio, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
     HISTORY(R.string.nav_history, Icons.Filled.History, Icons.Outlined.History),
+    GUIDE(R.string.nav_guide, Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
     SETTINGS(R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
 }
 
@@ -383,6 +387,14 @@ private fun KeyScribeAppShell(
                                 pendingRichPaste = item
                                 currentTab = AppTab.PLAYGROUND
                             },
+                        )
+                        AppTab.GUIDE -> GuideScreen(
+                            isImeEnabled = imeEnabled,
+                            isImeSelected = imeSelected,
+                            onOpenImeSettings = openImeSettings,
+                            onShowImePicker = openImePicker,
+                            onOpenScanner = requestScan,
+                            onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
                         )
                         AppTab.SETTINGS -> SettingsScreen(
                             settings = settings,

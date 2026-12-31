@@ -4,7 +4,26 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 
 ## [Unreleased]
 
+### Pending
+- **Lectio & Lectio Web PWA compatibility**: align file naming, database schema, and folder structure once the Lectio specification is supplied.
+
+## [1.1.0] - 2026-12-31
+
+### Added
+- **Guide & Companion Apps module**: in-app visual guide tab (`Guide`) with custom generated illustrations explaining KeyScribe features, step-by-step usage, live APK version badge, and companion overview for **Lectio** & **Lectio Web PWA**.
+- **Gboard-style Clipboard Manager**: automatic text-history capture with ON/OFF toggle, separate `Pinned` and `Recent` 2-column snippet grids, live search, Clear Unpinned confirmation, Delete with Undo, deduplication, and sensitive/password/incognito suppression.
+- **Quick Paste & Mini Prompter**: toolbar Quick Paste button plus a temporary clipboard prompter strip that automatically disappears after pasting.
+- **Pro Scanner-to-PDF Suite**: edge detection, 4-corner perspective crop, curved book-page de-warp, shadow removal & B&W filters, Magic Eraser brush (Undo/Redo/Clear), Pen/Highlighter/permanent Redaction Box (strips pixels and intersecting OCR text), reusable Drawable Signature Stamp, smart date/invoice/title filename suggestions & category tags, watermark-free export to **PDF, DOCX, TXT, and JPG** with compression presets & live size estimate, **AES-128-CBC** password-locked searchable PDFs, optional **AES-256-GCM** encrypted on-device scan vault, and Share sheet / SAF Save As cloud routing.
+- **Offline AI OCR & Handwriting Model Manager**: built-in offline Latin print OCR plus downloadable Play Services script packs (Chinese, Japanese, Korean, Devanagari) and downloadable ML Kit Digital Ink handwriting models.
+- **Keyboard Layout Presets & T9**: separate Layout & Style deck with button/toolbar resizing and presets for Google (Gboard), Samsung, iOS, Fleksy, and T9 nine-key.
+- **Deck-based Settings hub**: reorganized into 8 calm, focused setup decks (`Setup`, `Layout`, `Themes`, `Typing`, `Haptics`, `Toolbar`, `Voice`, `Storage`).
+- **BYOK Gemini API key option**: optional user-supplied Gemini API key stored locally with visible paste preview and security/leakage disclaimer.
+- **Unit tests**: added pure JVM test coverage for `ClipboardAutoSavePolicy`, `SmartNamingHelper`, and `DocumentExportEngine` / `PdfSecurityAndWriter`.
+
 ### Fixed
+- Fixed Play Services `ModuleInstallClient` / `ModuleAvailabilityResponse` method calls (`installModules` and `areModulesAvailable`) in `OfflineOcrModelManager`.
+- Tightened invoice/receipt reference regex matching to stay on a single line and require a digit; preserved separator underscores when sanitizing slashes in exported filenames.
+- Forced US locale for PDF xref byte-offset formatting and updated ISO 32000-1 encryption permissions flags to match print, copy, and accessibility allowances.
 - Removed redundant nullable safe calls in voice recognizer cleanup and an unnecessary connection fallback in the media downloader.
 - Replaced deprecated directional Compose icons with their AutoMirrored equivalents.
 

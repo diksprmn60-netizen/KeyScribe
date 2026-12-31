@@ -16,7 +16,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,6 +58,7 @@ import androidx.core.content.FileProvider
 import com.example.R
 import com.example.ai.DocumentOcrHelper
 import com.example.ai.KeyScribeAiRepository
+import com.example.ai.OcrScriptPack
 import com.example.ai.UserApiKeyStore
 import com.example.ai.decodeSampledBitmap
 import com.example.data.ClipboardItemType
@@ -81,14 +82,20 @@ private enum class ScannerScreenState {
     CAMERA,
     REVIEW,
     EDIT_CROP,
+    MAGIC_ERASER,
+    MARKUP_SIGN,
 }
 
 /**
- * Full-featured smart document scanner supporting:
- * - Real-time edge detection, continuous autofocus, stability lock & auto-capture
- * - Modes: OCR, Handwriting (offline OCR + optional Gemini Vision), QR/Barcode, PDF, Image
- * - Multi-page review: Retake, Add Page, Edit (4-corner perspective crop, rotate, filters), Reorder, Delete
- * - Zero broad storage permission exports via SAF CreateDocument, offline Vault & FileProvider share
+ * Full offline-first Pro Scanner-to-PDF Studio:
+ * - Real-time edge detection, auto-focus, stability lock, rapid batch scanning
+ * - 4-corner perspective crop, curved book-page de-warp, shadow removal & B&W filters
+ * - Magic Eraser brush for fingers, stains & creases
+ * - Markup (Pen, Highlighter, Redaction Box) & reusable Drawable Signature Stamp
+ * - Built-in Latin + downloadable offline AI OCR script & handwriting packs
+ * - Smart date/invoice/title filename suggestions & category tags
+ * - Watermark-free Searchable PDF (with optional AES-128 password lock), DOCX, TXT, JPG
+ * - Optional AES-256-GCM encrypted local scan vault + Share sheet & SAF Save As cloud routing
  */
 class SmartScannerActivity : ComponentActivity() {
 
@@ -145,9 +152,21 @@ private fun SmartScannerHost(
     var selectedPageIndex by remember { mutableIntStateOf(0) }
     var retakeTargetIndex by remember { mutableStateOf<Int?>(null) }
 
+    var savedSignatures by remember { mutableStateOf<List<SavedSignature>>(emptyList()) }
+    var showOfflineModelsSheet by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
+
     var isBusy by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var pendingSafSourceFile by remember { mutableStateOf<File?>(null) }
+
+    val activeOcrPack = remember(settings.selectedOcrScript) {
+        OcrScriptPack.fromName(settings.selectedOcrScript)
+    }
+
+    LaunchedEffect(Unit) {
+        savedSignatures = SignatureStore.loadAll(context)
+    }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -162,8 +181,8 @@ private fun SmartScannerHost(
         hasCameraPermission = granted
     }
 
-    val savePdfLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/pdf")
+    val saveAnyDocLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
     ) { uri: Uri? ->
         val src = pendingSafSourceFile
         pendingSafSourceFile = null
@@ -174,7 +193,7 @@ private fun SmartScannerHost(
                         src.inputStream().use { input -> input.copyTo(out) }
                     }
                 }.onSuccess {
-                    statusMessage = "PDF saved to your chosen folder & Vault"
+                    statusMessage = "Saved ${src.name} to your chosen folder or cloud drive"
                 }.onFailure { err ->
                     statusMessage = "Save failed: ${err.localizedMessage}"
                 }
@@ -202,38 +221,131 @@ private fun SmartScannerHost(
         }
     }
 
+    fun reprocessPage(
+        index: Int,
+        quad: ScanQuad? = null,
+        filter: ScanFilter? = null,
+        rotation: Int? = null,
+        dewarpEnabled: Boolean? = null,
+        dewarpStrength: Float? = null,
+        eraserStrokes: List<MagicEraserStroke>? = null,
+        markupStrokes: List<MarkupStroke>? = null,
+        redactions: List<RedactionRect>? = null,
+        placedSignatures: List<PlacedSignature>? = null,
+        statusLabel: String = "Processing page…",
+        returnToReview: Boolean = false,
+        rerunOcr: Boolean = false,
+    ) {
+        val page = pages.getOrNull(index) ?: return
+        val nextQuad = quad ?: page.quad
+        val nextFilter = filter ?: page.filter
+        val nextRot = rotation ?: page.rotationDegrees
+        val nextDewarp = dewarpEnabled ?: page.dewarpEnabled
+        val nextDewarpStr = dewarpStrength ?: page.dewarpStrength
+        val nextEraser = eraserStrokes ?: page.eraserStrokes
+        val nextMarkup = markupStrokes ?: page.markupStrokes
+        val nextRedactions = redactions ?: page.redactions
+        val nextSigs = placedSignatures ?: page.placedSignatures
+
+        isBusy = true
+        statusMessage = statusLabel
+        scope.launch {
+            val updated = ScanImageProcessor.processPageToFile(
+                context = context,
+                rawFile = File(page.rawPath),
+                quad = nextQuad,
+                rotationDegrees = nextRot,
+                filter = nextFilter,
+                outputName = "page_${System.currentTimeMillis()}.jpg",
+                dewarpEnabled = nextDewarp,
+                dewarpStrength = nextDewarpStr,
+                eraserStrokes = nextEraser,
+                markupStrokes = nextMarkup,
+                redactions = nextRedactions,
+                placedSignatures = nextSigs,
+                savedSignatures = savedSignatures,
+            )
+            if (updated != null) {
+                var ocrText = page.recognizedText
+                var ocrLines = page.ocrLines
+                var ocrScript = page.ocrScriptUsed
+                if (rerunOcr) {
+                    val ocr = DocumentOcrHelper.recognizeFromFile(context, updated, activeOcrPack)
+                    ocrText = ocr.fullText
+                    ocrLines = ocr.lines
+                    ocrScript = ocr.scriptUsed
+                }
+                if (index in pages.indices) {
+                    pages[index] = page.copy(
+                        processedPath = updated.absolutePath,
+                        quad = nextQuad,
+                        filter = nextFilter,
+                        rotationDegrees = nextRot,
+                        dewarpEnabled = nextDewarp,
+                        dewarpStrength = nextDewarpStr,
+                        eraserStrokes = nextEraser,
+                        markupStrokes = nextMarkup,
+                        redactions = nextRedactions,
+                        placedSignatures = nextSigs,
+                        recognizedText = ocrText,
+                        ocrLines = ocrLines,
+                        ocrScriptUsed = ocrScript,
+                    )
+                }
+            }
+            statusMessage = null
+            isBusy = false
+            if (returnToReview) screenState = ScannerScreenState.REVIEW
+        }
+    }
+
     fun ingestRawFile(rawFile: File, detectedQuad: ScanQuad?) {
         val quadToUse = detectedQuad ?: ScanQuad.DEFAULT
         isBusy = true
-        statusMessage = "Optimizing edges & contrast…"
+        statusMessage = "Removing shadows & optimizing edges…"
         scope.launch {
-            val outName = "page_${System.currentTimeMillis()}.jpg"
+            val initialFilter = if (activeMode == ScanMode.IMAGE) ScanFilter.ORIGINAL else ScanFilter.ENHANCED
             val processed = ScanImageProcessor.processPageToFile(
                 context = context,
                 rawFile = rawFile,
                 quad = quadToUse,
                 rotationDegrees = 0,
-                filter = if (activeMode == ScanMode.IMAGE) ScanFilter.ORIGINAL else ScanFilter.ENHANCED,
-                outputName = outName,
+                filter = initialFilter,
+                outputName = "page_${System.currentTimeMillis()}.jpg",
             )
             if (processed != null) {
                 val newPage = ScannedPage(
                     rawPath = rawFile.absolutePath,
                     processedPath = processed.absolutePath,
                     quad = quadToUse,
-                    filter = if (activeMode == ScanMode.IMAGE) ScanFilter.ORIGINAL else ScanFilter.ENHANCED,
+                    filter = initialFilter,
                 )
                 val target = retakeTargetIndex
-                if (target != null && target in pages.indices) {
+                val insertedIdx = if (target != null && target in pages.indices) {
                     pages[target] = newPage
-                    selectedPageIndex = target
                     retakeTargetIndex = null
+                    target
                 } else {
                     pages.add(newPage)
-                    selectedPageIndex = pages.lastIndex
+                    pages.lastIndex
                 }
+                selectedPageIndex = insertedIdx
                 screenState = ScannerScreenState.REVIEW
-                statusMessage = null
+                statusMessage = "Indexing OCR offline…"
+
+                // Background offline OCR for searchable PDF + smart filename suggestions
+                scope.launch {
+                    val ocr = DocumentOcrHelper.recognizeFromFile(context, processed, activeOcrPack)
+                    val curIdx = pages.indexOfFirst { it.id == newPage.id }
+                    if (curIdx >= 0) {
+                        pages[curIdx] = pages[curIdx].copy(
+                            recognizedText = ocr.fullText,
+                            ocrLines = ocr.lines,
+                            ocrScriptUsed = ocr.scriptUsed,
+                        )
+                    }
+                    if (statusMessage == "Indexing OCR offline…") statusMessage = null
+                }
             } else {
                 statusMessage = "Could not process captured photo."
             }
@@ -278,7 +390,10 @@ private fun SmartScannerHost(
 
     BackHandler {
         when (screenState) {
-            ScannerScreenState.EDIT_CROP -> screenState = ScannerScreenState.REVIEW
+            ScannerScreenState.EDIT_CROP,
+            ScannerScreenState.MAGIC_ERASER,
+            ScannerScreenState.MARKUP_SIGN,
+            -> screenState = ScannerScreenState.REVIEW
             ScannerScreenState.REVIEW -> {
                 screenState = ScannerScreenState.CAMERA
                 retakeTargetIndex = null
@@ -297,7 +412,7 @@ private fun SmartScannerHost(
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching {
-            context.startActivity(Intent.createChooser(share, "Share scanned file"))
+            context.startActivity(Intent.createChooser(share, "Share / Upload to Cloud"))
         }
     }
 
@@ -307,13 +422,13 @@ private fun SmartScannerHost(
         statusMessage = if (useHandwritingAi && settings.onlineAiEnabled) {
             "Transcribing handwriting with Gemini…"
         } else {
-            "Reading text offline with ML Kit…"
+            "Reading text offline (${activeOcrPack.displayName})…"
         }
         scope.launch {
             try {
                 val pageTexts = mutableListOf<String>()
                 val allBlocks = mutableListOf<String>()
-                pages.forEach { p ->
+                pages.forEachIndexed { idx, p ->
                     val file = File(p.processedPath)
                     if (useHandwritingAi && settings.onlineAiEnabled) {
                         val bmp = decodeSampledBitmap(file.absolutePath, maxSide = 1400)
@@ -323,14 +438,22 @@ private fun SmartScannerHost(
                                 if (transcribed.isNotBlank()) {
                                     pageTexts.add(transcribed)
                                     allBlocks.addAll(transcribed.lines().filter { it.isNotBlank() })
+                                    pages[idx] = p.copy(recognizedText = transcribed)
                                 }
                             } finally {
                                 if (!bmp.isRecycled) bmp.recycle()
                             }
                         }
                     } else {
-                        val ocr = DocumentOcrHelper.recognizeFromFile(context, file)
-                        if (ocr.fullText.isNotBlank()) pageTexts.add(ocr.fullText)
+                        val ocr = DocumentOcrHelper.recognizeFromFile(context, file, activeOcrPack)
+                        val updatedPage = p.copy(
+                            recognizedText = ocr.fullText,
+                            ocrLines = ocr.lines,
+                            ocrScriptUsed = ocr.scriptUsed,
+                        )
+                        pages[idx] = updatedPage
+                        val safe = SmartNamingHelper.filterRedactedPageText(updatedPage)
+                        if (safe.isNotBlank()) pageTexts.add(safe)
                         allBlocks.addAll(ocr.blocks)
                     }
                 }
@@ -338,7 +461,7 @@ private fun SmartScannerHost(
                 val sourceLabel = if (useHandwritingAi) {
                     if (settings.onlineAiEnabled) "Handwriting AI Scan" else "Handwriting OCR (Offline)"
                 } else {
-                    "Smart OCR Scan"
+                    "Smart OCR (${activeOcrPack.name})"
                 }
                 if (combined.isNotBlank()) {
                     ImeEventBus.emit(
@@ -358,7 +481,7 @@ private fun SmartScannerHost(
                     }
                     onExit()
                 } else {
-                    statusMessage = "No readable text detected. Try Enhanced or B&W Doc filter."
+                    statusMessage = "No readable text detected. Try Shadow-Free or B&W Crisp filter."
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -370,28 +493,52 @@ private fun SmartScannerHost(
         }
     }
 
-    fun exportMultiPagePdf() {
+    fun executeExport(request: ExportRequest, openShareSheet: Boolean) {
         if (pages.isEmpty()) return
         isBusy = true
-        statusMessage = "Building ${pages.size}-page PDF…"
+        statusMessage = "Building ${request.format.label}…"
         scope.launch {
-            val pdfName = "keyscribe_scan_${System.currentTimeMillis()}.pdf"
-            val pdfFile = ScanImageProcessor.exportPagesToPdf(context, pages.toList(), pdfName)
-            if (pdfFile != null) {
-                clipboardVault.importLocalFile(
-                    sourceFile = pdfFile,
-                    displayName = pdfName,
-                    mimeType = "application/pdf",
-                    itemType = ClipboardItemType.FILE,
-                    totalLimitMb = settings.totalVaultLimitMb,
-                ).onSuccess { item ->
-                    ImeEventBus.emit(ImeBridgeEvent.ClipboardItemImported(item))
+            val result = DocumentExportEngine.export(
+                context = context,
+                pages = pages.toList(),
+                savedSignatures = savedSignatures,
+                request = request,
+            )
+            result.onSuccess { out ->
+                showExportSheet = false
+                if (!request.saveEncryptedLocally) {
+                    clipboardVault.importLocalFile(
+                        sourceFile = out.file,
+                        displayName = out.displayFileName,
+                        mimeType = out.mimeType,
+                        itemType = if (request.format == ScanExportFormat.JPG && pages.size == 1) {
+                            ClipboardItemType.IMAGE
+                        } else {
+                            ClipboardItemType.FILE
+                        },
+                        totalLimitMb = settings.totalVaultLimitMb,
+                    ).onSuccess { item ->
+                        ImeEventBus.emit(ImeBridgeEvent.ClipboardItemImported(item))
+                    }
                 }
-                pendingSafSourceFile = pdfFile
-                savePdfLauncher.launch(pdfName)
-                statusMessage = "Saved PDF to offline Vault — choose folder to export"
-            } else {
-                statusMessage = "Failed creating PDF."
+                if (openShareSheet) {
+                    shareFile(out.file, out.mimeType)
+                    statusMessage = if (out.encryptedVaultPath != null) {
+                        "Shared & saved encrypted copy in KeyScribe Vault"
+                    } else {
+                        "Ready to share to Drive, OneDrive, Dropbox & more"
+                    }
+                } else {
+                    pendingSafSourceFile = out.file
+                    saveAnyDocLauncher.launch(out.displayFileName)
+                    statusMessage = if (out.encryptedVaultPath != null) {
+                        "Encrypted Vault copy saved — choose folder to export"
+                    } else {
+                        "Choose folder or cloud drive to save ${out.displayFileName}"
+                    }
+                }
+            }.onFailure { err ->
+                statusMessage = "Export failed: ${err.localizedMessage}"
             }
             isBusy = false
         }
@@ -419,6 +566,35 @@ private fun SmartScannerHost(
             statusMessage = "Saved image to offline Vault — choose folder to export"
             isBusy = false
         }
+    }
+
+    if (showOfflineModelsSheet) {
+        OfflineOcrModelsSheet(
+            selectedScript = activeOcrPack,
+            onSelectScript = { pack ->
+                scope.launch { settingsRepo.setSelectedOcrScript(pack.name) }
+                statusMessage = "Active OCR pack: ${pack.displayName}"
+            },
+            onDismiss = { showOfflineModelsSheet = false },
+        )
+    }
+
+    if (showExportSheet && pages.isNotEmpty()) {
+        val combinedText = remember(pages.toList()) {
+            pages.joinToString("\n") { SmartNamingHelper.filterRedactedPageText(it) }
+        }
+        val suggestion = remember(combinedText) {
+            SmartNamingHelper.suggestFromText(combinedText)
+        }
+        ExportDocumentSheet(
+            pages = pages.toList(),
+            smartSuggestion = suggestion,
+            defaultEncryptLocally = settings.encryptScansOnDevice,
+            isExporting = isBusy,
+            onDismiss = { showExportSheet = false },
+            onExportAndSaveAs = { req -> executeExport(req, openShareSheet = false) },
+            onExportAndShare = { req -> executeExport(req, openShareSheet = true) },
+        )
     }
 
     Column(
@@ -530,6 +706,7 @@ private fun SmartScannerHost(
                     pages = pages,
                     selectedIndex = selectedPageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
                     activeMode = activeMode,
+                    activeOcrLabel = activeOcrPack.name.lowercase().replaceFirstChar { it.uppercase() },
                     isBusy = isBusy,
                     statusMessage = statusMessage,
                     onSelectPage = { selectedPageIndex = it },
@@ -542,29 +719,17 @@ private fun SmartScannerHost(
                         screenState = ScannerScreenState.CAMERA
                     },
                     onEditCurrent = { screenState = ScannerScreenState.EDIT_CROP },
+                    onOpenMagicEraser = { screenState = ScannerScreenState.MAGIC_ERASER },
+                    onOpenMarkupSign = { screenState = ScannerScreenState.MARKUP_SIGN },
+                    onOpenOfflineModels = { showOfflineModelsSheet = true },
                     onRotateCurrent = {
                         val page = pages.getOrNull(selectedPageIndex) ?: return@PageReviewPane
-                        isBusy = true
-                        statusMessage = "Rotating…"
-                        scope.launch {
-                            val nextRot = (page.rotationDegrees + 90) % 360
-                            val updated = ScanImageProcessor.processPageToFile(
-                                context = context,
-                                rawFile = File(page.rawPath),
-                                quad = page.quad,
-                                rotationDegrees = nextRot,
-                                filter = page.filter,
-                                outputName = "page_${System.currentTimeMillis()}.jpg",
-                            )
-                            if (updated != null) {
-                                pages[selectedPageIndex] = page.copy(
-                                    processedPath = updated.absolutePath,
-                                    rotationDegrees = nextRot,
-                                )
-                            }
-                            statusMessage = null
-                            isBusy = false
-                        }
+                        reprocessPage(
+                            index = selectedPageIndex,
+                            rotation = (page.rotationDegrees + 90) % 360,
+                            statusLabel = "Rotating…",
+                            rerunOcr = true,
+                        )
                     },
                     onDeleteCurrent = {
                         if (pages.isNotEmpty() && selectedPageIndex in pages.indices) {
@@ -585,7 +750,7 @@ private fun SmartScannerHost(
                     },
                     onRunOcr = { runOcrAllPages(useHandwritingAi = false) },
                     onRunHandwriting = { runOcrAllPages(useHandwritingAi = true) },
-                    onExportPdf = { exportMultiPagePdf() },
+                    onExportPdf = { showExportSheet = true },
                     onSaveImage = { saveCurrentPageAsImage() },
                     onShareCurrent = {
                         pages.getOrNull(selectedPageIndex)?.let { p ->
@@ -604,30 +769,74 @@ private fun SmartScannerHost(
                             page = page,
                             isApplying = isBusy,
                             onCancel = { screenState = ScannerScreenState.REVIEW },
-                            onApply = { newQuad, newFilter, newRot ->
-                                isBusy = true
-                                statusMessage = "Applying crop & filter…"
+                            onApply = { newQuad, newFilter, newRot, dewarpOn, dewarpStrength ->
+                                reprocessPage(
+                                    index = selectedPageIndex,
+                                    quad = newQuad,
+                                    filter = newFilter,
+                                    rotation = newRot,
+                                    dewarpEnabled = dewarpOn,
+                                    dewarpStrength = dewarpStrength,
+                                    statusLabel = "Applying crop, de-warp & filter…",
+                                    returnToReview = true,
+                                    rerunOcr = true,
+                                )
+                            },
+                        )
+                    }
+                }
+
+                ScannerScreenState.MAGIC_ERASER -> {
+                    val page = pages.getOrNull(selectedPageIndex)
+                    if (page == null) {
+                        screenState = ScannerScreenState.CAMERA
+                    } else {
+                        MagicEraserEditorPane(
+                            page = page,
+                            isApplying = isBusy,
+                            onCancel = { screenState = ScannerScreenState.REVIEW },
+                            onApply = { strokes ->
+                                reprocessPage(
+                                    index = selectedPageIndex,
+                                    eraserStrokes = strokes,
+                                    statusLabel = "Blending erased regions…",
+                                    returnToReview = true,
+                                    rerunOcr = false,
+                                )
+                            },
+                        )
+                    }
+                }
+
+                ScannerScreenState.MARKUP_SIGN -> {
+                    val page = pages.getOrNull(selectedPageIndex)
+                    if (page == null) {
+                        screenState = ScannerScreenState.CAMERA
+                    } else {
+                        MarkupAndSignatureEditorPane(
+                            page = page,
+                            savedSignatures = savedSignatures,
+                            onCreateSignature = { newSig ->
                                 scope.launch {
-                                    val updated = ScanImageProcessor.processPageToFile(
-                                        context = context,
-                                        rawFile = File(page.rawPath),
-                                        quad = newQuad,
-                                        rotationDegrees = newRot,
-                                        filter = newFilter,
-                                        outputName = "page_${System.currentTimeMillis()}.jpg",
-                                    )
-                                    if (updated != null) {
-                                        pages[selectedPageIndex] = page.copy(
-                                            processedPath = updated.absolutePath,
-                                            quad = newQuad,
-                                            filter = newFilter,
-                                            rotationDegrees = newRot,
-                                        )
-                                    }
-                                    statusMessage = null
-                                    isBusy = false
-                                    screenState = ScannerScreenState.REVIEW
+                                    savedSignatures = SignatureStore.save(context, newSig)
                                 }
+                            },
+                            onDeleteSignature = { id ->
+                                scope.launch {
+                                    savedSignatures = SignatureStore.delete(context, id)
+                                }
+                            },
+                            onCancel = { screenState = ScannerScreenState.REVIEW },
+                            onApply = { strokes, redacts, sigs ->
+                                reprocessPage(
+                                    index = selectedPageIndex,
+                                    markupStrokes = strokes,
+                                    redactions = redacts,
+                                    placedSignatures = sigs,
+                                    statusLabel = "Saving markup & signatures…",
+                                    returnToReview = true,
+                                    rerunOcr = false,
+                                )
                             },
                         )
                     }

@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.ContentPasteGo
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Draw
@@ -117,6 +118,7 @@ fun KeyScribeKeyboardRoot(
     requestedSurfaceMode: KeyboardSurfaceMode? = null,
     onClearRequestedSurfaceMode: () -> Unit = {},
     onUpdateLayoutMode: ((KeyboardLayoutMode) -> Unit)? = null,
+    onToggleClipboardHistory: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -156,7 +158,22 @@ fun KeyScribeKeyboardRoot(
         UserApiKeyStore.initialize(context)
         KeyScribeAiRepository()
     }
+    val clipPrompter = rememberClipboardPrompterState(
+        context = context,
+        isPasswordField = sessionInfo.isPasswordField,
+    )
     val handwritingRecognizer = remember { HandwritingRecognizer() }
+
+    fun quickPasteClipboard() {
+        val snap = clipPrompter.refresh()
+        if (snap == null || snap.text.isBlank()) {
+            toastBanner = "Clipboard is empty"
+            return
+        }
+        haptics.perform(KeyHapticCategory.ACTIONS, settings)
+        controller.commitText(snap.text)
+        clipPrompter.markPasted(snap.signature)
+    }
 
     DisposableEffect(handwritingRecognizer) {
         onDispose { handwritingRecognizer.close() }
@@ -462,6 +479,18 @@ fun KeyScribeKeyboardRoot(
                     activeMode = KeyboardMode.QWERTY
                 },
             )
+            if (settings.showToolbarQuickPaste && !sessionInfo.isPasswordField) {
+                val hasFreshClip = clipPrompter.visibleClip(sessionInfo.isPasswordField) != null
+                ToolbarIconAction(
+                    icon = Icons.Filled.ContentPasteGo,
+                    contentDescription = "Quick paste from clipboard",
+                    tint = if (hasFreshClip) palette.accent else palette.keyText,
+                    barHeight = toolbarHeight,
+                    iconSize = toolbarIconSize,
+                    testTag = "ime_toolbar_quick_paste",
+                    onClick = { quickPasteClipboard() },
+                )
+            }
             if (KeyboardMode.TRACKPAD.name in settings.visibleToolbarModes) {
                 ModeToolbarItem(
                     mode = KeyboardMode.TRACKPAD,
@@ -636,6 +665,26 @@ fun KeyScribeKeyboardRoot(
             }
         }
 
+        // Auto-appearing Mini Clipboard Prompter (hides immediately after paste or dismiss)
+        val visibleClip = clipPrompter.visibleClip(sessionInfo.isPasswordField)
+        AnimatedVisibility(
+            visible = settings.showClipboardPrompter &&
+                visibleClip != null &&
+                activeMode == KeyboardMode.QWERTY,
+        ) {
+            visibleClip?.let { snap ->
+                ClipboardMiniPrompterBar(
+                    snapshot = snap,
+                    barHeight = settings.predictionBarHeightDp.coerceIn(32, 46).dp,
+                    onPaste = { quickPasteClipboard() },
+                    onDismiss = {
+                        haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                        clipPrompter.dismiss(snap.signature)
+                    },
+                )
+            }
+        }
+
         // Offline Text Prediction & Smart Shortcut Expansion Strip
         val showPredictions = settings.showPredictionBar &&
             activeMode == KeyboardMode.QWERTY &&
@@ -783,6 +832,19 @@ fun KeyScribeKeyboardRoot(
                     controller = controller,
                     clipboardVault = clipboardVault,
                     historyRepository = historyRepository,
+                    clipboardHistoryEnabled = settings.clipboardHistoryEnabled,
+                    onToggleClipboardHistory = { enabled ->
+                        if (onToggleClipboardHistory != null) {
+                            onToggleClipboardHistory(enabled)
+                        } else {
+                            scope.launch {
+                                com.example.data.SettingsRepository(context).setClipboardHistoryEnabled(enabled)
+                            }
+                        }
+                    },
+                    onClipPasted = {
+                        clipPrompter.latestClip?.let { snap -> clipPrompter.markPasted(snap.signature) }
+                    },
                     showDownloaderAction = settings.showClipsDownloaderAction,
                     showNoteAction = settings.showClipboardNoteAction,
                     autoSaveDownloadsToFolders = settings.autoSaveDownloadsToFolders,

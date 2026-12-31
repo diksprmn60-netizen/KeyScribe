@@ -109,6 +109,11 @@ data class KeyboardSettings(
     val showToolbarCollapse: Boolean = true,
     val showToolbarAiBadge: Boolean = true,
     val showToolbarSettings: Boolean = true,
+    val showToolbarQuickPaste: Boolean = true,
+    val showClipboardPrompter: Boolean = true,
+    val clipboardHistoryEnabled: Boolean = true,
+    val selectedOcrScript: String = "LATIN",
+    val encryptScansOnDevice: Boolean = false,
     val autoSaveDownloadsToFolders: Boolean = false,
     val defaultNoteExportFormat: String = "txt",
     val showClipsDownloaderAction: Boolean = true,
@@ -197,6 +202,11 @@ class SettingsRepository(private val context: Context) {
         val SHOW_TOOLBAR_COLLAPSE = booleanPreferencesKey("show_toolbar_collapse")
         val SHOW_TOOLBAR_AI_BADGE = booleanPreferencesKey("show_toolbar_ai_badge")
         val SHOW_TOOLBAR_SETTINGS = booleanPreferencesKey("show_toolbar_settings")
+        val SHOW_TOOLBAR_QUICK_PASTE = booleanPreferencesKey("show_toolbar_quick_paste")
+        val SHOW_CLIPBOARD_PROMPTER = booleanPreferencesKey("show_clipboard_prompter")
+        val CLIPBOARD_HISTORY_ENABLED = booleanPreferencesKey("clipboard_history_enabled")
+        val SELECTED_OCR_SCRIPT = stringPreferencesKey("selected_ocr_script")
+        val ENCRYPT_SCANS_ON_DEVICE = booleanPreferencesKey("encrypt_scans_on_device")
         val AUTO_SAVE_DOWNLOADS = booleanPreferencesKey("auto_save_downloads_to_folders")
         val DEFAULT_NOTE_FORMAT = stringPreferencesKey("default_note_export_format")
         val SHOW_CLIPS_DOWNLOADER = booleanPreferencesKey("show_clips_downloader_action")
@@ -295,6 +305,11 @@ class SettingsRepository(private val context: Context) {
                 showToolbarCollapse = prefs[Keys.SHOW_TOOLBAR_COLLAPSE] ?: true,
                 showToolbarAiBadge = prefs[Keys.SHOW_TOOLBAR_AI_BADGE] ?: true,
                 showToolbarSettings = prefs[Keys.SHOW_TOOLBAR_SETTINGS] ?: true,
+                showToolbarQuickPaste = prefs[Keys.SHOW_TOOLBAR_QUICK_PASTE] ?: true,
+                showClipboardPrompter = prefs[Keys.SHOW_CLIPBOARD_PROMPTER] ?: true,
+                clipboardHistoryEnabled = prefs[Keys.CLIPBOARD_HISTORY_ENABLED] ?: true,
+                selectedOcrScript = prefs[Keys.SELECTED_OCR_SCRIPT] ?: "LATIN",
+                encryptScansOnDevice = prefs[Keys.ENCRYPT_SCANS_ON_DEVICE] ?: false,
                 autoSaveDownloadsToFolders = prefs[Keys.AUTO_SAVE_DOWNLOADS] ?: false,
                 defaultNoteExportFormat = prefs[Keys.DEFAULT_NOTE_FORMAT] ?: "txt",
                 showClipsDownloaderAction = prefs[Keys.SHOW_CLIPS_DOWNLOADER] ?: true,
@@ -685,6 +700,26 @@ class SettingsRepository(private val context: Context) {
         context.keyScribeDataStore.edit { it[Keys.SHOW_TOOLBAR_SETTINGS] = enabled }
     }
 
+    suspend fun setShowToolbarQuickPaste(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.SHOW_TOOLBAR_QUICK_PASTE] = enabled }
+    }
+
+    suspend fun setShowClipboardPrompter(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.SHOW_CLIPBOARD_PROMPTER] = enabled }
+    }
+
+    suspend fun setClipboardHistoryEnabled(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.CLIPBOARD_HISTORY_ENABLED] = enabled }
+    }
+
+    suspend fun setSelectedOcrScript(scriptName: String) {
+        context.keyScribeDataStore.edit { it[Keys.SELECTED_OCR_SCRIPT] = scriptName }
+    }
+
+    suspend fun setEncryptScansOnDevice(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.ENCRYPT_SCANS_ON_DEVICE] = enabled }
+    }
+
     suspend fun setAutoSaveDownloadsToFolders(enabled: Boolean) {
         context.keyScribeDataStore.edit { it[Keys.AUTO_SAVE_DOWNLOADS] = enabled }
     }
@@ -714,6 +749,8 @@ class SettingsRepository(private val context: Context) {
             it[Keys.SHOW_TOOLBAR_COLLAPSE] = true
             it[Keys.SHOW_TOOLBAR_AI_BADGE] = true
             it[Keys.SHOW_TOOLBAR_SETTINGS] = true
+            it[Keys.SHOW_TOOLBAR_QUICK_PASTE] = true
+            it[Keys.SHOW_CLIPBOARD_PROMPTER] = true
             it[Keys.SHOW_CLIPS_DOWNLOADER] = true
             it[Keys.SHOW_CLIPBOARD_NOTE] = true
         }

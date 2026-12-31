@@ -13,8 +13,8 @@ android {
     applicationId = "com.aistudio.keyscribe.kvnqtx"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = 2
+    versionName = "1.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -62,7 +62,19 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all { testTask ->
+        System.getProperty("robolectric.offline")?.let {
+          testTask.systemProperty("robolectric.offline", it)
+        }
+        System.getProperty("robolectric.dependency.dir")?.let {
+          testTask.systemProperty("robolectric.dependency.dir", it)
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -133,6 +145,10 @@ dependencies {
   implementation(libs.mlkit.digital.ink)
   implementation(libs.mlkit.document.scanner)
   implementation(libs.mlkit.text.recognition)
+  implementation(libs.mlkit.text.chinese)
+  implementation(libs.mlkit.text.japanese)
+  implementation(libs.mlkit.text.korean)
+  implementation(libs.mlkit.text.devanagari)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)
   // implementation(libs.play.services.location)

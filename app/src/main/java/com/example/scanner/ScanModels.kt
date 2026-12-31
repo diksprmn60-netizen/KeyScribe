@@ -13,10 +13,92 @@ enum class ScanMode(val label: String, val shortLabel: String) {
 
 enum class ScanFilter(val label: String) {
     ORIGINAL("Original"),
-    ENHANCED("Enhanced"),
-    BLACK_AND_WHITE("B&W Doc"),
+    BALANCED_COLOR("Balanced"),
+    ENHANCED("Shadow-Free"),
+    BLACK_AND_WHITE("B&W Crisp"),
     GRAYSCALE("Gray"),
 }
+
+/**
+ * Normalized [0f..1f] OCR text line bounding box for Searchable PDF invisible text layers
+ * and redaction-safe text filtering.
+ */
+data class OcrLineBox(
+    val text: String,
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+)
+
+data class NormPoint(
+    val x: Float,
+    val y: Float,
+)
+
+/**
+ * Soft brush stroke used by the Magic Eraser to remove fingers, stains, or creases.
+ * Coordinates are normalized [0f..1f] relative to the upright processed page.
+ */
+data class MagicEraserStroke(
+    val points: List<NormPoint>,
+    val brushRadiusFrac: Float = 0.032f,
+)
+
+enum class MarkupTool(val label: String) {
+    PEN("Pen"),
+    HIGHLIGHTER("Highlight"),
+    REDACT("Redact"),
+    SIGNATURE("Sign"),
+}
+
+data class MarkupStroke(
+    val points: List<NormPoint>,
+    val colorArgb: Long,
+    val widthFrac: Float,
+    val isHighlighter: Boolean = false,
+)
+
+/**
+ * Opaque blackout rectangle permanently flattened onto pixels AND used to strip
+ * intersecting OCR lines from PDF/DOCX/TXT exports.
+ */
+data class RedactionRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+) {
+    fun normalized(): RedactionRect = RedactionRect(
+        left = minOf(left, right).coerceIn(0f, 1f),
+        top = minOf(top, bottom).coerceIn(0f, 1f),
+        right = maxOf(left, right).coerceIn(0f, 1f),
+        bottom = maxOf(top, bottom).coerceIn(0f, 1f),
+    )
+
+    fun intersects(other: OcrLineBox): Boolean {
+        val r = normalized()
+        return r.left < other.right && r.right > other.left &&
+            r.top < other.bottom && r.bottom > other.top
+    }
+}
+
+data class SavedSignature(
+    val id: String = UUID.randomUUID().toString(),
+    val label: String = "Signature",
+    val strokes: List<List<NormPoint>>,
+    val colorArgb: Long = 0xFF0F172A,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+data class PlacedSignature(
+    val id: String = UUID.randomUUID().toString(),
+    val signatureId: String,
+    val centerX: Float = 0.72f,
+    val centerY: Float = 0.82f,
+    val widthFrac: Float = 0.30f,
+    val rotationDeg: Float = 0f,
+)
 
 /**
  * Normalized quad coordinates in [0f..1f] relative to the upright preview/image frame.
@@ -91,9 +173,20 @@ data class ScannedPage(
     val quad: ScanQuad = ScanQuad.DEFAULT,
     val rotationDegrees: Int = 0,
     val filter: ScanFilter = ScanFilter.ENHANCED,
+    val dewarpEnabled: Boolean = false,
+    val dewarpStrength: Float = 0.5f,
+    val eraserStrokes: List<MagicEraserStroke> = emptyList(),
+    val markupStrokes: List<MarkupStroke> = emptyList(),
+    val redactions: List<RedactionRect> = emptyList(),
+    val placedSignatures: List<PlacedSignature> = emptyList(),
     val recognizedText: String = "",
+    val ocrLines: List<OcrLineBox> = emptyList(),
+    val ocrScriptUsed: String = "LATIN",
     val createdAt: Long = System.currentTimeMillis(),
-)
+) {
+    val hasMarkupsOrRedactions: Boolean
+        get() = markupStrokes.isNotEmpty() || redactions.isNotEmpty() || placedSignatures.isNotEmpty()
+}
 
 data class DetectedBarcode(
     val rawValue: String,
