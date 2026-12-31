@@ -438,6 +438,109 @@ fun SettingsScreen(
             }
         }
 
+        // On-demand handwriting language model
+        SectionCard(title = "Handwriting Language Pack", icon = Icons.Filled.Language) {
+            Text(
+                text = "Digital Ink supports hundreds of language models. Enter a BCP-47 language tag and download only the model you need (about 20 MB per language).",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = handwritingLanguageDraft,
+                onValueChange = { handwritingLanguageDraft = it.trim() },
+                label = { Text("Language tag") },
+                placeholder = { Text("id, en-US, ja-JP...") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = {
+                    val tag = handwritingLanguageDraft.trim()
+                    if (tag.isNotBlank()) {
+                        isDownloadingHandwritingPack = true
+                        handwritingPackMessage = null
+                        scope.launch {
+                            val recognizer = HandwritingRecognizer()
+                            val ready = recognizer.ensureModelDownloaded(tag)
+                            recognizer.close()
+                            if (ready) settingsRepository.setHandwritingLanguage(tag)
+                            handwritingPackMessage = if (ready) {
+                                "Downloaded and selected handwriting model: $tag"
+                            } else {
+                                "Model unavailable for $tag or download failed. Check the language tag and network."
+                            }
+                            isDownloadingHandwritingPack = false
+                            updateCenter.checkAllUpdates(settings.onlineAiEnabled, settings.updateFeedUrl, if (ready) tag else settings.handwritingLanguageTag)
+                        }
+                    }
+                },
+                enabled = !isDownloadingHandwritingPack && handwritingLanguageDraft.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                if (isDownloadingHandwritingPack) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+                Spacer(modifier = Modifier.size(6.dp))
+                Text(if (isDownloadingHandwritingPack) "Downloading..." else "Download & Use")
+            }
+            handwritingPackMessage?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+        }
+
+        // OCR model payloads are supplied by Google Play services, not bundled in the APK.
+        SectionCard(title = "OCR Language Packs", icon = Icons.Filled.Language) {
+            Text(
+                text = "Download only the scripts you need. OCR models are provided by Google Play services and are not packaged into the APK. First download requires internet and Google Play services.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            OcrScript.entries.forEach { script ->
+                val installed = ocrPackStatuses[script] == true
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(script.label, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                        Text(script.detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Text(if (installed) "Ready on this device" else "Not downloaded", fontFamily = MonoFontFamily, fontSize = 10.sp, color = if (installed) colors.tertiary else colors.onSurfaceVariant)
+                    }
+                    if (installed) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = "Installed", tint = colors.tertiary)
+                    } else {
+                        OutlinedButton(
+                            onClick = {
+                                ocrBusyScript = script
+                                ocrPackMessage = null
+                                scope.launch {
+                                    val ready = OcrLanguageManager.download(context, script)
+                                    ocrPackStatuses = ocrPackStatuses + (script to ready)
+                                    ocrPackMessage = if (ready) "${script.label} OCR model is ready." else "Could not install ${script.label}. Check Google Play services and network."
+                                    ocrBusyScript = null
+                                }
+                            },
+                            enabled = ocrBusyScript == null,
+                            modifier = Modifier.heightIn(min = 44.dp),
+                        ) {
+                            if (ocrBusyScript == script) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                            }
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Text(if (ocrBusyScript == script) "Wait" else "Get", fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            ocrPackMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+        }
+
         // Layout & Theme Card
         SectionCard(title = "Layout & Appearance", icon = Icons.Filled.Palette) {
             Text("Keyboard Layout", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
