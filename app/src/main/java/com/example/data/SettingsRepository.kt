@@ -49,6 +49,7 @@ data class KeyboardSettings(
     val showMousePointer: Boolean = true,
     val voiceEngineMode: VoiceEngineMode = VoiceEngineMode.ON_DEVICE_ANDROID,
     val handwritingLanguageTag: String = "id",
+    val ocrScriptTag: String = "LATIN",
     val selectedVoiceLanguages: Set<String> = setOf("en-US"),
     val activeVoiceLanguageTag: String = "en-US",
     val incognitoMode: Boolean = false,
@@ -113,6 +114,7 @@ class SettingsRepository(private val context: Context) {
         val SHOW_MOUSE_POINTER = booleanPreferencesKey("show_mouse_pointer")
         val VOICE_ENGINE = stringPreferencesKey("voice_engine_mode")
         val HANDWRITING_LANG = stringPreferencesKey("handwriting_lang")
+        val OCR_SCRIPT = stringPreferencesKey("ocr_script")
         val SELECTED_VOICE_LANGS = stringSetPreferencesKey("selected_voice_languages")
         val ACTIVE_VOICE_LANG = stringPreferencesKey("active_voice_language")
         val INCOGNITO = booleanPreferencesKey("incognito_mode")
@@ -170,6 +172,7 @@ class SettingsRepository(private val context: Context) {
                     VoiceEngineMode.entries.find { it.name == name }
                 } ?: VoiceEngineMode.ON_DEVICE_ANDROID,
                 handwritingLanguageTag = prefs[Keys.HANDWRITING_LANG] ?: "id",
+                ocrScriptTag = prefs[Keys.OCR_SCRIPT] ?: "LATIN",
                 selectedVoiceLanguages = selectedLangs,
                 activeVoiceLanguageTag = activeLang,
                 incognitoMode = prefs[Keys.INCOGNITO] ?: false,
@@ -239,6 +242,11 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHandwritingLanguage(tag: String) {
         context.keyScribeDataStore.edit { it[Keys.HANDWRITING_LANG] = tag }
+    }
+
+    suspend fun setOcrScript(tag: String) {
+        val allowed = setOf("LATIN", "CHINESE", "DEVANAGARI", "JAPANESE", "KOREAN")
+        context.keyScribeDataStore.edit { it[Keys.OCR_SCRIPT] = tag.uppercase().takeIf { it in allowed } ?: "LATIN" }
     }
 
     suspend fun setVoiceLanguageSelected(tag: String, selected: Boolean) {

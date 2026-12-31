@@ -57,6 +57,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.example.R
 import com.example.ai.DocumentOcrHelper
+import com.example.ai.OcrScript
 import com.example.ai.KeyScribeAiRepository
 import com.example.ai.decodeSampledBitmap
 import com.example.data.ClipboardItemType
@@ -309,6 +310,7 @@ private fun SmartScannerHost(
             try {
                 val pageTexts = mutableListOf<String>()
                 val allBlocks = mutableListOf<String>()
+                var ocrModelError: String? = null
                 pages.forEach { p ->
                     val file = File(p.processedPath)
                     if (useHandwritingAi && settings.onlineAiEnabled) {
@@ -325,8 +327,9 @@ private fun SmartScannerHost(
                             }
                         }
                     } else {
-                        val ocr = DocumentOcrHelper.recognizeFromFile(context, file)
+                        val ocr = DocumentOcrHelper.recognizeFromFile(context, file, OcrScript.fromStorageTag(settings.ocrScriptTag))
                         if (ocr.fullText.isNotBlank()) pageTexts.add(ocr.fullText)
+                        if (ocr.errorMessage != null) ocrModelError = ocr.errorMessage
                         allBlocks.addAll(ocr.blocks)
                     }
                 }
@@ -354,7 +357,7 @@ private fun SmartScannerHost(
                     }
                     onExit()
                 } else {
-                    statusMessage = "No readable text detected. Try Enhanced or B&W Doc filter."
+                    statusMessage = ocrModelError ?: "No readable text detected. Try Enhanced or B&W Doc filter."
                 }
             } catch (e: CancellationException) {
                 throw e

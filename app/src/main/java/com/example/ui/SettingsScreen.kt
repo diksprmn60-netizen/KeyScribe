@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +72,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.HandwritingRecognizer
+import com.example.ai.OcrLanguageManager
+import com.example.ai.OcrScript
 import com.example.ai.TinyAsrBridgeInfo
 import com.example.ai.VoiceLanguageCatalog
 import com.example.ai.VoiceLanguageManager
@@ -127,15 +130,26 @@ fun SettingsScreen(
     LaunchedEffect(settings.selectedVoiceLanguages) {
         voiceLangManager.checkSelectedLanguages(settings.selectedVoiceLanguages)
     }
-
     var isCheckingUpdates by remember { mutableStateOf(false) }
     var isDownloadingModel by remember { mutableStateOf(false) }
+    var handwritingLanguageDraft by remember(settings.handwritingLanguageTag) { mutableStateOf(settings.handwritingLanguageTag) }
+    var isDownloadingHandwritingPack by remember { mutableStateOf(false) }
+    var handwritingPackMessage by remember { mutableStateOf<String?>(null) }
+    var ocrPackStatuses by remember { mutableStateOf<Map<OcrScript, Boolean>>(emptyMap()) }
+    var ocrBusyScript by remember { mutableStateOf<OcrScript?>(null) }
+    var ocrPackMessage by remember { mutableStateOf<String?>(null) }
     var updateStatusBanner by remember { mutableStateOf<String?>(null) }
     var feedUrlDraft by remember(settings.updateFeedUrl) { mutableStateOf(settings.updateFeedUrl) }
     var backupBanner by remember { mutableStateOf<String?>(null) }
     var overlayNotice by remember { mutableStateOf<String?>(null) }
     var showPacksDialog by remember { mutableStateOf(false) }
     var packsNotice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(context) {
+        ocrPackStatuses = OcrScript.entries.associateWith { script ->
+            runCatching { OcrLanguageManager.isAvailable(context, script) }.getOrDefault(false)
+        }
+    }
+
     val hasOverlayPermission = Settings.canDrawOverlays(context)
     val packStates = if (expressionRepository != null) {
         expressionRepository.packStates.collectAsState(initial = emptyList()).value
@@ -423,6 +437,126 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+
+        // On-demand handwriting language model
+        SectionCard(title = "Handwriting Language Pack", icon = Icons.Filled.Language) {
+            Text(
+                text = "Digital Ink supports hundreds of language models. Enter a BCP-47 language tag and download only the model you need (about 20 MB per language).",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = handwritingLanguageDraft,
+                onValueChange = { handwritingLanguageDraft = it.trim() },
+                label = { Text("Language tag") },
+                placeholder = { Text("id, en-US, ja-JP...") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = {
+                    val tag = handwritingLanguageDraft.trim()
+                    if (tag.isNotBlank()) {
+                        isDownloadingHandwritingPack = true
+                        handwritingPackMessage = null
+                        scope.launch {
+                            val recognizer = HandwritingRecognizer()
+                            val ready = recognizer.ensureModelDownloaded(tag)
+                            recognizer.close()
+                            if (ready) settingsRepository.setHandwritingLanguage(tag)
+                            handwritingPackMessage = if (ready) {
+                                "Downloaded and selected handwriting model: $tag"
+                            } else {
+                                "Model unavailable for $tag or download failed. Check the language tag and network."
+                            }
+                            isDownloadingHandwritingPack = false
+                            updateCenter.checkAllUpdates(settings.onlineAiEnabled, settings.updateFeedUrl, if (ready) tag else settings.handwritingLanguageTag)
+                        }
+                    }
+                },
+                enabled = !isDownloadingHandwritingPack && handwritingLanguageDraft.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                if (isDownloadingHandwritingPack) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+                Spacer(modifier = Modifier.size(6.dp))
+                Text(if (isDownloadingHandwritingPack) "Downloading..." else "Download & Use")
+            }
+            handwritingPackMessage?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+        }
+
+        // OCR model payloads are supplied by Google Play services, not bundled in the APK.
+        SectionCard(title = "OCR Language Packs", icon = Icons.Filled.Language) {
+            Text(
+                text = "Download only the scripts you need. OCR models are provided by Google Play services and are not packaged into the APK. First download requires internet and Google Play services.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            Text("Default OCR script", style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OcrScript.entries.forEach { script ->
+                    OutlinedButton(
+                        onClick = { scope.launch { settingsRepository.setOcrScript(script.name) } },
+                        modifier = Modifier.heightIn(min = 42.dp),
+                    ) {
+                        Text(
+                            if (settings.ocrScriptTag == script.name) "✓ ${script.label}" else script.label,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
+            OcrScript.entries.forEach { script ->
+                val installed = ocrPackStatuses[script] == true
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(script.label, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                        Text(script.detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Text(if (installed) "Ready on this device" else "Not downloaded", fontFamily = MonoFontFamily, fontSize = 10.sp, color = if (installed) colors.tertiary else colors.onSurfaceVariant)
+                    }
+                    if (installed) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = "Installed", tint = colors.tertiary)
+                    } else {
+                        OutlinedButton(
+                            onClick = {
+                                ocrBusyScript = script
+                                ocrPackMessage = null
+                                scope.launch {
+                                    val ready = OcrLanguageManager.download(context, script)
+                                    ocrPackStatuses = ocrPackStatuses + (script to ready)
+                                    ocrPackMessage = if (ready) "${script.label} OCR model is ready." else "Could not install ${script.label}. Check Google Play services and network."
+                                    ocrBusyScript = null
+                                }
+                            },
+                            enabled = ocrBusyScript == null,
+                            modifier = Modifier.heightIn(min = 44.dp),
+                        ) {
+                            if (ocrBusyScript == script) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                            }
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Text(if (ocrBusyScript == script) "Wait" else "Get", fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            ocrPackMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
         }
 
         // Layout & Theme Card

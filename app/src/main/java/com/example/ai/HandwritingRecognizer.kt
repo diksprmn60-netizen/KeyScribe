@@ -77,7 +77,7 @@ class HandwritingRecognizer {
         strokes: List<InkStrokeData>,
         canvasWidth: Float,
         canvasHeight: Float,
-        languageTag: String = "en-US",
+        languageTag: String = "id",
         preContext: String = "",
     ): List<String> {
         if (strokes.isEmpty()) return emptyList()

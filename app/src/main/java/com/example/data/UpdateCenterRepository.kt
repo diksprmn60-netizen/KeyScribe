@@ -5,6 +5,8 @@ import android.os.Build
 import android.speech.SpeechRecognizer
 import android.util.Log
 import com.example.BuildConfig
+import com.example.ai.OcrLanguageManager
+import com.example.ai.OcrScript
 import com.example.media.DirectMediaDownloader
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognitionModel
@@ -107,6 +109,9 @@ class UpdateCenterRepository(
         now: Long,
     ): Map<String, ToolVersionEntity> {
         val inkDownloaded = isDigitalInkDownloaded(handwritingLang)
+        val ocrAvailability = OcrScript.entries.associateWith { script ->
+            runCatching { OcrLanguageManager.isAvailable(context, script) }.getOrDefault(false)
+        }
         val onDeviceSpeechAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
 
@@ -156,14 +161,14 @@ class UpdateCenterRepository(
                 lastCheckedAt = now,
             ),
             ToolVersionEntity(
-                toolKey = "mlkit_ocr",
+                toolKey = "mlkit_ocr_latin",
                 displayName = "ML Kit OCR (Latin)",
                 category = "Offline Models",
-                installedVersion = "16.0.1",
-                latestVersion = "16.0.1",
-                status = ToolVersionStatus.INSTALLED,
-                sizeLabel = "Bundled",
-                notes = "On-device text extraction for scanned documents and photos",
+                installedVersion = if (ocrAvailability[OcrScript.LATIN] == true) "Play Services" else "Not downloaded",
+                latestVersion = "19.0.2",
+                status = if (ocrAvailability[OcrScript.LATIN] == true) ToolVersionStatus.INSTALLED else ToolVersionStatus.NOT_INSTALLED,
+                sizeLabel = "Unbundled · on demand",
+                notes = "Model installed by Google Play services only when requested; not bundled in APK",
                 lastCheckedAt = now,
             ),
             ToolVersionEntity(
@@ -218,7 +223,20 @@ class UpdateCenterRepository(
                 notes = "dkaraush/tinyasr Rust INT4 Zipformer JNI integration guide",
                 lastCheckedAt = now,
             ),
-        )
+        ) + OcrScript.entries.filter { it != OcrScript.LATIN }.map { script ->
+            val installed = ocrAvailability[script] == true
+            ToolVersionEntity(
+                toolKey = "mlkit_ocr_${script.name.lowercase()}",
+                displayName = "ML Kit OCR (${script.label})",
+                category = "Offline Models",
+                installedVersion = if (installed) "Play Services" else "Not downloaded",
+                latestVersion = "16.0.2",
+                status = if (installed) ToolVersionStatus.INSTALLED else ToolVersionStatus.NOT_INSTALLED,
+                sizeLabel = "Unbundled · on demand",
+                notes = if (installed) "Script model available via Google Play services" else "Download this script from Settings when needed; not bundled in APK",
+                lastCheckedAt = now,
+            )
+        }
         return entries.associateBy { it.toolKey }
     }
 

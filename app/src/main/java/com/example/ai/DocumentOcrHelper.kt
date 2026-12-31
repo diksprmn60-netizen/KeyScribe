@@ -4,57 +4,69 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.example.data.awaitTask
+import kotlinx.coroutines.CancellationException
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 private const val TAG = "DocumentOcrHelper"
 
 data class OcrResult(
     val fullText: String,
     val blocks: List<String>,
+    val errorMessage: String? = null,
 )
 
 object DocumentOcrHelper {
-    private val recognizer by lazy {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    }
-
     suspend fun recognizeFromUris(
         context: Context,
         uris: List<Uri>,
+        script: OcrScript = OcrScript.LATIN,
     ): OcrResult {
-        val allBlocks = mutableListOf<String>()
-        val pageTexts = mutableListOf<String>()
-
-        for (uri in uris) {
-            try {
-                val inputImage = InputImage.fromFilePath(context, uri)
-                val visionText = recognizer.process(inputImage).awaitTask()
-                val text = visionText.text.trim()
-                if (text.isNotEmpty()) {
-                    pageTexts.add(text)
-                }
-                visionText.textBlocks.forEach { block ->
-                    val blockText = block.text.trim()
-                    if (blockText.isNotEmpty()) {
-                        allBlocks.add(blockText)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "OCR failed for uri=$uri", e)
-            }
+        // Install only the selected script model. The payload is supplied by Google Play services.
+        if (!OcrLanguageManager.download(context, script)) {
+            Log.w(TAG, "OCR model unavailable for script=$script")
+            return OcrResult(
+                fullText = "",
+                blocks = emptyList(),
+                errorMessage = "Could not install the $script OCR model. Check Google Play services and your internet connection.",
+            )
         }
 
-        return OcrResult(
-            fullText = pageTexts.joinToString("\n\n"),
-            blocks = allBlocks,
-        )
+        val recognizer = OcrLanguageManager.createRecognizer(script)
+        try {
+            val allBlocks = mutableListOf<String>()
+            val pageTexts = mutableListOf<String>()
+
+            for (uri in uris) {
+                try {
+                    val inputImage = InputImage.fromFilePath(context, uri)
+                    val visionText = recognizer.process(inputImage).awaitTask()
+                    val text = visionText.text.trim()
+                    if (text.isNotEmpty()) pageTexts.add(text)
+                    visionText.textBlocks.forEach { block ->
+                        val blockText = block.text.trim()
+                        if (blockText.isNotEmpty()) allBlocks.add(blockText)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "OCR failed for uri=$uri", e)
+                }
+            }
+
+            return OcrResult(
+                fullText = pageTexts.joinToString("\n\n"),
+                blocks = allBlocks,
+            )
+        } finally {
+            recognizer.close()
+        }
     }
 
-    suspend fun recognizeFromFile(context: Context, file: java.io.File): OcrResult {
-        return recognizeFromUris(context, listOf(Uri.fromFile(file)))
-    }
+    suspend fun recognizeFromFile(
+        context: Context,
+        file: java.io.File,
+        script: OcrScript = OcrScript.LATIN,
+    ): OcrResult = recognizeFromUris(context, listOf(Uri.fromFile(file)), script)
 }
 
 fun decodeSampledBitmap(
