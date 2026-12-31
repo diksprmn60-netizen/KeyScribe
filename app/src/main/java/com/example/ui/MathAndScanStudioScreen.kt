@@ -84,6 +84,8 @@ import com.example.ai.buildPreviewPath
 import com.example.ai.decodeSampledBitmap
 import com.example.ai.renderStrokesToBitmap
 import com.example.data.HistoryRepository
+import com.example.data.KeyboardSettings
+import com.example.data.SettingsRepository
 import com.example.data.HistoryType
 import com.example.data.ImeBridgeEvent
 import com.example.data.ImeEventBus
@@ -118,6 +120,8 @@ fun MathAndScanStudioScreen(
     val colors = MaterialTheme.colorScheme
     val palette = LocalKeyboardPalette.current
     val scope = rememberCoroutineScope()
+    val settingsRepository = remember(context) { SettingsRepository(context) }
+    val settings by settingsRepository.settingsFlow.collectAsState(initial = KeyboardSettings())
     val aiRepository = remember { KeyScribeAiRepository() }
 
     var activeTab by remember { mutableStateOf(StudioTab.MATH_SOLVER) }
@@ -135,7 +139,7 @@ fun MathAndScanStudioScreen(
     var aiDocOutput by remember { mutableStateOf("") }
     var isCleaningDoc by remember { mutableStateOf(false) }
     var docError by remember { mutableStateOf<String?>(null) }
-    var selectedOcrScript by remember { mutableStateOf(OcrScript.LATIN) }
+    val selectedOcrScript = OcrScript.fromStorageTag(settings.ocrScriptTag)
 
     fun solveBitmap(bitmap: android.graphics.Bitmap, recycleAfter: Boolean = true) {
         if (!onlineAiEnabled) {
@@ -703,7 +707,7 @@ fun MathAndScanStudioScreen(
             ) {
                 OcrScript.entries.forEach { script ->
                     OutlinedButton(
-                        onClick = { selectedOcrScript = script },
+                        onClick = { scope.launch { settingsRepository.setOcrScript(script.name) } },
                         modifier = Modifier.heightIn(min = 44.dp),
                     ) {
                         Text(
