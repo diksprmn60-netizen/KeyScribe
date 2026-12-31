@@ -17,6 +17,7 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 - Upgrade GitHub Actions dependencies to Node.js 24-compatible releases: checkout v7, setup-java v6, setup-gradle v6, setup-android v4, and upload-artifact v7.
 - Clipboard Vault quota policy unit tests.
 - Build instructions, static audit register, versioning policy, and development workflow documentation.
+- Debug APK version identity: Android package metadata uses the `-debug` version suffix; CI APK filename includes SemVer, CI run number, and short Git commit; artifact includes a build-info manifest.
 
 ### Security
 - CI generates a temporary debug signing key; no signing key is committed.
