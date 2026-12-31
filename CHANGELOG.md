@@ -9,6 +9,7 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 - Prevent downloaded media from bypassing the configured total Vault quota.
 - Avoid evicting existing unpinned Vault entries when pinned data means the incoming item still cannot fit.
 - Correct the CI Android SDK package identifier: API 37 is installed as `platforms;android-37.0`, not `platforms;android-37`.
+- Run the generic Robolectric resource test against Android API 35, which is compatible with the CI JDK 17; API 36 Robolectric tests require JDK 21.
 
 ### Added
 - GitHub Actions workflow for Android unit tests and debug APK packaging.
