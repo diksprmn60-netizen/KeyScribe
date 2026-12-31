@@ -19,7 +19,7 @@ Do not commit:
 
 ## Local debug build
 
-Install JDK 17, Android SDK platform 37 and build tools 37.0.0. Generate a local debug keystore at the repository root (or use a secure local signing setup) before invoking the current debug signing configuration:
+Install JDK 17 and Android SDK platform 37. Android Gradle Plugin will resolve the compatible Android Build Tools version. Generate a local debug keystore at the repository root (or use a secure local signing setup) before invoking the current debug signing configuration:
 
 ```bash
  keytool -genkeypair -v -keystore debug.keystore \
