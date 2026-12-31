@@ -13,8 +13,9 @@ import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Script-specific OCR clients backed by Google Play services' unbundled models.
@@ -84,11 +85,13 @@ object OcrLanguageManager {
 
             if (response.areModulesAlreadyInstalled()) return true
             try {
-                val installed = withTimeout(180_000L) { completed.await() }
+                val installed = withTimeoutOrNull(180_000L) { completed.await() } ?: false
                 installed && client.areModulesAvailable(recognizer).awaitTask().areModulesAvailable()
             } finally {
                 runCatching { client.unregisterListener(listener).awaitTask() }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             false
         } finally {
