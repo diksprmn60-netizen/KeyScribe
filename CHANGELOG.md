@@ -4,6 +4,14 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 
 ## [Unreleased]
 
+### Added
+- Add selective on-demand OCR script packs via Google Play services (Latin, Chinese, Devanagari, Japanese, Korean), with a persistent default script used by Smart Scanner and photo import.
+- Add user-selected Digital Ink language tags with download-before-activation behavior; keep speech models under Android SpeechRecognizer provider control.
+- Document model storage, first-download requirements, APK-size trade-offs and provider limitations in `docs/ON_DEMAND_LANGUAGE_PACKS.md`.
+
+### Changed
+- Replace bundled ML Kit Latin OCR with the unbundled Google Play services client to keep OCR model payloads out of the APK.
+
 ### Fixed
 - Removed redundant nullable safe calls in voice recognizer cleanup and an unnecessary connection fallback in the media downloader.
 - Replaced deprecated directional Compose icons with their AutoMirrored equivalents.
