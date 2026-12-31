@@ -498,6 +498,23 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
+            Text("Default OCR script", style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OcrScript.entries.forEach { script ->
+                    OutlinedButton(
+                        onClick = { scope.launch { settingsRepository.setOcrScript(script.name) } },
+                        modifier = Modifier.heightIn(min = 42.dp),
+                    ) {
+                        Text(
+                            if (settings.ocrScriptTag == script.name) "✓ ${script.label}" else script.label,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+            }
             OcrScript.entries.forEach { script ->
                 val installed = ocrPackStatuses[script] == true
                 Row(
