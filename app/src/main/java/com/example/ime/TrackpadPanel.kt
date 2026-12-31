@@ -112,7 +112,7 @@ fun TrackpadPanel(
     fun doLeftClick() {
         showContextMenu = false
         if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        activeGestureLabel = "TAP · CARET"
+        activeGestureLabel = "TAP · COLLAPSE SELECTION"
         triggerClickRipple()
         controller.performTrackpadClick()
     }
