@@ -8,6 +8,7 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 - Enforce Clipboard Vault aggregate quota using actual copied URI bytes.
 - Prevent downloaded media from bypassing the configured total Vault quota.
 - Avoid evicting existing unpinned Vault entries when pinned data means the incoming item still cannot fit.
+- Correct the CI Android SDK package identifier: API 37 is installed as `platforms;android-37.0`, not `platforms;android-37`.
 
 ### Added
 - GitHub Actions workflow for Android unit tests and debug APK packaging.
