@@ -57,6 +57,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.example.R
 import com.example.ai.DocumentOcrHelper
+import com.example.ai.OcrScript
 import com.example.ai.KeyScribeAiRepository
 import com.example.ai.decodeSampledBitmap
 import com.example.data.ClipboardItemType
@@ -325,7 +326,7 @@ private fun SmartScannerHost(
                             }
                         }
                     } else {
-                        val ocr = DocumentOcrHelper.recognizeFromFile(context, file)
+                        val ocr = DocumentOcrHelper.recognizeFromFile(context, file, OcrScript.fromStorageTag(settings.ocrScriptTag))
                         if (ocr.fullText.isNotBlank()) pageTexts.add(ocr.fullText)
                         allBlocks.addAll(ocr.blocks)
                     }
