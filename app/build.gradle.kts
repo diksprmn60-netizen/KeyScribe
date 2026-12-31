@@ -1,11 +1,8 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
-
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
 }
 
 android {
@@ -17,7 +14,7 @@ android {
     minSdk = 24
     targetSdk = 37
     versionCode = 1
-    versionName = "1.0"
+    versionName = "1.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -50,6 +47,8 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      // Keep debug builds visibly distinct from release builds in Android package metadata.
+      versionNameSuffix = "-debug"
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
@@ -78,7 +77,15 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+// Firebase configuration is optional for local/CI builds. Apply the Google Services
+// plugin only when a real app/google-services.json is supplied; Firebase-backed
+// features remain unavailable until the app is configured with a valid Firebase project.
+val googleServicesConfig = file("google-services.json")
+if (googleServicesConfig.isFile) {
+  apply(plugin = "com.google.gms.google-services")
+} else {
+  logger.lifecycle("Firebase is not configured: app/google-services.json is absent. Skipping Google Services plugin.")
+}
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
@@ -110,7 +117,7 @@ dependencies {
   implementation(libs.firebase.ai)
   // Uncomment to use Firestore:
   // implementation(libs.firebase.firestore)
-
+  
   // Uncomment ALL FOUR of the following dependencies together to use Firebase Auth and Google
   // Sign-In via Credential Manager:
   // implementation(libs.firebase.auth)

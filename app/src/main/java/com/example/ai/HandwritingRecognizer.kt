@@ -34,7 +34,7 @@ class HandwritingRecognizer {
     val modelState: StateFlow<InkModelState> = _modelState.asStateFlow()
 
     suspend fun ensureModelDownloaded(
-        languageTag: String = "en-US",
+        languageTag: String = "id",
         requireWifi: Boolean = false,
     ): Boolean {
         if (currentModelTag == languageTag && recognizer != null) {
@@ -42,9 +42,10 @@ class HandwritingRecognizer {
             return true
         }
         return try {
+            // `id` is the Indonesian text-recognition model. The `id-x-gesture`
+            // identifier is for gesture classification and must not be used here.
             val identifier = DigitalInkRecognitionModelIdentifier.fromLanguageTag(languageTag)
-                ?: DigitalInkRecognitionModelIdentifier.fromLanguageTag("en-US")
-                ?: throw IllegalStateException("Handwriting language model unavailable for $languageTag")
+                ?: throw IllegalStateException("Handwriting text model unavailable for $languageTag")
 
             val model = DigitalInkRecognitionModel.builder(identifier).build()
             val downloaded = modelManager.isModelDownloaded(model).awaitTask()

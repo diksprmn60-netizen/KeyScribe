@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material3.CircularProgressIndicator
@@ -275,7 +275,7 @@ fun VoicePanel(
                     modifier = Modifier.testTag("ime_voice_popout_overlay"),
                 ) {
                     Icon(
-                        Icons.Filled.OpenInNew,
+                        Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = "Pop out floating mini-window",
                         tint = palette.accent,
                         modifier = Modifier.size(18.dp),

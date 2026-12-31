@@ -1,0 +1,116 @@
+name: Android CI
+
+on:
+  push:
+    branches:
+      - main
+      - "audit/**"
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - "audit/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-build:
+    name: Verify and build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          # Command-line tools (including sdkmanager) are installed by this action.
+          packages: platform-tools
+
+      - name: Install Android platform
+        # API 37 is published as android-37.0 (not android-37).
+        run: sdkmanager "platforms;android-37.0"
+
+      - name: Create ephemeral debug signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore "${GITHUB_WORKSPACE}/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=KeyScribe,C=US"
+
+      - name: Configure Firebase (optional)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          else
+            echo "GOOGLE_SERVICES_JSON is not configured; build will use the repository's missing-config fallback."
+          fi
+
+      - name: Verify version metadata
+        run: bash scripts/verify-version.sh
+
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest --stacktrace
+
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug --stacktrace
+
+      - name: Package versioned debug APK
+        id: package-debug
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(tr -d '\r\n' < VERSION)"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+          VERSION_CODE="$(grep -E '^[[:space:]]*versionCode = [0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')"
+          APK_NAME="KeyScribe-v${APP_VERSION}-debug+ci.${BUILD_NUMBER}-${SHORT_SHA}.apk"
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/${APK_NAME}"
+          {
+            echo "Application: KeyScribe"
+            echo "Version: ${APP_VERSION}-debug"
+            echo "Version code: ${VERSION_CODE}"
+            echo "Build type: debug"
+            echo "CI run number: ${BUILD_NUMBER}"
+            echo "Git commit: ${GITHUB_SHA}"
+            echo "Branch/ref: ${GITHUB_REF}"
+            echo "Workflow run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "Built at (UTC): $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "Signing: ephemeral CI debug key; not suitable for release/update continuity"
+          } > dist/build-info.txt
+          echo "artifact_name=KeyScribe-v${APP_VERSION}-debug-ci${BUILD_NUMBER}-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload versioned debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.package-debug.outputs.artifact_name }}
+          path: |
+            dist/*.apk
+            dist/build-info.txt
+          if-no-files-found: error
+          retention-days: 14

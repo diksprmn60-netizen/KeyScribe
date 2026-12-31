@@ -48,7 +48,7 @@ data class KeyboardSettings(
     val trackpadSensitivity: Float = 1.0f,
     val showMousePointer: Boolean = true,
     val voiceEngineMode: VoiceEngineMode = VoiceEngineMode.ON_DEVICE_ANDROID,
-    val handwritingLanguageTag: String = "en-US",
+    val handwritingLanguageTag: String = "id",
     val selectedVoiceLanguages: Set<String> = setOf("en-US"),
     val activeVoiceLanguageTag: String = "en-US",
     val incognitoMode: Boolean = false,
@@ -169,7 +169,7 @@ class SettingsRepository(private val context: Context) {
                 voiceEngineMode = prefs[Keys.VOICE_ENGINE]?.let { name ->
                     VoiceEngineMode.entries.find { it.name == name }
                 } ?: VoiceEngineMode.ON_DEVICE_ANDROID,
-                handwritingLanguageTag = prefs[Keys.HANDWRITING_LANG] ?: "en-US",
+                handwritingLanguageTag = prefs[Keys.HANDWRITING_LANG] ?: "id",
                 selectedVoiceLanguages = selectedLangs,
                 activeVoiceLanguageTag = activeLang,
                 incognitoMode = prefs[Keys.INCOGNITO] ?: false,
