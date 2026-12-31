@@ -57,11 +57,14 @@ jobs:
             -dname "CN=Android Debug,O=KeyScribe,C=US"
 
       - name: Configure Firebase (optional)
-        if: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          else
+            echo "GOOGLE_SERVICES_JSON is not configured; build will use the repository's missing-config fallback."
+          fi
 
       - name: Run unit tests
         run: gradle --no-daemon testDebugUnitTest --stacktrace
