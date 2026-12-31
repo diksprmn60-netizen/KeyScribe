@@ -17,7 +17,7 @@ The trackpad is an optional input surface inside the KeyScribe keyboard (IME). I
 | Gesture | Action |
 | --- | --- |
 | One-finger drag | Move the caret in the active text editor |
-| One-finger tap | Confirm current caret position where the editor supports it |
+| One-finger tap | Collapse an active selection at its end where the editor supports it |
 | Select toggle + one-finger drag | Extend text selection |
 | Double-tap then drag | Temporarily extend text selection |
 | Two-finger vertical drag | Move caret vertically by editor line |
