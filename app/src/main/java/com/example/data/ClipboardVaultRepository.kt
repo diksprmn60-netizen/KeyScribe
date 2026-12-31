@@ -80,10 +80,13 @@ class ClipboardVaultRepository(
                     )
                 )
             }
-            enforceTotalQuota(
+            val quotaAvailable = enforceTotalQuota(
                 incomingBytes = fileSize,
                 totalLimitBytes = totalLimitMb.coerceIn(50, 2000) * 1024L * 1024L,
             )
+            if (!quotaAvailable) {
+                return@withContext Result.failure(IllegalStateException("Clipboard vault quota is full. Remove an item or increase the quota."))
+            }
             val safeName = displayName.replace(Regex("[^a-zA-Z0-9._-]"), "_").takeLast(64)
             val destFile = File(vaultDir, "${UUID.randomUUID().toString().take(8)}_$safeName")
             sourceFile.copyTo(destFile, overwrite = true)
@@ -118,11 +121,13 @@ class ClipboardVaultRepository(
                 return@withContext Result.failure(IllegalStateException("Downloaded file missing."))
             }
             val size = vaultFile.length()
-            val effectiveLimitBytes = maxOf(totalLimitMb.coerceIn(50, 2000) * 1024L * 1024L, size)
-            enforceTotalQuota(
+            val quotaAvailable = enforceTotalQuota(
                 incomingBytes = size,
-                totalLimitBytes = effectiveLimitBytes,
+                totalLimitBytes = totalLimitMb.coerceIn(50, 2000) * 1024L * 1024L,
             )
+            if (!quotaAvailable) {
+                return@withContext Result.failure(IllegalStateException("Clipboard vault quota is full. Remove an item or increase the quota."))
+            }
             val entity = ClipboardItemEntity(
                 itemType = itemType.name,
                 title = displayName,
@@ -208,11 +213,8 @@ class ClipboardVaultRepository(
                 )
             }
 
-            enforceTotalQuota(
-                incomingBytes = reportedSize.coerceAtLeast(0L),
-                totalLimitBytes = totalLimitMb.coerceIn(50, 2000) * 1024L * 1024L,
-            )
-
+            // Provider-reported sizes are advisory and may be absent or inaccurate.
+            // Enforce the aggregate quota again using the actual copied byte count below.
             val destFile = allocateVaultFile(displayName)
 
             var totalCopied = 0L
@@ -239,6 +241,15 @@ class ClipboardVaultRepository(
                     }
                 }
             } ?: return@withContext Result.failure(IllegalStateException("Could not open selected file."))
+
+            val quotaAvailable = enforceTotalQuota(
+                incomingBytes = totalCopied,
+                totalLimitBytes = totalLimitMb.coerceIn(50, 2000) * 1024L * 1024L,
+            )
+            if (!quotaAvailable) {
+                destFile.delete()
+                return@withContext Result.failure(IllegalStateException("Clipboard vault quota is full. Remove an item or increase the quota."))
+            }
 
             val durationMs = if (itemType == ClipboardItemType.VIDEO) {
                 readVideoDurationMs(destFile)
@@ -277,10 +288,10 @@ class ClipboardVaultRepository(
     private suspend fun enforceTotalQuota(
         incomingBytes: Long,
         totalLimitBytes: Long = DEFAULT_TOTAL_VAULT_LIMIT_BYTES,
-    ) {
+    ): Boolean {
         val snapshot = dao.getAllSnapshot()
         var currentBytes = snapshot.sumOf { it.sizeBytes.coerceAtLeast(0L) }
-        if (currentBytes + incomingBytes <= totalLimitBytes) return
+        if (currentBytes + incomingBytes <= totalLimitBytes) return true
 
         // Prune oldest unpinned items first until within quota
         val unpinnedOldest = snapshot
@@ -294,6 +305,7 @@ class ClipboardVaultRepository(
             dao.delete(item)
             currentBytes -= item.sizeBytes.coerceAtLeast(0L)
         }
+        return currentBytes + incomingBytes <= totalLimitBytes
     }
 
     suspend fun sweepOrphansAndStaleCaptures() = withContext(Dispatchers.IO) {
