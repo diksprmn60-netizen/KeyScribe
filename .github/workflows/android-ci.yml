@@ -66,6 +66,9 @@ jobs:
             echo "GOOGLE_SERVICES_JSON is not configured; build will use the repository's missing-config fallback."
           fi
 
+      - name: Verify version metadata
+        run: bash scripts/verify-version.sh
+
       - name: Run unit tests
         run: gradle --no-daemon testDebugUnitTest --stacktrace
 
