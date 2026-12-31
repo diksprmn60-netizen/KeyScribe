@@ -4,6 +4,8 @@ import android.content.Context
 import com.example.data.awaitTask
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.common.moduleinstall.InstallStatusListener
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
@@ -11,6 +13,8 @@ import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 
 /**
  * Script-specific OCR clients backed by Google Play services' unbundled models.
@@ -61,13 +65,30 @@ object OcrLanguageManager {
             val available = client.areModulesAvailable(recognizer).awaitTask().areModulesAvailable()
             if (available) return true
 
-            client.installModules(
+            val completed = CompletableDeferred<Boolean>()
+            val listener = object : InstallStatusListener {
+                override fun onInstallStatusUpdated(update: ModuleInstallStatusUpdate) {
+                    when (update.installState) {
+                        ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> completed.complete(true)
+                        ModuleInstallStatusUpdate.InstallState.STATE_FAILED,
+                        ModuleInstallStatusUpdate.InstallState.STATE_CANCELED -> completed.complete(false)
+                    }
+                }
+            }
+            val response = client.installModules(
                 ModuleInstallRequest.newBuilder()
                     .addApi(recognizer)
+                    .setListener(listener)
                     .build()
             ).awaitTask()
 
-            client.areModulesAvailable(recognizer).awaitTask().areModulesAvailable()
+            if (response.areModulesAlreadyInstalled()) return true
+            try {
+                val installed = withTimeout(180_000L) { completed.await() }
+                installed && client.areModulesAvailable(recognizer).awaitTask().areModulesAvailable()
+            } finally {
+                runCatching { client.unregisterListener(listener).awaitTask() }
+            }
         } catch (_: Exception) {
             false
         } finally {
