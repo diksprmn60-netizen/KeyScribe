@@ -50,12 +50,12 @@ jobs:
 
       - name: Create ephemeral debug signing key
         run: |
-          keytool -genkeypair -v \\
-            -keystore "${GITHUB_WORKSPACE}/debug.keystore" \\
-            -storepass android \\
-            -alias androiddebugkey \\
-            -keypass android \\
-            -keyalg RSA -keysize 2048 -validity 10000 \\
+          keytool -genkeypair -v \
+            -keystore "${GITHUB_WORKSPACE}/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=KeyScribe,C=US"
 
       - name: Configure Firebase (optional)
@@ -82,16 +82,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP_VERSION="$(tr -d '\\r\\n' < VERSION)"
+          APP_VERSION="$(tr -d '\r\n' < VERSION)"
           SHORT_SHA="${GITHUB_SHA:0:7}"
           BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+          VERSION_CODE="$(grep -E '^[[:space:]]*versionCode = [0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')"
           APK_NAME="KeyScribe-v${APP_VERSION}-debug+ci.${BUILD_NUMBER}-${SHORT_SHA}.apk"
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk "dist/${APK_NAME}"
           {
             echo "Application: KeyScribe"
             echo "Version: ${APP_VERSION}-debug"
-            echo "Version code: 1 (see app/build.gradle.kts)"
+            echo "Version code: ${VERSION_CODE}"
             echo "Build type: debug"
             echo "CI run number: ${BUILD_NUMBER}"
             echo "Git commit: ${GITHUB_SHA}"
