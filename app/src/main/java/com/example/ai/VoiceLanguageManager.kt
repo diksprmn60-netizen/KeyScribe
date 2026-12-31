@@ -133,7 +133,7 @@ class VoiceLanguageManager(private val context: Context) {
             )
         } catch (e: Exception) {
             Log.w(TAG, "checkRecognitionSupport failed for $languageTag", e)
-            recognizer.destroy()
+            recognizer?.destroy()
             updateStatus(languageTag, VoicePackStatus.SYSTEM_MANAGED, message = e.localizedMessage)
         }
     }
@@ -213,7 +213,7 @@ class VoiceLanguageManager(private val context: Context) {
             }
         } catch (e: Exception) {
             Log.e(TAG, "triggerModelDownload failed for $languageTag", e)
-            recognizer.destroy()
+            recognizer?.destroy()
             updateStatus(
                 languageTag,
                 VoicePackStatus.AVAILABLE_TO_DOWNLOAD,
