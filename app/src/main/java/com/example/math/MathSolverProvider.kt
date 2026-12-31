@@ -33,8 +33,7 @@ data class MathSolveRequest(
 ) {
     init {
         require(expression.isNotBlank()) { "Math expression must not be blank." }
-        require(expression.none { it.isISOControl() && it != '
-' && it != '\t' }) {
+        require(expression.none { it.isISOControl() && it != '\n' && it != '\t' }) {
             "Math expression contains unsupported control characters."
         }
         require(expression.length <= MAX_EXPRESSION_LENGTH) {
