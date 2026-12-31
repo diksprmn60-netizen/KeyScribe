@@ -7,89 +7,91 @@ Product scope: Full mathematics coverage; Balanced APK footprint.
 
 ## 1. Target capability
 
-The target is a local-first solver pipeline with these capability groups:
-
 - Arithmetic: exact fractions, decimals, ratios, percentages, powers, roots.
 - Algebra: simplification, expansion, factorization, polynomial roots, systems of equations.
-- Calculus: limits, derivatives, definite/indefinite integration, basic differential equations where supported.
+- Calculus: limits, derivatives, definite/indefinite integration, differential equations where supported.
 - Linear algebra: vectors, matrices, determinants, inverses, rank, eigenvalues/eigenvectors.
-- Trigonometry and analytic geometry: identities, equations, coordinate geometry and graph-ready expressions.
-- Numerical methods: approximate roots, numerical integration and evaluation.
-- Handwriting path: ink capture -> candidate transcription -> user correction -> normalized expression -> CAS -> result/steps.
+- Trigonometry and analytic geometry.
+- Numerical methods and graph-ready expressions.
+- Handwriting path: ink capture -> recognition candidates -> user correction -> normalization -> CAS -> result/steps.
 
-"Full" is a product scope, not a claim that every problem has a guaranteed symbolic solution. Unsupported, ambiguous, singular, or domain-sensitive problems must return explicit limitations rather than fabricated steps.
+"Full" is the target capability set, not a guarantee that every symbolic problem has a closed-form solution. Unsupported, ambiguous, singular, or domain-sensitive inputs must produce explicit limitations.
 
-## 2. Balanced packaging strategy
+## 2. Packaging policy: Balanced
 
-- Keep the CAS engine modular and lazy-loadable where feasible.
-- Do not package the entire Maxima/ECL/Python/Matplotlib stack into the base APK.
-- Prefer a Java/Kotlin-compatible LGPL core only after dependency closure, D8/R8 compatibility, method count, native ABI and final APK size have been measured.
-- Keep handwriting recognition separate from mathematical parsing: Digital Ink Recognition transcribes character sequences; it is not a structured handwritten-formula OCR engine.
-- Online Gemini is optional and must remain clearly separated from deterministic offline CAS.
+- The default KeyScribe APK must work without MaxMath.
+- MaxMath is an optional, user-supplied engine integration; it is not a mandatory dependency and its native runtime must not be bundled by default.
+- Keep the offline solver interface provider-neutral: built-in lightweight operations first, optional MaxMath provider second, optional Gemini BYOK separately.
+- A user who only installed the standalone MaxMath APK cannot be assumed to have an integration API. Upstream declares its EngineService as android:exported=false, so another app cannot bind to it as a public service. No supported external IPC contract was identified.
+- If a user only has the MaxMath APK, provide manual copy/paste handoff as a fallback. For direct offline integration, the user must provide the corresponding source/build outputs and comply with all upstream licenses; KeyScribe then builds a separately enabled optional provider.
+- Do not copy the MaxMath app UI or repackage its complete APK as a dependency.
 
-## 3. Candidate evaluation
+## 3. Optional MaxMath integration model
+
+Three states must be visible in the UI:
+1. Not configured: KeyScribe's own solver remains available; show a setup guide.
+2. Configured and validated: enable MaxMath-backed operations supported by the verified engine build.
+3. Invalid/incompatible: disable the provider and show a diagnostic without blocking KeyScribe.
+
+Integration must use a narrow adapter boundary (MathSolverProvider) with explicit capability discovery, cancellation, execution timeout, input limits, structured result/error types, and no implicit network calls.
+
+A direct app-to-app integration with a separately installed MaxMath APK is not supported by the upstream manifest at the time of this audit. Do not use package-name probing or private APIs as a substitute for a documented contract.
+
+## 4. Candidate evaluation
 
 | Candidate | Capabilities | License / distribution | Compatibility / footprint | Decision |
 |---|---|---|---|---|
-| Symja parser, external, core | Symbolic algebra, equation solving, calculus, linear algebra | Upstream README says these modules are LGPL; gpl, api, io, astro are GPL. Audit transitive dependencies and notices per exact release. | Current upstream core sources require Java 21 (Hipparchus 5); KeyScribe currently compiles Java 11. Dependency size and Android runtime compatibility are not yet measured. | Preferred CAS candidate for an isolated compatibility spike; do not add as app dependency yet. |
-| GNU Maxima via MaxMath | Broad CAS, matrices, equations, plotting | GNU Maxima GPL; MaxMath documents GPL components including jlatexmath-android. A combined APK creates copyleft/source and notice obligations. | Native ECL/Maxima plus Python/Chaquopy/plotting stack; upstream currently targets arm64-v8a. | Reject for default bundled APK under Balanced target unless project accepts GPL distribution obligations and ABI limitations. |
-| Custom Kotlin parser/normalizer | Safe input normalization and validation only | Project-owned code | Small; compatible with current Java 11 target | Implement as adapter boundary, not as a substitute for a CAS. |
+| MaxMath / GNU Maxima | Broad symbolic algebra, equations, matrices, calculus and plotting | MaxMath original code MIT, but its documented runtime closure includes GPL GNU Maxima and GPL-2.0 jlatexmath-android plus ECL, Chaquopy, Matplotlib, NumPy and others under their own terms. | Native engine build currently targets arm64-v8a; native toolchain and Python runtime create substantial setup/size cost. EngineService is non-exported. | Optional user-provided integration only; no default bundled runtime and no APK-to-APK IPC assumption. |
+| Symja | Symbolic algebra, equations, calculus, linear algebra | Module-specific LGPL/GPL split; complete dependency closure must be audited. | Current upstream core Java 21 versus KeyScribe Java 11; Android D8/R8 and APK size unproven. | Separate compatibility spike only; not yet approved. |
+| Custom Kotlin normalizer | Input normalization and validation only | Project-owned code | Small and compatible | Foundation only, not a CAS. |
 
-### License gate
+## 5. Architecture
 
-Before adding any CAS artifact:
-1. Pin an immutable release/tag and exact Maven coordinates.
-2. Resolve the complete runtime dependency graph (including vendored code).
-3. Generate an SBOM and license report.
-4. Confirm LGPL/GPL obligations with the project's distribution model; do not assume "open source" means unrestricted.
-5. Add upstream license texts, copyright notices and attribution to the app's Third-party licenses screen/docs.
-6. Re-check license metadata after every dependency upgrade.
-
-## 4. Architecture
-
-    Ink canvas / typed input
-            |
-            v
-    Recognition candidates (ML Kit id text model / future math-aware recognizer)
-            |
-            v
-    User correction & confidence gate
-            |
-            v
+    Ink / typed input
+          |
+          v
+    Recognition candidates -> user correction
+          |
+          v
     MathInputNormalizer
-            |
-            v
-    MathSolver interface
-       |                 |
-       v                 v
-    Offline CAS       Optional Gemini BYOK
-       |                 |
-       +-------> Result model <-------+
+          |
+          v
+    MathSolverProvider interface
+       |              |                 |
+       v              v                 v
+    Built-in       Optional          Optional
+    operations     MaxMath engine    Gemini BYOK
+       |              |                 |
+       +--------------+-----------------+
                       |
                       v
-             LaTeX / steps / warnings
+             Structured MathResult
+                      |
+                      v
+            LaTeX / steps / warnings
 
-The offline CAS is authoritative for supported deterministic operations. Gemini may explain or interpret ambiguous handwriting only after explicit user action; it must not silently replace CAS results.
+The offline CAS is authoritative for supported deterministic operations. Gemini may explain or interpret ambiguous handwriting only after explicit user action; it must not silently replace deterministic results.
 
-## 5. Recognition language
+## 6. Recognition language
 
-ML Kit documents id as Indonesian Latin text recognition and id-x-gesture as gesture classification. KeyScribe's DigitalInkRecognitionModel is a text recognizer, so the default must be id, not id-x-gesture. Do not silently fall back to English when the Indonesian model is unavailable.
+ML Kit documents `id` as Indonesian Latin text recognition and `id-x-gesture` as gesture classification. KeyScribe's DigitalInkRecognitionModel is a text recognizer, so the default is `id`, not `id-x-gesture`. Do not silently fall back to English.
 
-## 6. Phase plan
+## 7. Phase plan
 
-- Phase 1 (current): technical audit, architecture/ADR, Indonesian recognition default, lexical normalizer and unit tests.
-- Phase 2: Symja LGPL module compatibility spike in an isolated Gradle configuration/module; Java 21 and Android D8/R8 compatibility; license/dependency report; APK size delta.
-- Phase 3: implement CAS adapter and capability-based dispatch; exact fractions, arithmetic, algebra, equation solving, calculus, matrices.
-- Phase 4: integrate recognition correction flow and Math Studio/IME; add LaTeX rendering and step explanation.
-- Phase 5: regression, device/API/ABI, performance, memory, APK size and license verification; draft PR only after green CI.
+- Phase 1: technical audit, architecture, Indonesian recognition default, lexical normalizer and tests.
+- Phase 2: MaxMath optional-integration feasibility spike using user-provided source/build outputs; verify native assets, service boundaries, license closure, API/ABI and reproducible setup. In parallel, evaluate Symja only if it remains preferable after compatibility checks.
+- Phase 3: implement provider-neutral adapter and built-in CAS capability dispatch; add optional MaxMath provider behind explicit configuration.
+- Phase 4: integrate recognition correction flow and Math Studio/IME; add LaTeX rendering and explanation.
+- Phase 5: regression, physical-device, API/ABI, performance, memory, APK size and license verification; draft PR only after green CI.
 
-## 7. Acceptance criteria
+## 8. Acceptance criteria
 
-- No network required for supported offline CAS operations.
+- Base APK operates without MaxMath or network access for supported built-in operations.
+- Optional MaxMath setup is user-initiated and reports prerequisites before building.
 - No solver claims success for unparsed or ambiguous input.
 - Exact rational results retained where possible; numerical approximations labelled.
 - Domain restrictions and unsupported operations surfaced.
-- Unit tests cover normalization, parser errors, arithmetic, algebra, calculus and matrices.
-- CI runs unit tests and APK assembly; device tests verify at least one supported physical Android device and minSdk compatibility.
-- Release notes, dependency inventory, third-party notices and measured APK size delta are attached to the PR.
+- Unit tests cover normalization, parser errors, arithmetic, algebra, calculus, matrices and provider failure modes.
+- CI runs unit tests and APK assembly; device tests cover a supported physical Android device.
+- Release notes, dependency inventory, third-party notices and measured APK size delta accompany the PR.
 - Main remains unchanged until review and CI pass.
