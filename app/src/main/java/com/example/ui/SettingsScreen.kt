@@ -41,7 +41,7 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewQuilt
+import androidx.compose.material.icons.automirrored.filled.ViewQuilt
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -460,7 +460,7 @@ fun SettingsScreen(
         }
 
         // Full Keyboard Features & Toolbar Show/Hide Customization Card
-        SectionCard(title = "Keyboard Features & Toolbar", icon = Icons.Filled.ViewQuilt) {
+        SectionCard(title = "Keyboard Features & Toolbar", icon = Icons.AutoMirrored.Filled.ViewQuilt) {
             Text(
                 text = "Choose exactly which features appear in your keyboard toolbar and which stay hidden. Typing keys stay always available.",
                 style = MaterialTheme.typography.bodySmall,
