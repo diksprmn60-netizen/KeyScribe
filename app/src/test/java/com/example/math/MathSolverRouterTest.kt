@@ -1,6 +1,6 @@
 package com.example.math
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.delay\nimport kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -39,7 +39,7 @@ class MathSolverRouterTest {
         }
     }
 
-    @Test fun validatesExpressionLength() {
+    @Test fun convertsExecutionTimeoutToTypedFailure() = runBlocking {\n        val slowProvider = object : MathSolverProvider {\n            override val id = "slow-engine"\n            override val displayName = "Slow engine"\n            override val capabilities = setOf(MathCapability.ALGEBRA)\n            override suspend fun isAvailable() = true\n            override suspend fun solve(request: MathSolveRequest): MathSolveResult {\n                delay(500)\n                return MathSolveResult(plainText = "2*x", providerId = id)\n            }\n        }\n        assertThrows(MathSolverException.ExecutionTimedOut::class.java) {\n            runBlocking {\n                MathSolverRouter(providers = listOf(slowProvider), executionTimeoutMs = 100)\n                    .solve(request)\n            }\n        }\n    }\n\n    @Test fun validatesExpressionLength() {
         assertThrows(IllegalArgumentException::class.java) {
             MathSolveRequest(
                 MathOperation.EVALUATE,
