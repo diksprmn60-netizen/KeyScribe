@@ -5,7 +5,8 @@ KeyScribe uses **Semantic Versioning (SemVer)** for user-facing releases and And
 ## Current baseline
 
 - Product version: `1.0.0`
-- Android `versionName`: `1.0.0`
+- Android release `versionName`: `1.0.0`
+- Android debug `versionName`: `1.0.0-debug` (Gradle `versionNameSuffix`)
 - Android `versionCode`: `1`
 - Release status: initial development baseline; this is not a claim that a production release has passed QA.
 
@@ -20,6 +21,19 @@ Format: `MAJOR.MINOR.PATCH`
 - **PATCH**: backward-compatible bug fix, security fix, or maintenance update.
 
 Pre-release labels may be used during development, for example `1.1.0-beta.1` or `1.1.0-rc.1`. Do not label an untested build as stable.
+
+## Debug build identity
+
+Debug APKs use the same base SemVer as the source tree, with `-debug` appended to Android's package `versionName`. CI packages add a unique run number and short commit SHA to the APK filename and artifact name, and include a `build-info.txt` manifest containing the full SHA, branch/ref, run URL, build timestamp, and signing note.
+
+This separates three concepts:
+- Product version (`VERSION` / SemVer): what feature/fix baseline the app represents.
+- Android `versionCode`: Android's install/update ordering; it is not a CI build counter.
+- CI run number + Git SHA: which exact build execution and source commit produced this debug APK.
+
+Do not increment product SemVer or Android `versionCode` for every CI run. Increment them when preparing a versioned application release. CI run metadata identifies routine development builds.
+
+CI uses an ephemeral debug signing key. A debug APK from a later run may not install as an update over an earlier CI debug APK because their signatures differ; uninstall the previous CI build first. Never use the CI debug key for production release signing.
 
 ## Android versionCode rules
 
