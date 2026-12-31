@@ -46,7 +46,8 @@ data class KeyboardSettings(
     val showNumberRow: Boolean = true,
     val autoSwitchStylus: Boolean = true,
     val trackpadSensitivity: Float = 1.0f,
-    val showMousePointer: Boolean = true,
+    val trackpadHeightDp: Int = 198,
+    val trackpadWidthFraction: Float = 1.0f,
     val voiceEngineMode: VoiceEngineMode = VoiceEngineMode.ON_DEVICE_ANDROID,
     val handwritingLanguageTag: String = "en-US",
     val selectedVoiceLanguages: Set<String> = setOf("en-US"),
@@ -110,7 +111,8 @@ class SettingsRepository(private val context: Context) {
         val NUMBER_ROW = booleanPreferencesKey("show_number_row")
         val AUTO_STYLUS = booleanPreferencesKey("auto_switch_stylus")
         val TRACKPAD_SENSITIVITY = floatPreferencesKey("trackpad_sensitivity")
-        val SHOW_MOUSE_POINTER = booleanPreferencesKey("show_mouse_pointer")
+        val TRACKPAD_HEIGHT_DP = intPreferencesKey("trackpad_height_dp")
+        val TRACKPAD_WIDTH_FRACTION = floatPreferencesKey("trackpad_width_fraction")
         val VOICE_ENGINE = stringPreferencesKey("voice_engine_mode")
         val HANDWRITING_LANG = stringPreferencesKey("handwriting_lang")
         val SELECTED_VOICE_LANGS = stringSetPreferencesKey("selected_voice_languages")
@@ -164,8 +166,9 @@ class SettingsRepository(private val context: Context) {
                 hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
                 showNumberRow = prefs[Keys.NUMBER_ROW] ?: true,
                 autoSwitchStylus = prefs[Keys.AUTO_STYLUS] ?: true,
-                trackpadSensitivity = prefs[Keys.TRACKPAD_SENSITIVITY] ?: 1.0f,
-                showMousePointer = prefs[Keys.SHOW_MOUSE_POINTER] ?: true,
+                trackpadSensitivity = (prefs[Keys.TRACKPAD_SENSITIVITY] ?: 1.0f).coerceIn(0.5f, 2.0f),
+                trackpadHeightDp = (prefs[Keys.TRACKPAD_HEIGHT_DP] ?: 198).coerceIn(140, 280),
+                trackpadWidthFraction = (prefs[Keys.TRACKPAD_WIDTH_FRACTION] ?: 1.0f).coerceIn(0.65f, 1.0f),
                 voiceEngineMode = prefs[Keys.VOICE_ENGINE]?.let { name ->
                     VoiceEngineMode.entries.find { it.name == name }
                 } ?: VoiceEngineMode.ON_DEVICE_ANDROID,
@@ -229,8 +232,12 @@ class SettingsRepository(private val context: Context) {
         context.keyScribeDataStore.edit { it[Keys.TRACKPAD_SENSITIVITY] = value.coerceIn(0.5f, 2.0f) }
     }
 
-    suspend fun setShowMousePointer(enabled: Boolean) {
-        context.keyScribeDataStore.edit { it[Keys.SHOW_MOUSE_POINTER] = enabled }
+    suspend fun setTrackpadHeightDp(value: Int) {
+        context.keyScribeDataStore.edit { it[Keys.TRACKPAD_HEIGHT_DP] = value.coerceIn(140, 280) }
+    }
+
+    suspend fun setTrackpadWidthFraction(value: Float) {
+        context.keyScribeDataStore.edit { it[Keys.TRACKPAD_WIDTH_FRACTION] = value.coerceIn(0.65f, 1.0f) }
     }
 
     suspend fun setVoiceEngineMode(mode: VoiceEngineMode) {
