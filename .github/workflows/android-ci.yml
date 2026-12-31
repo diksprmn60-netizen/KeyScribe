@@ -40,11 +40,13 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The legacy "tools" package is no longer published by Google.
+          # setup-android installs command-line tools itself; platform-tools is all we need here.
+          packages: platform-tools
 
-      - name: Install Android platform and build tools
-        run: |
-          sdkmanager "platforms;android-37"
-          yes | sdkmanager --licenses >/dev/null
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-37"
 
       - name: Create ephemeral debug signing key
         run: |
