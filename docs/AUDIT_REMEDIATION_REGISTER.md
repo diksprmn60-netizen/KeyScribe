@@ -41,6 +41,7 @@ These controls should be regression-tested; static inspection does not establish
 ## Remediation already committed on this branch
 
 1. Added `.github/workflows/android-ci.yml` to install JDK/Gradle/Android SDK, run unit tests, package a debug APK, and publish the APK as a workflow artifact.
+2. Upgraded workflow actions to Node.js 24-compatible releases: `actions/checkout@v7`, `actions/setup-java@v6`, `gradle/actions/setup-gradle@v6`, `android-actions/setup-android@v4`, and `actions/upload-artifact@v7`.
 2. CI generates a disposable debug keystore in the runner. No signing key is committed.
 3. CI accepts Firebase configuration from the optional Actions secret `GOOGLE_SERVICES_JSON`; it does not print the secret.
 4. Added `docs/BUILDING.md` documenting local build prerequisites, Firebase setup, and release-signing boundaries.
