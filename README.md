@@ -11,6 +11,7 @@ KeyScribe is a native Android keyboard / Input Method Editor (IME) application.
 - [Versioning policy](docs/VERSIONING.md)
 - [Changelog](CHANGELOG.md)
 - [Static audit and remediation register](docs/AUDIT_REMEDIATION_REGISTER.md)
+- [Tool capability and limits register](docs/TOOL_CAPABILITY_LIMITS.md)
 
 ## Current version baseline
 

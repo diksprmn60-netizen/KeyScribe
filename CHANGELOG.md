@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Document verified tool capabilities, hard-coded file/storage limits, language availability caveats, and pending device-validation items in `docs/TOOL_CAPABILITY_LIMITS.md`.
+
 All notable changes to KeyScribe are documented here. This project follows [Semantic Versioning](docs/VERSIONING.md).
 
 ## [Unreleased]
