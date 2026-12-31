@@ -71,6 +71,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.HandwritingRecognizer
+import com.example.ai.OcrLanguageManager
+import com.example.ai.OcrScript
 import com.example.ai.TinyAsrBridgeInfo
 import com.example.ai.VoiceLanguageCatalog
 import com.example.ai.VoiceLanguageManager
@@ -127,9 +129,20 @@ fun SettingsScreen(
     LaunchedEffect(settings.selectedVoiceLanguages) {
         voiceLangManager.checkSelectedLanguages(settings.selectedVoiceLanguages)
     }
+    LaunchedEffect(context) {
+        ocrPackStatuses = OcrScript.entries.associateWith { script ->
+            runCatching { OcrLanguageManager.isAvailable(context, script) }.getOrDefault(false)
+        }
+    }
 
     var isCheckingUpdates by remember { mutableStateOf(false) }
     var isDownloadingModel by remember { mutableStateOf(false) }
+    var handwritingLanguageDraft by remember(settings.handwritingLanguageTag) { mutableStateOf(settings.handwritingLanguageTag) }
+    var isDownloadingHandwritingPack by remember { mutableStateOf(false) }
+    var handwritingPackMessage by remember { mutableStateOf<String?>(null) }
+    var ocrPackStatuses by remember { mutableStateOf<Map<OcrScript, Boolean>>(emptyMap()) }
+    var ocrBusyScript by remember { mutableStateOf<OcrScript?>(null) }
+    var ocrPackMessage by remember { mutableStateOf<String?>(null) }
     var updateStatusBanner by remember { mutableStateOf<String?>(null) }
     var feedUrlDraft by remember(settings.updateFeedUrl) { mutableStateOf(settings.updateFeedUrl) }
     var backupBanner by remember { mutableStateOf<String?>(null) }
