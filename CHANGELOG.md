@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to KeyScribe are documented here. This project follows [Semantic Versioning](docs/VERSIONING.md).
+
+## [Unreleased]
+
+### Fixed
+- Enforce Clipboard Vault aggregate quota using actual copied URI bytes.
+- Prevent downloaded media from bypassing the configured total Vault quota.
+- Avoid evicting existing unpinned Vault entries when pinned data means the incoming item still cannot fit.
+
+### Added
+- GitHub Actions workflow for Android unit tests and debug APK packaging.
+- Clipboard Vault quota policy unit tests.
+- Build instructions, static audit register, versioning policy, and development workflow documentation.
+
+### Security
+- CI generates a temporary debug signing key; no signing key is committed.
+- Firebase configuration can be injected using a protected GitHub Actions secret.
+
+## [1.0.0] - Development baseline
+
+- Initial repository version baseline. This entry does not imply production release approval or completion of device QA.
