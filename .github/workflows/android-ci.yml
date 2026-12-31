@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - "audit/**"
+      - "feature/**"
   pull_request:
     branches:
       - main
+      - "audit/**"
   workflow_dispatch:
 
 permissions:
