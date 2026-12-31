@@ -26,3 +26,8 @@ See the root [VERSION](VERSION) file. The canonical version must match `versionN
 - Do not publish an APK as a release until CI, device validation, privacy/security checks, and release signing are complete.
 
 See [Development Workflow](docs/DEVELOPMENT_WORKFLOW.md) for the full process.
+
+
+## Language packs
+
+- [On-demand language packs and model installation](docs/ON_DEMAND_LANGUAGE_PACKS.md)
