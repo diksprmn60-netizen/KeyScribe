@@ -468,7 +468,7 @@ fun SettingsScreen(
             )
             val modeOptions = listOf(
                 Triple("EMOJI", "Emoji, Stickers & Emoticons", "Show expression picker button in toolbar"),
-                Triple("TRACKPAD", "Trackpad & Mouse Pointer", "Precision cursor pad with gestures"),
+                Triple("TRACKPAD", "Trackpad", "Floating, adjustable cursor and text-selection controls"),
                 Triple("HANDWRITING", "Handwriting Ink Canvas", "Offline stylus & finger drawing"),
                 Triple("MATH", "Math Solver", "Sketch messy equations to solve"),
                 Triple("VOICE", "Voice Dictation", "Offline speech-to-text"),
@@ -618,11 +618,10 @@ fun SettingsScreen(
 
         // Typing & Trackpad Card
         SectionCard(title = "Typing & Trackpad", icon = Icons.Filled.TouchApp) {
-            ToggleRow(
-                title = "Show mouse pointer",
-                subtitle = "Display virtual cursor arrow on the precision trackpad",
-                checked = settings.showMousePointer,
-                onCheckedChange = { scope.launch { settingsRepository.setShowMousePointer(it) } },
+            Text(
+                text = "The trackpad stays inside the keyboard. Drag its grip to reposition it; resize it below. It does not create a system-wide mouse pointer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
             )
             ToggleRow(
                 title = "Number row",
@@ -644,17 +643,31 @@ fun SettingsScreen(
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Trackpad & pointer speed", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "${String.format("%.1f", settings.trackpadSensitivity)}×",
-                        fontFamily = MonoFontFamily,
-                        fontSize = 12.sp,
-                        color = colors.primary,
-                    )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Trackpad height", style = MaterialTheme.typography.titleSmall)
+                    Text("${settings.trackpadHeightDp} dp", fontFamily = MonoFontFamily, fontSize = 12.sp, color = colors.primary)
+                }
+                Slider(
+                    value = settings.trackpadHeightDp.toFloat(),
+                    onValueChange = { scope.launch { settingsRepository.setTrackpadHeightDp(it.toInt()) } },
+                    valueRange = 140f..280f,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Trackpad width", style = MaterialTheme.typography.titleSmall)
+                    Text("${(settings.trackpadWidthFraction * 100).toInt()}%", fontFamily = MonoFontFamily, fontSize = 12.sp, color = colors.primary)
+                }
+                Slider(
+                    value = settings.trackpadWidthFraction,
+                    onValueChange = { scope.launch { settingsRepository.setTrackpadWidthFraction(it) } },
+                    valueRange = 0.65f..1.0f,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Cursor movement sensitivity", style = MaterialTheme.typography.titleSmall)
+                    Text("${String.format("%.1f", settings.trackpadSensitivity)}×", fontFamily = MonoFontFamily, fontSize = 12.sp, color = colors.primary)
                 }
                 Slider(
                     value = settings.trackpadSensitivity,
