@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.ime.HapticPreset
+import com.example.ime.KeyHapticCategory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -43,6 +45,14 @@ data class KeyboardSettings(
     val layoutMode: KeyboardLayoutMode = KeyboardLayoutMode.STANDARD,
     val themeMode: KeyboardThemeMode = KeyboardThemeMode.DARK,
     val hapticsEnabled: Boolean = true,
+    val hapticPreset: HapticPreset = HapticPreset.MEDIUM,
+    val hapticsRespectSystem: Boolean = true,
+    val hapticLettersIntensity: Int = HapticPreset.MEDIUM.letters,
+    val hapticActionsIntensity: Int = HapticPreset.MEDIUM.actions,
+    val hapticBackspaceIntensity: Int = HapticPreset.MEDIUM.backspace,
+    val hapticSpaceIntensity: Int = HapticPreset.MEDIUM.space,
+    val hapticTrackpadIntensity: Int = HapticPreset.MEDIUM.trackpad,
+    val hapticExpressionsIntensity: Int = HapticPreset.MEDIUM.expressions,
     val showNumberRow: Boolean = true,
     val autoSwitchStylus: Boolean = true,
     val trackpadSensitivity: Float = 1.0f,
@@ -107,6 +117,14 @@ class SettingsRepository(private val context: Context) {
         val LAYOUT_MODE = stringPreferencesKey("layout_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
+        val HAPTIC_PRESET = stringPreferencesKey("haptic_preset")
+        val HAPTICS_RESPECT_SYSTEM = booleanPreferencesKey("haptics_respect_system")
+        val HAPTIC_LETTERS = intPreferencesKey("haptic_letters_intensity")
+        val HAPTIC_ACTIONS = intPreferencesKey("haptic_actions_intensity")
+        val HAPTIC_BACKSPACE = intPreferencesKey("haptic_backspace_intensity")
+        val HAPTIC_SPACE = intPreferencesKey("haptic_space_intensity")
+        val HAPTIC_TRACKPAD = intPreferencesKey("haptic_trackpad_intensity")
+        val HAPTIC_EXPRESSIONS = intPreferencesKey("haptic_expressions_intensity")
         val NUMBER_ROW = booleanPreferencesKey("show_number_row")
         val AUTO_STYLUS = booleanPreferencesKey("auto_switch_stylus")
         val TRACKPAD_SENSITIVITY = floatPreferencesKey("trackpad_sensitivity")
@@ -162,6 +180,16 @@ class SettingsRepository(private val context: Context) {
                     KeyboardThemeMode.entries.find { it.name == name }
                 } ?: KeyboardThemeMode.DARK,
                 hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
+                hapticPreset = prefs[Keys.HAPTIC_PRESET]?.let { name ->
+                    HapticPreset.entries.find { it.name == name }
+                } ?: HapticPreset.MEDIUM,
+                hapticsRespectSystem = prefs[Keys.HAPTICS_RESPECT_SYSTEM] ?: true,
+                hapticLettersIntensity = (prefs[Keys.HAPTIC_LETTERS] ?: HapticPreset.MEDIUM.letters).coerceIn(0, 100),
+                hapticActionsIntensity = (prefs[Keys.HAPTIC_ACTIONS] ?: HapticPreset.MEDIUM.actions).coerceIn(0, 100),
+                hapticBackspaceIntensity = (prefs[Keys.HAPTIC_BACKSPACE] ?: HapticPreset.MEDIUM.backspace).coerceIn(0, 100),
+                hapticSpaceIntensity = (prefs[Keys.HAPTIC_SPACE] ?: HapticPreset.MEDIUM.space).coerceIn(0, 100),
+                hapticTrackpadIntensity = (prefs[Keys.HAPTIC_TRACKPAD] ?: HapticPreset.MEDIUM.trackpad).coerceIn(0, 100),
+                hapticExpressionsIntensity = (prefs[Keys.HAPTIC_EXPRESSIONS] ?: HapticPreset.MEDIUM.expressions).coerceIn(0, 100),
                 showNumberRow = prefs[Keys.NUMBER_ROW] ?: true,
                 autoSwitchStylus = prefs[Keys.AUTO_STYLUS] ?: true,
                 trackpadSensitivity = prefs[Keys.TRACKPAD_SENSITIVITY] ?: 1.0f,
@@ -215,6 +243,67 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.keyScribeDataStore.edit { it[Keys.HAPTICS] = enabled }
+    }
+
+    suspend fun setHapticsRespectSystem(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.HAPTICS_RESPECT_SYSTEM] = enabled }
+    }
+
+    suspend fun applyHapticPreset(preset: HapticPreset) {
+        context.keyScribeDataStore.edit { prefs ->
+            prefs[Keys.HAPTIC_PRESET] = preset.name
+            if (preset != HapticPreset.CUSTOM) {
+                prefs[Keys.HAPTIC_LETTERS] = preset.letters
+                prefs[Keys.HAPTIC_ACTIONS] = preset.actions
+                prefs[Keys.HAPTIC_BACKSPACE] = preset.backspace
+                prefs[Keys.HAPTIC_SPACE] = preset.space
+                prefs[Keys.HAPTIC_TRACKPAD] = preset.trackpad
+                prefs[Keys.HAPTIC_EXPRESSIONS] = preset.expressions
+            }
+        }
+    }
+
+    suspend fun setHapticCategoryIntensity(category: KeyHapticCategory, intensity: Int) {
+        val clamped = intensity.coerceIn(0, 100)
+        context.keyScribeDataStore.edit { prefs ->
+            when (category) {
+                KeyHapticCategory.LETTERS -> prefs[Keys.HAPTIC_LETTERS] = clamped
+                KeyHapticCategory.ACTIONS,
+                KeyHapticCategory.LONG_PRESS,
+                -> prefs[Keys.HAPTIC_ACTIONS] = clamped
+                KeyHapticCategory.BACKSPACE,
+                KeyHapticCategory.BACKSPACE_REPEAT,
+                -> prefs[Keys.HAPTIC_BACKSPACE] = clamped
+                KeyHapticCategory.SPACE -> prefs[Keys.HAPTIC_SPACE] = clamped
+                KeyHapticCategory.TRACKPAD_TICK,
+                KeyHapticCategory.TRACKPAD_CLICK,
+                -> prefs[Keys.HAPTIC_TRACKPAD] = clamped
+                KeyHapticCategory.EXPRESSION -> prefs[Keys.HAPTIC_EXPRESSIONS] = clamped
+            }
+            val inferred = HapticPreset.infer(
+                letters = prefs[Keys.HAPTIC_LETTERS] ?: HapticPreset.MEDIUM.letters,
+                actions = prefs[Keys.HAPTIC_ACTIONS] ?: HapticPreset.MEDIUM.actions,
+                backspace = prefs[Keys.HAPTIC_BACKSPACE] ?: HapticPreset.MEDIUM.backspace,
+                space = prefs[Keys.HAPTIC_SPACE] ?: HapticPreset.MEDIUM.space,
+                trackpad = prefs[Keys.HAPTIC_TRACKPAD] ?: HapticPreset.MEDIUM.trackpad,
+                expressions = prefs[Keys.HAPTIC_EXPRESSIONS] ?: HapticPreset.MEDIUM.expressions,
+            )
+            prefs[Keys.HAPTIC_PRESET] = inferred.name
+        }
+    }
+
+    suspend fun resetHapticsToDefaults() {
+        context.keyScribeDataStore.edit { prefs ->
+            prefs[Keys.HAPTICS] = true
+            prefs[Keys.HAPTICS_RESPECT_SYSTEM] = true
+            prefs[Keys.HAPTIC_PRESET] = HapticPreset.MEDIUM.name
+            prefs[Keys.HAPTIC_LETTERS] = HapticPreset.MEDIUM.letters
+            prefs[Keys.HAPTIC_ACTIONS] = HapticPreset.MEDIUM.actions
+            prefs[Keys.HAPTIC_BACKSPACE] = HapticPreset.MEDIUM.backspace
+            prefs[Keys.HAPTIC_SPACE] = HapticPreset.MEDIUM.space
+            prefs[Keys.HAPTIC_TRACKPAD] = HapticPreset.MEDIUM.trackpad
+            prefs[Keys.HAPTIC_EXPRESSIONS] = HapticPreset.MEDIUM.expressions
+        }
     }
 
     suspend fun setShowNumberRow(enabled: Boolean) {

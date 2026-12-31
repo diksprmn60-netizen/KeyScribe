@@ -42,11 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -87,19 +86,18 @@ fun QwertyKeyboardPanel(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberKeyboardHapticController()
+    val latestSettings by rememberUpdatedState(settings)
     var shiftState by remember { mutableStateOf(ShiftState.ONCE) }
     var keyPage by remember { mutableStateOf(KeyPage.LETTERS) }
     var scrubHint by remember { mutableStateOf(false) }
 
-    fun tapHaptic() {
-        if (settings.hapticsEnabled) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
+    fun tapHaptic(category: KeyHapticCategory) {
+        haptics.perform(category, latestSettings)
     }
 
     fun emitChar(raw: String) {
-        tapHaptic()
+        tapHaptic(KeyHapticCategory.LETTERS)
         val output = if (keyPage == KeyPage.LETTERS && shiftState != ShiftState.OFF) {
             raw.uppercase()
         } else {
@@ -200,7 +198,7 @@ fun QwertyKeyboardPanel(
                         .testTag("key_shift_or_sym"),
                     highlighted = shiftState != ShiftState.OFF && keyPage == KeyPage.LETTERS,
                     onClick = {
-                        tapHaptic()
+                        tapHaptic(KeyHapticCategory.ACTIONS)
                         when (keyPage) {
                             KeyPage.LETTERS -> {
                                 shiftState = when (shiftState) {
@@ -256,7 +254,11 @@ fun QwertyKeyboardPanel(
                         .height(keyHeight)
                         .testTag("key_backspace"),
                     onDelete = {
-                        tapHaptic()
+                        tapHaptic(KeyHapticCategory.BACKSPACE)
+                        controller.deleteBackward(1)
+                    },
+                    onRepeatDelete = {
+                        tapHaptic(KeyHapticCategory.BACKSPACE_REPEAT)
                         controller.deleteBackward(1)
                     },
                 )
@@ -274,7 +276,7 @@ fun QwertyKeyboardPanel(
                         .height(keyHeight)
                         .testTag("key_toggle_symbols"),
                     onClick = {
-                        tapHaptic()
+                        tapHaptic(KeyHapticCategory.ACTIONS)
                         keyPage = if (keyPage == KeyPage.LETTERS) KeyPage.SYMBOLS_1 else KeyPage.LETTERS
                     },
                 ) {
@@ -294,7 +296,7 @@ fun QwertyKeyboardPanel(
                             .height(keyHeight)
                             .testTag("key_open_emoji"),
                         onClick = {
-                            tapHaptic()
+                            tapHaptic(KeyHapticCategory.ACTIONS)
                             onOpenEmoji()
                         },
                     ) {
@@ -318,11 +320,12 @@ fun QwertyKeyboardPanel(
 
                 SpacebarTrackpadKey(
                     sensitivity = settings.trackpadSensitivity,
-                    hapticsEnabled = settings.hapticsEnabled,
+                    haptics = haptics,
+                    settings = latestSettings,
                     scrubActive = scrubHint,
                     onScrubChange = { scrubHint = it },
                     onSpace = {
-                        tapHaptic()
+                        tapHaptic(KeyHapticCategory.SPACE)
                         controller.commitText(" ")
                         if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
                     },
@@ -352,7 +355,7 @@ fun QwertyKeyboardPanel(
                         .clip(RoundedCornerShape(10.dp))
                         .background(palette.accent)
                         .clickable {
-                            tapHaptic()
+                            tapHaptic(KeyHapticCategory.ACTIONS)
                             controller.performEnterOrAction()
                         }
                         .testTag("key_enter"),
@@ -475,6 +478,7 @@ private fun SpecialKeyCap(
 private fun BackspaceKeyCap(
     modifier: Modifier = Modifier,
     onDelete: () -> Unit,
+    onRepeatDelete: () -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
     val scope = rememberCoroutineScope()
@@ -493,7 +497,7 @@ private fun BackspaceKeyCap(
                         val repeatJob = scope.launch {
                             delay(380)
                             while (isHolding) {
-                                onDelete()
+                                onRepeatDelete()
                                 delay(55)
                             }
                         }
@@ -517,7 +521,8 @@ private fun BackspaceKeyCap(
 @Composable
 private fun SpacebarTrackpadKey(
     sensitivity: Float,
-    hapticsEnabled: Boolean,
+    haptics: KeyboardHapticController,
+    settings: KeyboardSettings,
     scrubActive: Boolean,
     onScrubChange: (Boolean) -> Unit,
     onSpace: () -> Unit,
@@ -527,7 +532,7 @@ private fun SpacebarTrackpadKey(
 ) {
     val palette = LocalKeyboardPalette.current
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
+    val latestSettings by rememberUpdatedState(settings)
     val stepX = with(density) { (14.dp / sensitivity).toPx().coerceAtLeast(10f) }
     val stepY = with(density) { (26.dp / sensitivity).toPx().coerceAtLeast(20f) }
     var accX by remember { mutableFloatStateOf(0f) }
@@ -546,7 +551,7 @@ private fun SpacebarTrackpadKey(
                 detectTapGestures(
                     onTap = { onSpace() },
                     onLongPress = {
-                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptics.perform(KeyHapticCategory.LONG_PRESS, latestSettings)
                         onLongPressPad()
                     },
                 )
@@ -577,9 +582,7 @@ private fun SpacebarTrackpadKey(
                         if (dxSteps != 0 || dySteps != 0) {
                             accX -= dxSteps * stepX
                             accY -= dySteps * stepY
-                            if (hapticsEnabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
+                            haptics.perform(KeyHapticCategory.TRACKPAD_TICK, latestSettings)
                             onMoveCursor(dxSteps, dySteps)
                         }
                     },

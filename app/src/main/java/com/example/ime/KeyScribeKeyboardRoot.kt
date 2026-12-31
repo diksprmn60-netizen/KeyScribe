@@ -109,6 +109,7 @@ fun KeyScribeKeyboardRoot(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val palette = LocalKeyboardPalette.current
+    val haptics = rememberKeyboardHapticController()
     val effectiveExpressionRepo = remember(expressionRepository, context) {
         expressionRepository ?: KeyScribeDatabase.getInstance(context).let { db ->
             ExpressionPackRepository(context, db.expressionPackDao(), db.recentExpressionDao())
@@ -420,14 +421,20 @@ fun KeyScribeKeyboardRoot(
                 mode = KeyboardMode.QWERTY,
                 icon = Icons.Filled.Keyboard,
                 active = activeMode == KeyboardMode.QWERTY,
-                onClick = { activeMode = KeyboardMode.QWERTY },
+                onClick = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    activeMode = KeyboardMode.QWERTY
+                },
             )
             if (KeyboardMode.TRACKPAD.name in settings.visibleToolbarModes) {
                 ModeToolbarItem(
                     mode = KeyboardMode.TRACKPAD,
                     icon = Icons.Filled.Mouse,
                     active = activeMode == KeyboardMode.TRACKPAD,
-                    onClick = { activeMode = KeyboardMode.TRACKPAD },
+                    onClick = {
+                        haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                        activeMode = KeyboardMode.TRACKPAD
+                    },
                 )
             }
             if (!sessionInfo.isPasswordField) {
@@ -436,7 +443,10 @@ fun KeyScribeKeyboardRoot(
                         mode = KeyboardMode.EMOJI,
                         icon = Icons.Filled.SentimentSatisfiedAlt,
                         active = activeMode == KeyboardMode.EMOJI,
-                        onClick = { activeMode = KeyboardMode.EMOJI },
+                        onClick = {
+                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                            activeMode = KeyboardMode.EMOJI
+                        },
                     )
                 }
                 if (KeyboardMode.HANDWRITING.name in settings.visibleToolbarModes) {
@@ -444,7 +454,10 @@ fun KeyScribeKeyboardRoot(
                         mode = KeyboardMode.HANDWRITING,
                         icon = Icons.Filled.Draw,
                         active = activeMode == KeyboardMode.HANDWRITING,
-                        onClick = { activeMode = KeyboardMode.HANDWRITING },
+                        onClick = {
+                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                            activeMode = KeyboardMode.HANDWRITING
+                        },
                     )
                 }
                 if (KeyboardMode.MATH.name in settings.visibleToolbarModes) {
@@ -453,7 +466,10 @@ fun KeyScribeKeyboardRoot(
                         icon = Icons.Filled.Functions,
                         active = activeMode == KeyboardMode.MATH,
                         isMath = true,
-                        onClick = { activeMode = KeyboardMode.MATH },
+                        onClick = {
+                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                            activeMode = KeyboardMode.MATH
+                        },
                     )
                 }
                 if (KeyboardMode.VOICE.name in settings.visibleToolbarModes) {
@@ -461,7 +477,10 @@ fun KeyScribeKeyboardRoot(
                         mode = KeyboardMode.VOICE,
                         icon = Icons.Filled.Mic,
                         active = activeMode == KeyboardMode.VOICE,
-                        onClick = { activeMode = KeyboardMode.VOICE },
+                        onClick = {
+                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                            activeMode = KeyboardMode.VOICE
+                        },
                     )
                 }
                 if (KeyboardMode.SCAN.name in settings.visibleToolbarModes) {
@@ -469,7 +488,10 @@ fun KeyScribeKeyboardRoot(
                         mode = KeyboardMode.SCAN,
                         icon = Icons.Filled.DocumentScanner,
                         active = activeMode == KeyboardMode.SCAN,
-                        onClick = { activeMode = KeyboardMode.SCAN },
+                        onClick = {
+                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                            activeMode = KeyboardMode.SCAN
+                        },
                     )
                 }
                 if (KeyboardMode.HISTORY.name in settings.visibleToolbarModes) {
@@ -477,7 +499,10 @@ fun KeyScribeKeyboardRoot(
                         mode = KeyboardMode.HISTORY,
                         icon = Icons.Filled.History,
                         active = activeMode == KeyboardMode.HISTORY,
-                        onClick = { activeMode = KeyboardMode.HISTORY },
+                        onClick = {
+                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                            activeMode = KeyboardMode.HISTORY
+                        },
                     )
                 }
                 if (settings.showToolbarCapture) {
@@ -576,6 +601,7 @@ fun KeyScribeKeyboardRoot(
             RecentQuickReplyBar(
                 recentItems = recentQuickReplies,
                 onItemClick = { item ->
+                    haptics.perform(KeyHapticCategory.EXPRESSION, settings)
                     scope.launch {
                         effectiveExpressionRepo.recordUsed(item)
                         if (item.category == ExpressionCategory.STICKER || item.isCustomMedia) {
@@ -589,7 +615,10 @@ fun KeyScribeKeyboardRoot(
                         }
                     }
                 },
-                onOpenAll = { activeMode = KeyboardMode.EMOJI },
+                onOpenAll = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    activeMode = KeyboardMode.EMOJI
+                },
             )
         }
 

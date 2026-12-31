@@ -54,8 +54,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -90,7 +88,7 @@ fun ExpressionPanel(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberKeyboardHapticController()
     val scope = rememberCoroutineScope()
 
     val packStates by expressionRepo.packStates.collectAsState(initial = emptyList())
@@ -139,9 +137,7 @@ fun ExpressionPanel(
     }
 
     fun sendExpression(item: ExpressionItem) {
-        if (settings.hapticsEnabled) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
+        haptics.perform(KeyHapticCategory.EXPRESSION, settings)
         scope.launch {
             expressionRepo.recordUsed(item)
             if (item.category == ExpressionCategory.STICKER || item.isCustomMedia) {
@@ -511,7 +507,7 @@ fun ExpressionPanel(
                     .clip(RoundedCornerShape(8.dp))
                     .background(palette.keySpecial)
                     .clickable {
-                        if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.perform(KeyHapticCategory.BACKSPACE, settings)
                         controller.deleteBackward(1)
                     }
                     .padding(horizontal = 12.dp, vertical = 6.dp),

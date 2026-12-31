@@ -53,12 +53,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
@@ -79,7 +78,8 @@ fun TrackpadPanel(
 ) {
     val palette = LocalKeyboardPalette.current
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberKeyboardHapticController()
+    val latestSettings by rememberUpdatedState(settings)
     val scope = rememberCoroutineScope()
 
     var selectMode by remember { mutableStateOf(false) }
@@ -112,14 +112,14 @@ fun TrackpadPanel(
 
     fun doLeftClick() {
         showContextMenu = false
-        if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        haptics.perform(KeyHapticCategory.TRACKPAD_CLICK, latestSettings)
         activeGestureLabel = "LEFT CLICK"
         triggerClickRipple()
         controller.performTrackpadClick()
     }
 
     fun doRightClick() {
-        if (settings.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        haptics.perform(KeyHapticCategory.LONG_PRESS, latestSettings)
         activeGestureLabel = "RIGHT CLICK · MENU"
         showContextMenu = !showContextMenu
         triggerClickRipple()
@@ -210,7 +210,7 @@ fun TrackpadPanel(
                         pointerInitialized = true
                     }
                 }
-                .pointerInput(stepX, stepY, selectMode, settings.trackpadSensitivity, settings.hapticsEnabled) {
+                .pointerInput(stepX, stepY, selectMode, settings.trackpadSensitivity) {
                     awaitEachGesture {
                         val firstDown = awaitFirstDown(requireUnconsumed = false)
                         isTouching = true
@@ -267,9 +267,7 @@ fun TrackpadPanel(
                                     scrollAccY -= scrollSteps * (stepY * 1.1f)
                                     val dir = if (scrollSteps > 0) "↓" else "↑"
                                     activeGestureLabel = "2F SCROLL $dir"
-                                    if (settings.hapticsEnabled) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
+                                    haptics.perform(KeyHapticCategory.TRACKPAD_TICK, latestSettings)
                                     controller.moveCursor(0, scrollSteps, extendSelection = false)
                                 }
 
@@ -281,9 +279,7 @@ fun TrackpadPanel(
                                         activeGestureLabel = "2F SWIPE → REDO"
                                         controller.performContextAction(EditContextAction.REDO)
                                     }
-                                    if (settings.hapticsEnabled) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    }
+                                    haptics.perform(KeyHapticCategory.LONG_PRESS, latestSettings)
                                     swipeAccX = 0f
                                 }
                             } else {
@@ -304,9 +300,7 @@ fun TrackpadPanel(
                                     totalDy += dy
                                     val extending = selectMode || doubleTapDrag
                                     activeGestureLabel = if (extending) "SELECTING  Δx=$totalDx Δy=$totalDy" else "POINTER  Δx=$totalDx Δy=$totalDy"
-                                    if (settings.hapticsEnabled) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
+                                    haptics.perform(KeyHapticCategory.TRACKPAD_TICK, latestSettings)
                                     controller.moveCursor(dx, dy, extendSelection = extending)
                                 }
                             }

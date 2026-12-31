@@ -52,4 +52,14 @@
     <string name="scanner_mode_image">Image</string>
     <string name="scanner_camera_permission_title">Camera Access Needed</string>
     <string name="scanner_camera_permission_desc">Allow camera access to detect document edges, autofocus automatically, and scan text, handwriting, QR codes, and barcodes offline.</string>
+
+    <string name="haptics_section_title">Haptics &amp; Vibration</string>
+    <string name="haptics_master_title">Haptic feedback</string>
+    <string name="haptics_master_subtitle">Tune vibration feel for each key category, trackpad &amp; expressions</string>
+    <string name="haptics_respect_system_title">Follow system haptics &amp; silent mode</string>
+    <string name="haptics_respect_system_subtitle">Pause vibration when touch haptics are off or ringer is Silent</string>
+    <string name="haptics_no_vibrator_note">No vibration motor detected on this device; your preferences are still saved.</string>
+    <string name="haptics_system_muted_note">System touch haptics are off or Silent mode is active — previews are paused.</string>
+    <string name="haptics_test_strip_label">Test key feel</string>
+    <string name="haptics_reset_defaults">Reset to defaults</string>
 </resources>

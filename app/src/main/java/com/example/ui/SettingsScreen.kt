@@ -631,12 +631,6 @@ fun SettingsScreen(
                 onCheckedChange = { scope.launch { settingsRepository.setShowNumberRow(it) } },
             )
             ToggleRow(
-                title = "Haptic feedback",
-                subtitle = "Crisp vibration ticks for keys & trackpad gestures",
-                checked = settings.hapticsEnabled,
-                onCheckedChange = { scope.launch { settingsRepository.setHapticsEnabled(it) } },
-            )
-            ToggleRow(
                 title = "Auto stylus handwriting",
                 subtitle = "Switch to Ink canvas when stylus touches keys",
                 checked = settings.autoSwitchStylus,
@@ -663,6 +657,11 @@ fun SettingsScreen(
                 )
             }
         }
+
+        HapticsSettingsSection(
+            settings = settings,
+            settingsRepository = settingsRepository,
+        )
 
         // Voice Engine Card + TinyASR info
         SectionCard(title = "Voice Engine", icon = Icons.Filled.Mic) {
@@ -1003,7 +1002,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SectionCard(
+internal fun SectionCard(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     content: @Composable () -> Unit,
@@ -1111,7 +1110,7 @@ private fun OptionChip(
 }
 
 @Composable
-private fun ToggleRow(
+internal fun ToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
