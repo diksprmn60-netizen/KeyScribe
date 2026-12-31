@@ -115,7 +115,7 @@ class DirectMediaDownloader(
                 break
             }
 
-            val finalConn = conn ?: throw IllegalStateException("Connection failed.")
+            val finalConn = conn
             val contentTypeHeader = finalConn.contentType
                 ?.substringBefore(';')
                 ?.trim()
