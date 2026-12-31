@@ -118,7 +118,7 @@ class VoiceLanguageManager(private val context: Context) {
                             matchOnline -> updateStatus(languageTag, VoicePackStatus.ONLINE_ONLY)
                             else -> updateStatus(languageTag, VoicePackStatus.UNSUPPORTED)
                         }
-                        recognizer?.destroy()
+                        recognizer.destroy()
                     }
 
                     override fun onError(error: Int) {
@@ -127,13 +127,13 @@ class VoiceLanguageManager(private val context: Context) {
                             VoicePackStatus.SYSTEM_MANAGED,
                             message = "Check unavailable (code $error)",
                         )
-                        recognizer?.destroy()
+                        recognizer.destroy()
                     }
                 },
             )
         } catch (e: Exception) {
             Log.w(TAG, "checkRecognitionSupport failed for $languageTag", e)
-            recognizer?.destroy()
+            recognizer.destroy()
             updateStatus(languageTag, VoicePackStatus.SYSTEM_MANAGED, message = e.localizedMessage)
         }
     }
@@ -180,7 +180,7 @@ class VoiceLanguageManager(private val context: Context) {
                                 progress = 100,
                                 message = "Installed for offline dictation",
                             )
-                            recognizer?.destroy()
+                            recognizer.destroy()
                         }
 
                         override fun onScheduled() {
@@ -189,7 +189,7 @@ class VoiceLanguageManager(private val context: Context) {
                                 VoicePackStatus.DOWNLOADING,
                                 message = "Scheduled by Android system",
                             )
-                            recognizer?.destroy()
+                            recognizer.destroy()
                         }
 
                         override fun onError(error: Int) {
@@ -198,7 +198,7 @@ class VoiceLanguageManager(private val context: Context) {
                                 VoicePackStatus.AVAILABLE_TO_DOWNLOAD,
                                 message = "Download failed (code $error)",
                             )
-                            recognizer?.destroy()
+                            recognizer.destroy()
                         }
                     },
                 )
@@ -213,7 +213,7 @@ class VoiceLanguageManager(private val context: Context) {
             }
         } catch (e: Exception) {
             Log.e(TAG, "triggerModelDownload failed for $languageTag", e)
-            recognizer?.destroy()
+            recognizer.destroy()
             updateStatus(
                 languageTag,
                 VoicePackStatus.AVAILABLE_TO_DOWNLOAD,
