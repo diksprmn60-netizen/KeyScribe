@@ -79,6 +79,7 @@ import com.example.ai.InkPoint
 import com.example.ai.InkStrokeData
 import com.example.ai.KeyScribeAiRepository
 import com.example.ai.MathSolutionResult
+import com.example.ai.OcrScript
 import com.example.ai.buildPreviewPath
 import com.example.ai.decodeSampledBitmap
 import com.example.ai.renderStrokesToBitmap
@@ -134,6 +135,7 @@ fun MathAndScanStudioScreen(
     var aiDocOutput by remember { mutableStateOf("") }
     var isCleaningDoc by remember { mutableStateOf(false) }
     var docError by remember { mutableStateOf<String?>(null) }
+    var selectedOcrScript by remember { mutableStateOf(OcrScript.LATIN) }
 
     fun solveBitmap(bitmap: android.graphics.Bitmap, recycleAfter: Boolean = true) {
         if (!onlineAiEnabled) {
@@ -239,7 +241,7 @@ fun MathAndScanStudioScreen(
         if (uri != null) {
             docError = null
             scope.launch {
-                val ocr = DocumentOcrHelper.recognizeFromUris(context, listOf(uri))
+                val ocr = DocumentOcrHelper.recognizeFromUris(context, listOf(uri), selectedOcrScript)
                 if (ocr.fullText.isNotBlank()) {
                     ImeEventBus.emit(
                         ImeBridgeEvent.ScannedTextReady(
@@ -684,6 +686,30 @@ fun MathAndScanStudioScreen(
                         Icon(icon, contentDescription = mode.label, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.size(5.dp))
                         Text(mode.shortLabel, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            Text(
+                text = "OCR script · selected model downloads only when needed",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OcrScript.entries.forEach { script ->
+                    OutlinedButton(
+                        onClick = { selectedOcrScript = script },
+                        modifier = Modifier.heightIn(min = 44.dp),
+                    ) {
+                        Text(
+                            text = if (selectedOcrScript == script) "✓ ${script.label}" else script.label,
+                            fontSize = 11.sp,
+                        )
                     }
                 }
             }
