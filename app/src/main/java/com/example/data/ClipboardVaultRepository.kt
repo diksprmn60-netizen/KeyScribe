@@ -22,6 +22,20 @@ const val MAX_VIDEO_DOWNLOAD_BYTES = 100L * 1024L * 1024L // 100 MB safety cap f
 private const val DEFAULT_TOTAL_VAULT_LIMIT_BYTES = 250L * 1024L * 1024L // 250 MB total vault cap
 private const val CAPTURE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
 
+/** Pure quota policy kept separate so aggregate-limit edge cases can be unit-tested. */
+internal fun canFitVaultQuota(
+    currentBytes: Long,
+    incomingBytes: Long,
+    totalLimitBytes: Long,
+    reclaimableBytes: Long,
+): Boolean {
+    if (incomingBytes < 0L || totalLimitBytes < 0L) return false
+    val current = currentBytes.coerceAtLeast(0L)
+    val reclaimable = reclaimableBytes.coerceIn(0L, current)
+    val remainingBytes = current - reclaimable
+    return remainingBytes <= totalLimitBytes && incomingBytes <= totalLimitBytes - remainingBytes
+}
+
 sealed interface ClipboardReadResult {
     data class Text(val value: String) : ClipboardReadResult
     data object SensitiveBlocked : ClipboardReadResult
@@ -302,7 +316,7 @@ class ClipboardVaultRepository(
         // Do not evict existing data if even deleting every unpinned item cannot
         // make room for the incoming item (for example, when pinned items fill the vault).
         val reclaimableBytes = unpinnedOldest.sumOf { it.sizeBytes.coerceAtLeast(0L) }
-        if (currentBytes - reclaimableBytes + incomingBytes > totalLimitBytes) return false
+        if (!canFitVaultQuota(currentBytes, incomingBytes, totalLimitBytes, reclaimableBytes)) return false
 
         for (item in unpinnedOldest) {
             if (currentBytes + incomingBytes <= totalLimitBytes) break
