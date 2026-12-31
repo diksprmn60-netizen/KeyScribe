@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.example.data.awaitTask
+import kotlinx.coroutines.CancellationException
 import com.google.mlkit.vision.common.InputImage
 
 private const val TAG = "DocumentOcrHelper"
@@ -45,6 +46,8 @@ object DocumentOcrHelper {
                         val blockText = block.text.trim()
                         if (blockText.isNotEmpty()) allBlocks.add(blockText)
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "OCR failed for uri=$uri", e)
                 }
