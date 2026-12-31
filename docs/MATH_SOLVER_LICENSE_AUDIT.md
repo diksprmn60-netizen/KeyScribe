@@ -1,7 +1,7 @@
 # Math Solver — Preliminary Third-Party License Audit
 
 Audit date: 2026-12-31
-Status: Preliminary source-level review; no third-party CAS dependency has been added to KeyScribe.
+Status: Preliminary source-level review; no third-party CAS dependency has been added to KeyScribe. The repository currently has no root LICENSE file, so the app's redistribution license is not established by repository metadata.
 
 ## Symja
 
@@ -13,7 +13,7 @@ Upstream README identifies:
 - matheclipse-core transitively depends on parser and external; dependencies of the selected module must be reviewed, not just the top-level artifact.
 - Current upstream core source is Java 21 because Hipparchus 5 requires Java 21.
 
-Preliminary decision: evaluate only LGPL modules in an isolated proof-of-compatibility module. No dependency is approved for production until a pinned version, dependency tree, license report, Android D8/R8 build, and final size delta are available. LGPL distribution/relinking and notice requirements still apply.
+Preliminary decision: evaluate only LGPL modules in an isolated proof-of-compatibility module. The current core POM declares a broad runtime closure (including multiple Hipparchus modules, Guava, Pebble, Jackson, Commons libraries, LogicNG, Choco Solver, Paguro, Kryo, and others); the actual Android runtime closure must be pruned and measured. No dependency is approved for production until the host application's license policy is established, a pinned release is selected, a full dependency/license report is generated, and Android D8/R8 plus final APK-size measurements pass. LGPL distribution/relinking and notice requirements still apply.
 
 ## MaxMath / GNU Maxima
 
@@ -36,4 +36,4 @@ The initial MathInputNormalizer and adapter boundary are project-authored and do
 - APK/AAB size and native ABI report.
 - CI evidence and manual device test record.
 
-This document is an engineering compliance assessment, not a legal opinion.
+## KeyScribe project license gate\n\nThe public GitHub repository does not contain a root LICENSE file. Public visibility alone does not grant permission to reuse or redistribute KeyScribe code. Before publishing an APK that bundles a third-party CAS, the project owner must choose and document KeyScribe's own license and confirm compatibility with the chosen engine's obligations.\n\nThis document is an engineering compliance assessment, not a legal opinion.
