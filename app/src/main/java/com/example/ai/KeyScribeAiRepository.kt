@@ -70,7 +70,10 @@ data class MathSolutionResult(
     val steps: List<String>,
 )
 
-class KeyScribeAiRepository {
+class KeyScribeAiRepository(
+    private val apiKeyProvider: () -> String? = { UserApiKeyStore.currentKey() },
+    private val directClient: DirectGeminiRestClient = DirectGeminiRestClient(),
+) {
 
     private val mathSchema = Schema.obj(
         properties = mapOf(
@@ -191,31 +194,45 @@ class KeyScribeAiRepository {
         hintText: String = "",
     ): MathSolutionResult {
         val scaledBitmap = downscaleForInlineMedia(bitmap, maxSide = 1280)
-        val jsonString = try {
-            val prompt = content {
-                image(scaledBitmap)
-                text(
-                    buildString {
-                        append(
-                            "Transcribe this handwritten math equation (even if messy, crooked, or loosely drawn) " +
-                                "and solve or simplify it completely with step-by-step work. " +
-                                "If no math expression is visible, state that clearly in recognizedEquation and steps."
-                        )
-                        if (hintText.isNotBlank()) {
-                            append("\nOptional user context: ")
-                            append(hintText.trim())
-                        }
-                    }
-                )
+        val promptText = buildString {
+            append(
+                "Transcribe this handwritten math equation (even if messy, crooked, or loosely drawn) " +
+                    "and solve or simplify it completely with step-by-step work. " +
+                    "If no math expression is visible, state that clearly in recognizedEquation and steps."
+            )
+            if (hintText.isNotBlank()) {
+                append("\nOptional user context: ")
+                append(hintText.trim())
             }
-
-            runWithFallback(primaryMathModel, fallbackMathModel) { model ->
-                val buffer = StringBuilder()
-                model.generateContentStream(prompt).collect { chunk ->
-                    val delta = chunk.text
-                    if (!delta.isNullOrEmpty()) buffer.append(delta)
+        }
+        val mathSystemInstruction =
+            "You are an expert mathematical handwriting decoder and solver. " +
+                "Return ONLY valid JSON with keys: recognizedEquation (string), latex (string), " +
+                "finalAnswer (string), subject (string), handwritingNote (string), steps (array of strings)."
+        val jsonString = try {
+            val customKey = apiKeyProvider()?.takeIf { it.isNotBlank() }
+            if (customKey != null) {
+                directClient.generateVision(
+                    apiKey = customKey,
+                    bitmap = scaledBitmap,
+                    prompt = promptText,
+                    systemInstruction = mathSystemInstruction,
+                    jsonMode = true,
+                )
+            } else {
+                val prompt = content {
+                    image(scaledBitmap)
+                    text(promptText)
                 }
-                buffer.toString()
+
+                runWithFallback(primaryMathModel, fallbackMathModel) { model ->
+                    val buffer = StringBuilder()
+                    model.generateContentStream(prompt).collect { chunk ->
+                        val delta = chunk.text
+                        if (!delta.isNullOrEmpty()) buffer.append(delta)
+                    }
+                    buffer.toString()
+                }
             }
         } finally {
             if (scaledBitmap !== bitmap && !scaledBitmap.isRecycled) {
@@ -227,37 +244,56 @@ class KeyScribeAiRepository {
     }
 
     suspend fun solveMathFromText(equationText: String): MathSolutionResult {
-        val jsonString = runWithFallback(primaryMathModel, fallbackMathModel) { model ->
-            val buffer = StringBuilder()
-            model.generateContentStream(
-                "Solve or simplify this math expression with step-by-step work:\n$equationText"
-            ).collect { chunk ->
-                val delta = chunk.text
-                if (!delta.isNullOrEmpty()) buffer.append(delta)
+        val customKey = apiKeyProvider()?.takeIf { it.isNotBlank() }
+        val jsonString = if (customKey != null) {
+            directClient.generateJson(
+                apiKey = customKey,
+                prompt = "Solve or simplify this math expression with step-by-step work:\n$equationText",
+                systemInstruction = "Return ONLY valid JSON with keys: recognizedEquation, latex, finalAnswer, subject, handwritingNote, steps (array of strings).",
+            )
+        } else {
+            runWithFallback(primaryMathModel, fallbackMathModel) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(
+                    "Solve or simplify this math expression with step-by-step work:\n$equationText"
+                ).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) buffer.append(delta)
+                }
+                buffer.toString()
             }
-            buffer.toString()
         }
         return parseMathJson(jsonString)
     }
 
     suspend fun transcribeHandwritingImage(bitmap: Bitmap): String {
         val scaledBitmap = downscaleForInlineMedia(bitmap, maxSide = 1400)
+        val instruction =
+            "Accurately transcribe all handwritten or cursive text visible in this scanned page. " +
+                "Preserve line breaks, paragraphs, headings, and lists. " +
+                "Return ONLY the transcribed text with no preamble or commentary."
         return try {
-            val prompt = content {
-                image(scaledBitmap)
-                text(
-                    "Accurately transcribe all handwritten or cursive text visible in this scanned page. " +
-                        "Preserve line breaks, paragraphs, headings, and lists. " +
-                        "Return ONLY the transcribed text with no preamble or commentary."
-                )
-            }
-            runWithFallback(primaryTextModel, fallbackTextModel) { model ->
-                val buffer = StringBuilder()
-                model.generateContentStream(prompt).collect { chunk ->
-                    val delta = chunk.text
-                    if (!delta.isNullOrEmpty()) buffer.append(delta)
+            val customKey = apiKeyProvider()?.takeIf { it.isNotBlank() }
+            if (customKey != null) {
+                directClient.generateVision(
+                    apiKey = customKey,
+                    bitmap = scaledBitmap,
+                    prompt = instruction,
+                    jsonMode = false,
+                ).trim()
+            } else {
+                val prompt = content {
+                    image(scaledBitmap)
+                    text(instruction)
                 }
-                buffer.toString().trim()
+                runWithFallback(primaryTextModel, fallbackTextModel) { model ->
+                    val buffer = StringBuilder()
+                    model.generateContentStream(prompt).collect { chunk ->
+                        val delta = chunk.text
+                        if (!delta.isNullOrEmpty()) buffer.append(delta)
+                    }
+                    buffer.toString().trim()
+                }
             }
         } finally {
             if (scaledBitmap !== bitmap && !scaledBitmap.isRecycled) {
@@ -313,6 +349,15 @@ class KeyScribeAiRepository {
     )
 
     private fun streamTextPrompt(promptText: String): Flow<String> = flow {
+        val customKey = apiKeyProvider()?.takeIf { it.isNotBlank() }
+        if (customKey != null) {
+            val text = directClient.generateText(apiKey = customKey, prompt = promptText)
+            if (text.isBlank()) {
+                throw IllegalStateException("Model returned an empty response.")
+            }
+            emit(text)
+            return@flow
+        }
         val result = runWithFallback(primaryTextModel, fallbackTextModel) { model ->
             val buffer = StringBuilder()
             model.generateContentStream(promptText).collect { chunk ->

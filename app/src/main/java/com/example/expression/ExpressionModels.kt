@@ -36,9 +36,14 @@ data class ExpressionItem(
     /** Optional Unicode fallback when inserting custom image emoji into plain-text fields */
     val fallbackEmoji: String = "",
     val mimeType: String = "",
+    /** Optional bundled drawable resource ID for Nano Banana sticker artwork */
+    val drawableResId: Int = 0,
 ) {
     val isCustomMedia: Boolean
         get() = customFilePath.isNotBlank()
+
+    val hasBundledArt: Boolean
+        get() = drawableResId != 0
 }
 
 data class ExpressionPack(

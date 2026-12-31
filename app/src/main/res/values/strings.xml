@@ -62,4 +62,29 @@
     <string name="haptics_system_muted_note">System touch haptics are off or Silent mode is active — previews are paused.</string>
     <string name="haptics_test_strip_label">Test key feel</string>
     <string name="haptics_reset_defaults">Reset to defaults</string>
+
+    <string name="keypad_section_title">Themes, Width &amp; Auto-Adjust</string>
+    <string name="keypad_theme_label">Theme Preset</string>
+    <string name="keypad_width_mode_label">Width &amp; One-Handed Mode</string>
+    <string name="keypad_landscape_auto_title">Auto-adjust for landscape &amp; screen size</string>
+    <string name="keypad_landscape_auto_subtitle">Compact height and auto-split on wide landscape screens</string>
+    <string name="keypad_reset_layout">Reset layout &amp; size</string>
+
+    <string name="layout_tweaks_section_title">Layout, Style Presets &amp; Sizing</string>
+    <string name="layout_style_presets_label">Style Presets</string>
+    <string name="layout_mode_label">Keyboard Layout</string>
+    <string name="layout_toolbar_sizing_label">Toolbar &amp; Strip Sizing</string>
+    <string name="layout_button_sizing_label">Button &amp; Key Sizing</string>
+    <string name="layout_show_number_row_title">Show number row</string>
+    <string name="layout_show_number_row_subtitle">Pin 1–0 above the top letter row</string>
+    <string name="layout_bold_keys_title">Bold key labels</string>
+    <string name="layout_bold_keys_subtitle">Higher-contrast lettering across all buttons</string>
+    <string name="layout_reset_tweaks">Reset layout &amp; sizing</string>
+
+    <string name="shortcuts_section_title">Text Prediction &amp; Shortcuts</string>
+    <string name="prediction_bar_title">Offline text prediction bar</string>
+    <string name="prediction_bar_subtitle">Shows word completions, next-word hints &amp; shortcuts (EN + ID)</string>
+    <string name="auto_expand_title">Auto-expand shortcuts on Space</string>
+    <string name="auto_expand_subtitle">Automatically replace short triggers like omg or addr with full phrases</string>
+    <string name="shortcuts_reset_defaults">Restore starter shortcuts</string>
 </resources>

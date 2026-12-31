@@ -78,6 +78,7 @@ import com.example.ai.DocumentOcrHelper
 import com.example.ai.InkPoint
 import com.example.ai.InkStrokeData
 import com.example.ai.KeyScribeAiRepository
+import com.example.ai.UserApiKeyStore
 import com.example.ai.MathSolutionResult
 import com.example.ai.buildPreviewPath
 import com.example.ai.decodeSampledBitmap
@@ -117,7 +118,10 @@ fun MathAndScanStudioScreen(
     val colors = MaterialTheme.colorScheme
     val palette = LocalKeyboardPalette.current
     val scope = rememberCoroutineScope()
-    val aiRepository = remember { KeyScribeAiRepository() }
+    val aiRepository = remember(context) {
+        UserApiKeyStore.initialize(context)
+        KeyScribeAiRepository()
+    }
 
     var activeTab by remember { mutableStateOf(StudioTab.MATH_SOLVER) }
 

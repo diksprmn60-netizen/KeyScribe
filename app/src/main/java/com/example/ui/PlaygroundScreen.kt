@@ -78,9 +78,12 @@ import com.example.ime.InputController
 import com.example.ime.InputSessionInfo
 import com.example.ime.KeyScribeKeyboardRoot
 import com.example.ime.KeyboardMode
+import com.example.ime.extractWordContext
 import com.example.expression.ExpressionItem
 import com.example.expression.ExpressionPackRepository
 import com.example.scanner.ScanMode
+import com.example.text.TextPredictionEngine
+import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.MonoFontFamily
 import java.io.File
@@ -97,6 +100,8 @@ fun PlaygroundScreen(
     historyRepository: HistoryRepository,
     clipboardVault: ClipboardVaultRepository,
     expressionRepository: ExpressionPackRepository? = null,
+    shortcutsRepository: TextShortcutsRepository? = null,
+    predictionEngine: TextPredictionEngine? = null,
     editorValue: TextFieldValue,
     onEditorValueChange: (TextFieldValue) -> Unit,
     isImeEnabled: Boolean,
@@ -299,6 +304,22 @@ fun PlaygroundScreen(
                 return if (min != max) v.text.substring(min, max) else v.text.takeLast(120)
             }
 
+            override fun getWordContext(): Pair<String, String> {
+                val v = latestEditorValue
+                val pos = v.selection.min.coerceIn(0, v.text.length)
+                return extractWordContext(v.text.substring(0, pos))
+            }
+
+            override fun replaceWordBeforeCursor(deleteCount: Int, replacement: String) {
+                val v = latestEditorValue
+                val pos = v.selection.min.coerceIn(0, v.text.length)
+                val delStart = (pos - deleteCount).coerceIn(0, pos)
+                val updated = v.text.replaceRange(delStart, pos, replacement)
+                val cursor = delStart + replacement.length
+                composingRange = null
+                pushEditorValue(TextFieldValue(updated, TextRange(cursor)))
+            }
+
             override fun requestScanDocument() = onRequestScan()
             override fun requestSmartScan(mode: ScanMode) = onRequestSmartScan(mode)
             override fun requestCaptureScreen() = onRequestCaptureScreen()
@@ -372,6 +393,11 @@ fun PlaygroundScreen(
                         historyRepository = historyRepository,
                         clipboardVault = clipboardVault,
                         expressionRepository = expressionRepository,
+                        shortcutsRepository = shortcutsRepository,
+                        predictionEngine = predictionEngine,
+                        wordContext = extractWordContext(
+                            editorValue.text.substring(0, editorValue.selection.min.coerceIn(0, editorValue.text.length))
+                        ),
                         requestedMode = requestedKeyboardMode,
                         onClearRequestedMode = onClearRequestedMode,
                     )
@@ -410,6 +436,11 @@ fun PlaygroundScreen(
                     historyRepository = historyRepository,
                     clipboardVault = clipboardVault,
                     expressionRepository = expressionRepository,
+                    shortcutsRepository = shortcutsRepository,
+                    predictionEngine = predictionEngine,
+                    wordContext = extractWordContext(
+                        editorValue.text.substring(0, editorValue.selection.min.coerceIn(0, editorValue.text.length))
+                    ),
                     requestedMode = requestedKeyboardMode,
                     onClearRequestedMode = onClearRequestedMode,
                 )

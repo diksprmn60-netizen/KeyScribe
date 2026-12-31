@@ -58,6 +58,7 @@ import androidx.core.content.FileProvider
 import com.example.R
 import com.example.ai.DocumentOcrHelper
 import com.example.ai.KeyScribeAiRepository
+import com.example.ai.UserApiKeyStore
 import com.example.ai.decodeSampledBitmap
 import com.example.data.ClipboardItemType
 import com.example.data.ClipboardVaultRepository
@@ -133,7 +134,10 @@ private fun SmartScannerHost(
     val settings by settingsRepo.settingsFlow.collectAsState(initial = KeyboardSettings())
     val clipboardVault = remember { ClipboardVaultRepository(context, db.clipboardDao()) }
     val historyRepo = remember { HistoryRepository(db.historyDao()) }
-    val aiRepo = remember { KeyScribeAiRepository() }
+    val aiRepo = remember(context) {
+        UserApiKeyStore.initialize(context)
+        KeyScribeAiRepository()
+    }
 
     var activeMode by remember { mutableStateOf(initialMode) }
     var screenState by remember { mutableStateOf(ScannerScreenState.CAMERA) }

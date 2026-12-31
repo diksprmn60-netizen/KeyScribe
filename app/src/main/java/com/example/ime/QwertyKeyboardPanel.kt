@@ -1,5 +1,6 @@
 package com.example.ime
 
+import android.content.res.Configuration
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -23,12 +24,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.filled.KeyboardCapslock
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.outlined.KeyboardCapslock
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,27 +42,35 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.KeyboardLayoutMode
 import com.example.data.KeyboardSettings
+import com.example.data.KeyboardStylePreset
+import com.example.data.KeyboardWidthMode
+import com.example.text.TextShortcut
+import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.LocalKeyboardPalette
 import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private enum class ShiftState { OFF, ONCE, LOCKED }
 private enum class KeyPage { LETTERS, SYMBOLS_1, SYMBOLS_2 }
@@ -80,17 +93,41 @@ fun QwertyKeyboardPanel(
     controller: InputController,
     settings: KeyboardSettings,
     sessionInfo: InputSessionInfo,
+    shortcuts: List<TextShortcut> = emptyList(),
+    onWordCommitted: (String) -> Unit = {},
+    onShortcutExpanded: (String, String) -> Unit = { _, _ -> },
     onStylusDetected: () -> Unit,
     onOpenTrackpad: () -> Unit,
     onOpenEmoji: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    if (settings.stylePreset == KeyboardStylePreset.T9) {
+        T9KeyboardPanel(
+            controller = controller,
+            settings = settings,
+            sessionInfo = sessionInfo,
+            shortcuts = shortcuts,
+            onWordCommitted = onWordCommitted,
+            onShortcutExpanded = onShortcutExpanded,
+            modifier = modifier,
+        )
+        return
+    }
     val palette = LocalKeyboardPalette.current
     val haptics = rememberKeyboardHapticController()
     val latestSettings by rememberUpdatedState(settings)
+    val latestShortcuts by rememberUpdatedState(shortcuts)
     var shiftState by remember { mutableStateOf(ShiftState.ONCE) }
     var keyPage by remember { mutableStateOf(KeyPage.LETTERS) }
     var scrubHint by remember { mutableStateOf(false) }
+    // Allows instant one-tap hand flip or full-width expand right on the keyboard
+    var widthOverride by remember(settings.keyboardWidthMode) {
+        mutableStateOf<KeyboardWidthMode?>(null)
+    }
+    val effectiveWidthMode = widthOverride ?: settings.keyboardWidthMode
+
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     fun tapHaptic(category: KeyHapticCategory) {
         haptics.perform(category, latestSettings)
@@ -109,6 +146,55 @@ fun QwertyKeyboardPanel(
         }
     }
 
+    fun commitSpaceWithExpansion() {
+        tapHaptic(KeyHapticCategory.SPACE)
+        val canExpand = latestSettings.autoExpandShortcuts &&
+            !sessionInfo.isPasswordField &&
+            !sessionInfo.isIncognitoField
+        val (_, activeWord) = if (canExpand || (!sessionInfo.isPasswordField && !sessionInfo.isIncognitoField)) {
+            controller.getWordContext()
+        } else {
+            "" to ""
+        }
+        if (canExpand && activeWord.isNotEmpty()) {
+            val match = TextShortcutsRepository.matchExpansion(activeWord, latestShortcuts)
+            if (match != null) {
+                controller.replaceWordBeforeCursor(activeWord.length, "${match.expansion} ")
+                onShortcutExpanded(match.trigger, match.expansion)
+                if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
+                return
+            }
+        }
+        controller.commitText(" ")
+        if (activeWord.length >= 2 && !sessionInfo.isPasswordField && !sessionInfo.isIncognitoField) {
+            onWordCommitted(activeWord)
+        }
+        if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
+    }
+
+    // Cache transformed key rows to minimize allocations & recomposition latency during fast typing
+    val row1 = remember(keyPage, shiftState) {
+        when (keyPage) {
+            KeyPage.LETTERS -> if (shiftState != ShiftState.OFF) ALPHA_ROW_1.map { it.uppercase() } else ALPHA_ROW_1
+            KeyPage.SYMBOLS_1 -> SYM1_ROW_1
+            KeyPage.SYMBOLS_2 -> SYM2_ROW_1
+        }
+    }
+    val row2 = remember(keyPage, shiftState) {
+        when (keyPage) {
+            KeyPage.LETTERS -> if (shiftState != ShiftState.OFF) ALPHA_ROW_2.map { it.uppercase() } else ALPHA_ROW_2
+            KeyPage.SYMBOLS_1 -> SYM1_ROW_2
+            KeyPage.SYMBOLS_2 -> SYM2_ROW_2
+        }
+    }
+    val row3 = remember(keyPage, shiftState) {
+        when (keyPage) {
+            KeyPage.LETTERS -> if (shiftState != ShiftState.OFF) ALPHA_ROW_3.map { it.uppercase() } else ALPHA_ROW_3
+            KeyPage.SYMBOLS_1 -> SYM1_ROW_3
+            KeyPage.SYMBOLS_2 -> SYM2_ROW_3
+        }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -124,261 +210,368 @@ fun QwertyKeyboardPanel(
                     }
                 }
             }
-            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .padding(horizontal = 4.dp, vertical = 3.dp)
     ) {
-        val isSplit = settings.layoutMode == KeyboardLayoutMode.SPLIT && maxWidth >= 520.dp
-        val keyHeight = if (maxWidth >= 600.dp) 52.dp else 48.dp
+        val availableWidth = maxWidth
+        val autoSplitLandscape = settings.landscapeAutoAdjust && isLandscape && availableWidth >= 560.dp
+        val isSplit = (settings.layoutMode == KeyboardLayoutMode.SPLIT && availableWidth >= 520.dp) || autoSplitLandscape
+        val splitGapWidth = if (availableWidth >= 680.dp) 60.dp else 44.dp
+        val keyHeight = when {
+            settings.landscapeAutoAdjust && isLandscape ->
+                (settings.keyHeightDp * 0.78f).roundToInt().coerceIn(34, 44).dp
+            availableWidth >= 600.dp -> (settings.keyHeightDp + 4).coerceAtMost(64).dp
+            else -> settings.keyHeightDp.coerceIn(40, 62).dp
+        }
+        val numRowHeight = if (settings.landscapeAutoAdjust && isLandscape) {
+            (keyHeight.value * 0.74f).roundToInt().coerceIn(28, 34).dp
+        } else {
+            (keyHeight.value * 0.78f).roundToInt().coerceIn(32, 42).dp
+        }
+        val keyGap = settings.keyGapDp.coerceIn(2, 8).dp
+        val rowGap = if (settings.landscapeAutoAdjust && isLandscape) {
+            (settings.keyRowGapDp * 0.65f).roundToInt().coerceIn(2, 6).dp
+        } else {
+            settings.keyRowGapDp.coerceIn(2, 10).dp
+        }
+        val bottomRowHeight = (keyHeight.value * settings.bottomRowScalePercent.coerceIn(85, 120) / 100f)
+            .roundToInt()
+            .coerceIn(34, 68)
+            .dp
+        val cornerRadius = settings.keyCornerRadiusDp.coerceIn(4, 16).dp
+        val keyFontSize = if (settings.landscapeAutoAdjust && isLandscape) {
+            (settings.keyFontSizeSp - 2).coerceIn(13, 19).sp
+        } else {
+            settings.keyFontSizeSp.coerceIn(13, 22).sp
+        }
+        val numFontSize = (keyFontSize.value - 3f).coerceIn(11f, 16f).sp
+        val keyFontWeight = if (settings.keyFontBold) FontWeight.Bold else FontWeight.Medium
 
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            if (settings.showNumberRow && keyPage == KeyPage.LETTERS) {
-                KeyRow(
-                    keys = NUMBER_ROW,
-                    splitGap = isSplit,
-                    keyHeight = 38.dp,
-                    isMono = true,
-                    onKey = { emitChar(it) },
-                )
-            }
-
-            val row1 = when (keyPage) {
-                KeyPage.LETTERS -> ALPHA_ROW_1.map { if (shiftState != ShiftState.OFF) it.uppercase() else it }
-                KeyPage.SYMBOLS_1 -> SYM1_ROW_1
-                KeyPage.SYMBOLS_2 -> SYM2_ROW_1
-            }
-            KeyRow(
-                keys = row1,
-                splitGap = isSplit,
-                keyHeight = keyHeight,
-                onKey = { emitChar(it) },
-            )
-
-            val row2 = when (keyPage) {
-                KeyPage.LETTERS -> ALPHA_ROW_2.map { if (shiftState != ShiftState.OFF) it.uppercase() else it }
-                KeyPage.SYMBOLS_1 -> SYM1_ROW_2
-                KeyPage.SYMBOLS_2 -> SYM2_ROW_2
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = if (keyPage == KeyPage.LETTERS) 12.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+        val keysContent: @Composable (Modifier) -> Unit = { colMod ->
+            Column(
+                modifier = colMod,
+                verticalArrangement = Arrangement.spacedBy(rowGap),
             ) {
-                val mid = row2.size / 2
-                row2.forEachIndexed { idx, label ->
-                    if (isSplit && idx == mid) {
-                        Spacer(modifier = Modifier.width(44.dp))
-                    }
-                    KeyCap(
-                        label = label,
-                        onClick = { emitChar(label) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(keyHeight),
+                if (settings.showNumberRow && keyPage == KeyPage.LETTERS) {
+                    KeyRow(
+                        keys = NUMBER_ROW,
+                        splitGap = isSplit,
+                        keyHeight = numRowHeight,
+                        keyGap = keyGap,
+                        cornerRadius = cornerRadius,
+                        fontSize = numFontSize,
+                        fontWeight = keyFontWeight,
+                        isMono = true,
+                        onKey = { emitChar(it) },
                     )
                 }
-            }
 
-            val row3 = when (keyPage) {
-                KeyPage.LETTERS -> ALPHA_ROW_3.map { if (shiftState != ShiftState.OFF) it.uppercase() else it }
-                KeyPage.SYMBOLS_1 -> SYM1_ROW_3
-                KeyPage.SYMBOLS_2 -> SYM2_ROW_3
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SpecialKeyCap(
+                KeyRow(
+                    keys = row1,
+                    splitGap = isSplit,
+                    keyHeight = keyHeight,
+                    keyGap = keyGap,
+                    cornerRadius = cornerRadius,
+                    fontSize = keyFontSize,
+                    fontWeight = keyFontWeight,
+                    onKey = { emitChar(it) },
+                )
+
+                Row(
                     modifier = Modifier
-                        .weight(1.4f)
-                        .height(keyHeight)
-                        .testTag("key_shift_or_sym"),
-                    highlighted = shiftState != ShiftState.OFF && keyPage == KeyPage.LETTERS,
-                    onClick = {
-                        tapHaptic(KeyHapticCategory.ACTIONS)
-                        when (keyPage) {
-                            KeyPage.LETTERS -> {
-                                shiftState = when (shiftState) {
-                                    ShiftState.OFF -> ShiftState.ONCE
-                                    ShiftState.ONCE -> ShiftState.LOCKED
-                                    ShiftState.LOCKED -> ShiftState.OFF
-                                }
-                            }
-                            KeyPage.SYMBOLS_1 -> keyPage = KeyPage.SYMBOLS_2
-                            KeyPage.SYMBOLS_2 -> keyPage = KeyPage.SYMBOLS_1
-                        }
-                    },
+                        .fillMaxWidth()
+                        .padding(horizontal = if (keyPage == KeyPage.LETTERS) 12.dp else 0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(keyGap),
                 ) {
-                    if (keyPage == KeyPage.LETTERS) {
-                        Icon(
-                            imageVector = when (shiftState) {
-                                ShiftState.LOCKED -> Icons.Filled.KeyboardCapslock
-                                ShiftState.ONCE -> Icons.Filled.KeyboardCapslock
-                                ShiftState.OFF -> Icons.Outlined.KeyboardCapslock
-                            },
-                            contentDescription = "Shift",
-                            tint = if (shiftState == ShiftState.LOCKED) palette.accent else palette.keyText,
-                            modifier = Modifier.size(20.dp),
+                    val mid = row2.size / 2
+                    row2.forEachIndexed { idx, label ->
+                        if (isSplit && idx == mid) {
+                            Spacer(modifier = Modifier.width(splitGapWidth))
+                        }
+                        KeyCap(
+                            label = label,
+                            cornerRadius = cornerRadius,
+                            fontSize = keyFontSize,
+                            fontWeight = keyFontWeight,
+                            onClick = { emitChar(label) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(keyHeight),
                         )
-                    } else {
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(keyGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SpecialKeyCap(
+                        cornerRadius = cornerRadius,
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(keyHeight)
+                            .testTag("key_shift_or_sym"),
+                        highlighted = shiftState != ShiftState.OFF && keyPage == KeyPage.LETTERS,
+                        onClick = {
+                            tapHaptic(KeyHapticCategory.ACTIONS)
+                            when (keyPage) {
+                                KeyPage.LETTERS -> {
+                                    shiftState = when (shiftState) {
+                                        ShiftState.OFF -> ShiftState.ONCE
+                                        ShiftState.ONCE -> ShiftState.LOCKED
+                                        ShiftState.LOCKED -> ShiftState.OFF
+                                    }
+                                }
+                                KeyPage.SYMBOLS_1 -> keyPage = KeyPage.SYMBOLS_2
+                                KeyPage.SYMBOLS_2 -> keyPage = KeyPage.SYMBOLS_1
+                            }
+                        },
+                    ) {
+                        if (keyPage == KeyPage.LETTERS) {
+                            Icon(
+                                imageVector = when (shiftState) {
+                                    ShiftState.LOCKED -> Icons.Filled.KeyboardCapslock
+                                    ShiftState.ONCE -> Icons.Filled.KeyboardCapslock
+                                    ShiftState.OFF -> Icons.Outlined.KeyboardCapslock
+                                },
+                                contentDescription = "Shift",
+                                tint = if (shiftState == ShiftState.LOCKED) palette.accent else palette.keyText,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Text(
+                                text = if (keyPage == KeyPage.SYMBOLS_1) "=\\<" else "?123",
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.keyText,
+                            )
+                        }
+                    }
+
+                    val mid = row3.size / 2
+                    row3.forEachIndexed { idx, label ->
+                        if (isSplit && idx == mid) {
+                            Spacer(modifier = Modifier.width(splitGapWidth))
+                        }
+                        KeyCap(
+                            label = label,
+                            cornerRadius = cornerRadius,
+                            fontSize = keyFontSize,
+                            fontWeight = keyFontWeight,
+                            onClick = { emitChar(label) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(keyHeight),
+                        )
+                    }
+
+                    BackspaceKeyCap(
+                        cornerRadius = cornerRadius,
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(keyHeight)
+                            .testTag("key_backspace"),
+                        onDelete = {
+                            tapHaptic(KeyHapticCategory.BACKSPACE)
+                            controller.deleteBackward(1)
+                        },
+                        onRepeatDelete = {
+                            tapHaptic(KeyHapticCategory.BACKSPACE_REPEAT)
+                            controller.deleteBackward(1)
+                        },
+                    )
+                }
+
+                // Bottom action row with scrubbing Spacebar & smart shortcut expansion
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(keyGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SpecialKeyCap(
+                        cornerRadius = cornerRadius,
+                        modifier = Modifier
+                            .weight(1.45f)
+                            .height(bottomRowHeight)
+                            .testTag("key_toggle_symbols"),
+                        onClick = {
+                            tapHaptic(KeyHapticCategory.ACTIONS)
+                            keyPage = if (keyPage == KeyPage.LETTERS) KeyPage.SYMBOLS_1 else KeyPage.LETTERS
+                        },
+                    ) {
                         Text(
-                            text = if (keyPage == KeyPage.SYMBOLS_1) "=\\<" else "?123",
+                            text = if (keyPage == KeyPage.LETTERS) "?123" else "ABC",
                             fontFamily = DisplayFontFamily,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.keyText,
                         )
                     }
-                }
 
-                val mid = row3.size / 2
-                row3.forEachIndexed { idx, label ->
-                    if (isSplit && idx == mid) {
-                        Spacer(modifier = Modifier.width(44.dp))
+                    if (settings.showEmojiKeyOnQwerty && !sessionInfo.isPasswordField && onOpenEmoji != null) {
+                        SpecialKeyCap(
+                            cornerRadius = cornerRadius,
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .height(bottomRowHeight)
+                                .testTag("key_open_emoji"),
+                            onClick = {
+                                tapHaptic(KeyHapticCategory.ACTIONS)
+                                onOpenEmoji()
+                            },
+                        ) {
+                            Icon(
+                                Icons.Filled.SentimentSatisfiedAlt,
+                                contentDescription = "Open emoji, stickers and emoticons",
+                                tint = palette.accent,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
                     }
+
                     KeyCap(
-                        label = label,
-                        onClick = { emitChar(label) },
+                        label = ",",
+                        cornerRadius = cornerRadius,
+                        fontSize = keyFontSize,
+                        fontWeight = keyFontWeight,
+                        onClick = { emitChar(",") },
                         modifier = Modifier
-                            .weight(1f)
-                            .height(keyHeight),
+                            .weight(0.9f)
+                            .height(bottomRowHeight),
+                        isSpecial = true,
                     )
+
+                    SpacebarTrackpadKey(
+                        sensitivity = settings.trackpadSensitivity,
+                        haptics = haptics,
+                        settings = latestSettings,
+                        cornerRadius = cornerRadius,
+                        spacebarLabel = settings.stylePreset.spacebarLabel,
+                        scrubActive = scrubHint,
+                        onScrubChange = { scrubHint = it },
+                        onSpace = { commitSpaceWithExpansion() },
+                        onMoveCursor = { dx, dy ->
+                            controller.moveCursor(dx, dy, extendSelection = false)
+                        },
+                        onLongPressPad = onOpenTrackpad,
+                        modifier = Modifier
+                            .weight(if (isSplit) 4.6f else 4.2f)
+                            .height(bottomRowHeight)
+                            .testTag("key_spacebar"),
+                    )
+
+                    KeyCap(
+                        label = ".",
+                        cornerRadius = cornerRadius,
+                        fontSize = keyFontSize,
+                        fontWeight = keyFontWeight,
+                        onClick = { emitChar(".") },
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(bottomRowHeight),
+                        isSpecial = true,
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1.55f)
+                            .height(bottomRowHeight)
+                            .clip(RoundedCornerShape(cornerRadius))
+                            .background(palette.accent)
+                            .clickable {
+                                tapHaptic(KeyHapticCategory.ACTIONS)
+                                controller.performEnterOrAction()
+                            }
+                            .testTag("key_enter"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (sessionInfo.imeActionLabel == "Enter") {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardReturn,
+                                contentDescription = "Enter",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Text(
+                                text = sessionInfo.imeActionLabel,
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    }
                 }
-
-                BackspaceKeyCap(
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .height(keyHeight)
-                        .testTag("key_backspace"),
-                    onDelete = {
-                        tapHaptic(KeyHapticCategory.BACKSPACE)
-                        controller.deleteBackward(1)
-                    },
-                    onRepeatDelete = {
-                        tapHaptic(KeyHapticCategory.BACKSPACE_REPEAT)
-                        controller.deleteBackward(1)
-                    },
-                )
             }
+        }
 
-            // Bottom action row with scrubbing Spacebar
+        if (effectiveWidthMode == KeyboardWidthMode.FULL || isLandscape) {
+            keysContent(Modifier.fillMaxWidth())
+        } else {
+            val isLeft = effectiveWidthMode == KeyboardWidthMode.ONE_HAND_LEFT
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                SpecialKeyCap(
-                    modifier = Modifier
-                        .weight(1.45f)
-                        .height(keyHeight)
-                        .testTag("key_toggle_symbols"),
-                    onClick = {
-                        tapHaptic(KeyHapticCategory.ACTIONS)
-                        keyPage = if (keyPage == KeyPage.LETTERS) KeyPage.SYMBOLS_1 else KeyPage.LETTERS
-                    },
-                ) {
-                    Text(
-                        text = if (keyPage == KeyPage.LETTERS) "?123" else "ABC",
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.keyText,
+                if (!isLeft) {
+                    OneHandRail(
+                        pointingRight = true,
+                        onFlipHand = { widthOverride = KeyboardWidthMode.ONE_HAND_LEFT },
+                        onExpandFull = { widthOverride = KeyboardWidthMode.FULL },
+                        modifier = Modifier.weight(0.18f),
                     )
                 }
-
-                if (settings.showEmojiKeyOnQwerty && !sessionInfo.isPasswordField && onOpenEmoji != null) {
-                    SpecialKeyCap(
-                        modifier = Modifier
-                            .weight(0.95f)
-                            .height(keyHeight)
-                            .testTag("key_open_emoji"),
-                        onClick = {
-                            tapHaptic(KeyHapticCategory.ACTIONS)
-                            onOpenEmoji()
-                        },
-                    ) {
-                        Icon(
-                            Icons.Filled.SentimentSatisfiedAlt,
-                            contentDescription = "Open emoji, stickers and emoticons",
-                            tint = palette.accent,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                }
-
-                KeyCap(
-                    label = ",",
-                    onClick = { emitChar(",") },
-                    modifier = Modifier
-                        .weight(0.9f)
-                        .height(keyHeight),
-                    isSpecial = true,
-                )
-
-                SpacebarTrackpadKey(
-                    sensitivity = settings.trackpadSensitivity,
-                    haptics = haptics,
-                    settings = latestSettings,
-                    scrubActive = scrubHint,
-                    onScrubChange = { scrubHint = it },
-                    onSpace = {
-                        tapHaptic(KeyHapticCategory.SPACE)
-                        controller.commitText(" ")
-                        if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
-                    },
-                    onMoveCursor = { dx, dy ->
-                        controller.moveCursor(dx, dy, extendSelection = false)
-                    },
-                    onLongPressPad = onOpenTrackpad,
-                    modifier = Modifier
-                        .weight(if (isSplit) 4.6f else 4.2f)
-                        .height(keyHeight)
-                        .testTag("key_spacebar"),
-                )
-
-                KeyCap(
-                    label = ".",
-                    onClick = { emitChar(".") },
-                    modifier = Modifier
-                        .weight(0.9f)
-                        .height(keyHeight),
-                    isSpecial = true,
-                )
-
-                Box(
-                    modifier = Modifier
-                        .weight(1.55f)
-                        .height(keyHeight)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.accent)
-                        .clickable {
-                            tapHaptic(KeyHapticCategory.ACTIONS)
-                            controller.performEnterOrAction()
-                        }
-                        .testTag("key_enter"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (sessionInfo.imeActionLabel == "Enter") {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardReturn,
-                            contentDescription = "Enter",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    } else {
-                        Text(
-                            text = sessionInfo.imeActionLabel,
-                            fontFamily = DisplayFontFamily,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    }
+                keysContent(Modifier.weight(0.82f))
+                if (isLeft) {
+                    OneHandRail(
+                        pointingRight = false,
+                        onFlipHand = { widthOverride = KeyboardWidthMode.ONE_HAND_RIGHT },
+                        onExpandFull = { widthOverride = KeyboardWidthMode.FULL },
+                        modifier = Modifier.weight(0.18f),
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun OneHandRail(
+    pointingRight: Boolean,
+    onFlipHand: () -> Unit,
+    onExpandFull: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKeyboardPalette.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.toolbarBackground.copy(alpha = 0.7f))
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        IconButton(onClick = onFlipHand, modifier = Modifier.testTag("one_hand_flip_btn")) {
+            Icon(
+                imageVector = if (pointingRight) {
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                } else {
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight
+                },
+                contentDescription = "Switch one-handed side",
+                tint = palette.accent,
+            )
+        }
+        IconButton(onClick = onExpandFull, modifier = Modifier.testTag("one_hand_expand_btn")) {
+            Icon(
+                imageVector = Icons.Filled.OpenInFull,
+                contentDescription = "Expand keyboard to full width",
+                tint = palette.keySubText,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -387,13 +580,17 @@ fun QwertyKeyboardPanel(
 private fun KeyRow(
     keys: List<String>,
     splitGap: Boolean,
-    keyHeight: androidx.compose.ui.unit.Dp,
+    keyHeight: Dp,
+    keyGap: Dp,
+    cornerRadius: Dp,
+    fontSize: TextUnit,
+    fontWeight: FontWeight = FontWeight.Medium,
     isMono: Boolean = false,
     onKey: (String) -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(keyGap),
     ) {
         val mid = keys.size / 2
         keys.forEachIndexed { index, key ->
@@ -402,6 +599,9 @@ private fun KeyRow(
             }
             KeyCap(
                 label = key,
+                cornerRadius = cornerRadius,
+                fontSize = fontSize,
+                fontWeight = fontWeight,
                 isMono = isMono,
                 onClick = { onKey(key) },
                 modifier = Modifier
@@ -415,8 +615,11 @@ private fun KeyRow(
 @Composable
 private fun KeyCap(
     label: String,
+    cornerRadius: Dp,
+    fontSize: TextUnit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    fontWeight: FontWeight = FontWeight.Medium,
     isSpecial: Boolean = false,
     isMono: Boolean = false,
 ) {
@@ -429,23 +632,28 @@ private fun KeyCap(
             isSpecial -> palette.keySpecial
             else -> palette.keyNormal
         },
-        animationSpec = tween(70),
+        animationSpec = tween(durationMillis = 45),
         label = "keyBg",
     )
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
+            .graphicsLayer {
+                val s = if (pressed) 0.94f else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .clip(RoundedCornerShape(cornerRadius))
             .background(bg)
-            .border(0.75.dp, palette.border.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
+            .border(0.75.dp, palette.border.copy(alpha = 0.55f), RoundedCornerShape(cornerRadius))
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             fontFamily = if (isMono) MonoFontFamily else DisplayFontFamily,
-            fontSize = if (isMono) 15.sp else 18.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
             color = palette.keyText,
             textAlign = TextAlign.Center,
         )
@@ -453,21 +661,33 @@ private fun KeyCap(
 }
 
 @Composable
-private fun SpecialKeyCap(
+internal fun SpecialKeyCap(
+    cornerRadius: Dp,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
-    val bg = if (highlighted) palette.accent.copy(alpha = 0.22f) else palette.keySpecial
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val bg = when {
+        pressed -> palette.keyPressed
+        highlighted -> palette.accent.copy(alpha = 0.22f)
+        else -> palette.keySpecial
+    }
     val border = if (highlighted) palette.accent.copy(alpha = 0.7f) else palette.border.copy(alpha = 0.55f)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .graphicsLayer {
+                val s = if (pressed) 0.95f else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .clip(RoundedCornerShape(cornerRadius))
             .background(bg)
-            .border(0.75.dp, border, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .border(0.75.dp, border, RoundedCornerShape(cornerRadius))
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -475,7 +695,8 @@ private fun SpecialKeyCap(
 }
 
 @Composable
-private fun BackspaceKeyCap(
+internal fun BackspaceKeyCap(
+    cornerRadius: Dp,
     modifier: Modifier = Modifier,
     onDelete: () -> Unit,
     onRepeatDelete: () -> Unit,
@@ -486,19 +707,24 @@ private fun BackspaceKeyCap(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .graphicsLayer {
+                val s = if (isHolding) 0.94f else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .clip(RoundedCornerShape(cornerRadius))
             .background(if (isHolding) palette.keyPressed else palette.keySpecial)
-            .border(0.75.dp, palette.border.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .border(0.75.dp, palette.border.copy(alpha = 0.55f), RoundedCornerShape(cornerRadius))
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { onDelete() },
                     onPress = {
                         isHolding = true
                         val repeatJob = scope.launch {
-                            delay(380)
+                            delay(340)
                             while (isHolding) {
                                 onRepeatDelete()
-                                delay(55)
+                                delay(48)
                             }
                         }
                         tryAwaitRelease()
@@ -523,6 +749,8 @@ private fun SpacebarTrackpadKey(
     sensitivity: Float,
     haptics: KeyboardHapticController,
     settings: KeyboardSettings,
+    cornerRadius: Dp,
+    spacebarLabel: String,
     scrubActive: Boolean,
     onScrubChange: (Boolean) -> Unit,
     onSpace: () -> Unit,
@@ -540,12 +768,12 @@ private fun SpacebarTrackpadKey(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(cornerRadius))
             .background(if (scrubActive) palette.accent.copy(alpha = 0.22f) else palette.keyNormal)
             .border(
                 width = if (scrubActive) 1.dp else 0.75.dp,
                 color = if (scrubActive) palette.accent else palette.border.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(cornerRadius),
             )
             .pointerInput(stepX, stepY) {
                 detectTapGestures(
@@ -607,9 +835,9 @@ private fun SpacebarTrackpadKey(
                     fontSize = 11.sp,
                     color = palette.accent,
                 )
-            } else {
+            } else if (spacebarLabel.isNotBlank()) {
                 Text(
-                    text = "KeyScribe · Slide for cursor",
+                    text = spacebarLabel,
                     fontFamily = DisplayFontFamily,
                     fontSize = 11.sp,
                     color = palette.keySubText,

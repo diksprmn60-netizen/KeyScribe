@@ -3,8 +3,10 @@ package com.example.ime
 import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,6 +72,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +81,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.ai.HandwritingRecognizer
 import com.example.ai.KeyScribeAiRepository
+import com.example.ai.UserApiKeyStore
 import com.example.data.ClipboardVaultRepository
 import com.example.data.HistoryRepository
 import com.example.data.HistoryType
@@ -84,6 +89,10 @@ import com.example.data.ImeBridgeEvent
 import com.example.data.ImeEventBus
 import com.example.data.KeyboardLayoutMode
 import com.example.data.KeyboardSettings
+import com.example.text.SuggestionCandidate
+import com.example.text.SuggestionKind
+import com.example.text.TextPredictionEngine
+import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.LocalKeyboardPalette
 import com.example.ui.theme.MonoFontFamily
@@ -97,6 +106,10 @@ fun KeyScribeKeyboardRoot(
     historyRepository: HistoryRepository,
     clipboardVault: ClipboardVaultRepository,
     expressionRepository: ExpressionPackRepository? = null,
+    shortcutsRepository: TextShortcutsRepository? = null,
+    predictionEngine: TextPredictionEngine? = null,
+    wordContext: Pair<String, String> = "" to "",
+    bottomNavPaddingDp: Dp = 0.dp,
     peripheralState: PeripheralState = PeripheralState(),
     inlineSuggestionViews: List<View> = emptyList(),
     requestedMode: KeyboardMode? = null,
@@ -115,6 +128,18 @@ fun KeyScribeKeyboardRoot(
             ExpressionPackRepository(context, db.expressionPackDao(), db.recentExpressionDao())
         }
     }
+    val effectiveShortcutsRepo = remember(shortcutsRepository, context) {
+        shortcutsRepository ?: TextShortcutsRepository(context)
+    }
+    val effectivePredictionEngine = remember(predictionEngine, context) {
+        predictionEngine ?: TextPredictionEngine(context)
+    }
+    val shortcuts by effectiveShortcutsRepo.shortcutsFlow.collectAsState(
+        initial = TextShortcutsRepository.STARTER_SHORTCUTS
+    )
+    val learnedWords by effectivePredictionEngine.learnedWordsFlow.collectAsState(
+        initial = emptyMap()
+    )
     var showPacksDialog by remember { mutableStateOf(false) }
     val recentQuickReplies by effectiveExpressionRepo.recentAll.collectAsState(initial = emptyList())
     LaunchedEffect(effectiveExpressionRepo) {
@@ -127,7 +152,10 @@ fun KeyScribeKeyboardRoot(
     var floatOffsetY by remember { mutableFloatStateOf(0f) }
     var toastBanner by remember { mutableStateOf<String?>(null) }
 
-    val aiRepository = remember { KeyScribeAiRepository() }
+    val aiRepository = remember(context) {
+        UserApiKeyStore.initialize(context)
+        KeyScribeAiRepository()
+    }
     val handwritingRecognizer = remember { HandwritingRecognizer() }
 
     DisposableEffect(handwritingRecognizer) {
@@ -242,6 +270,8 @@ fun KeyScribeKeyboardRoot(
         }
     }
 
+    val effectiveBottomInset = bottomNavPaddingDp + settings.bottomExtraGapDp.dp
+
     if (effectiveSurfaceMode == KeyboardSurfaceMode.MINI_PILL) {
         val reasonLabel = when {
             peripheralState.hasHardwareKeyboard && peripheralState.hasExternalMouse -> "KB + Mouse"
@@ -266,7 +296,7 @@ fun KeyScribeKeyboardRoot(
                 manualSurface = KeyboardSurfaceMode.COMPACT_BAR
             },
             onQuickCapture = { controller.requestCaptureScreen() },
-            modifier = modifier,
+            modifier = modifier.padding(bottom = effectiveBottomInset),
         )
         return
     }
@@ -277,7 +307,7 @@ fun KeyScribeKeyboardRoot(
             settings = settings,
             onExpandFull = { manualSurface = KeyboardSurfaceMode.FULL },
             onCollapsePill = { manualSurface = KeyboardSurfaceMode.MINI_PILL },
-            modifier = modifier,
+            modifier = modifier.padding(bottom = effectiveBottomInset),
         )
         return
     }
@@ -297,6 +327,7 @@ fun KeyScribeKeyboardRoot(
             }
         )
         .background(palette.trayBackground)
+        .padding(bottom = effectiveBottomInset)
 
     Column(modifier = containerModifier) {
         // Floating drag handle bar
@@ -406,14 +437,17 @@ fun KeyScribeKeyboardRoot(
             }
         }
 
-        // Top Mode Toolbar Strip
+        // Top Mode Toolbar Strip (dynamically resized by toolbarHeightDp & toolbarIconSizeDp)
+        val toolbarHeight = settings.toolbarHeightDp.coerceIn(36, 64).dp
+        val toolbarIconSize = settings.toolbarIconSizeDp.coerceIn(14, 26).dp
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(toolbarHeight)
                 .background(palette.toolbarBackground)
                 .border(0.5.dp, palette.border.copy(alpha = 0.4f))
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -421,6 +455,8 @@ fun KeyScribeKeyboardRoot(
                 mode = KeyboardMode.QWERTY,
                 icon = Icons.Filled.Keyboard,
                 active = activeMode == KeyboardMode.QWERTY,
+                barHeight = toolbarHeight,
+                iconSize = toolbarIconSize,
                 onClick = {
                     haptics.perform(KeyHapticCategory.ACTIONS, settings)
                     activeMode = KeyboardMode.QWERTY
@@ -431,6 +467,8 @@ fun KeyScribeKeyboardRoot(
                     mode = KeyboardMode.TRACKPAD,
                     icon = Icons.Filled.Mouse,
                     active = activeMode == KeyboardMode.TRACKPAD,
+                    barHeight = toolbarHeight,
+                    iconSize = toolbarIconSize,
                     onClick = {
                         haptics.perform(KeyHapticCategory.ACTIONS, settings)
                         activeMode = KeyboardMode.TRACKPAD
@@ -443,6 +481,8 @@ fun KeyScribeKeyboardRoot(
                         mode = KeyboardMode.EMOJI,
                         icon = Icons.Filled.SentimentSatisfiedAlt,
                         active = activeMode == KeyboardMode.EMOJI,
+                        barHeight = toolbarHeight,
+                        iconSize = toolbarIconSize,
                         onClick = {
                             haptics.perform(KeyHapticCategory.ACTIONS, settings)
                             activeMode = KeyboardMode.EMOJI
@@ -454,6 +494,8 @@ fun KeyScribeKeyboardRoot(
                         mode = KeyboardMode.HANDWRITING,
                         icon = Icons.Filled.Draw,
                         active = activeMode == KeyboardMode.HANDWRITING,
+                        barHeight = toolbarHeight,
+                        iconSize = toolbarIconSize,
                         onClick = {
                             haptics.perform(KeyHapticCategory.ACTIONS, settings)
                             activeMode = KeyboardMode.HANDWRITING
@@ -466,6 +508,8 @@ fun KeyScribeKeyboardRoot(
                         icon = Icons.Filled.Functions,
                         active = activeMode == KeyboardMode.MATH,
                         isMath = true,
+                        barHeight = toolbarHeight,
+                        iconSize = toolbarIconSize,
                         onClick = {
                             haptics.perform(KeyHapticCategory.ACTIONS, settings)
                             activeMode = KeyboardMode.MATH
@@ -477,6 +521,8 @@ fun KeyScribeKeyboardRoot(
                         mode = KeyboardMode.VOICE,
                         icon = Icons.Filled.Mic,
                         active = activeMode == KeyboardMode.VOICE,
+                        barHeight = toolbarHeight,
+                        iconSize = toolbarIconSize,
                         onClick = {
                             haptics.perform(KeyHapticCategory.ACTIONS, settings)
                             activeMode = KeyboardMode.VOICE
@@ -488,6 +534,8 @@ fun KeyScribeKeyboardRoot(
                         mode = KeyboardMode.SCAN,
                         icon = Icons.Filled.DocumentScanner,
                         active = activeMode == KeyboardMode.SCAN,
+                        barHeight = toolbarHeight,
+                        iconSize = toolbarIconSize,
                         onClick = {
                             haptics.perform(KeyHapticCategory.ACTIONS, settings)
                             activeMode = KeyboardMode.SCAN
@@ -499,6 +547,8 @@ fun KeyScribeKeyboardRoot(
                         mode = KeyboardMode.HISTORY,
                         icon = Icons.Filled.History,
                         active = activeMode == KeyboardMode.HISTORY,
+                        barHeight = toolbarHeight,
+                        iconSize = toolbarIconSize,
                         onClick = {
                             haptics.perform(KeyHapticCategory.ACTIONS, settings)
                             activeMode = KeyboardMode.HISTORY
@@ -506,58 +556,50 @@ fun KeyScribeKeyboardRoot(
                     )
                 }
                 if (settings.showToolbarCapture) {
-                    IconButton(
+                    ToolbarIconAction(
+                        icon = Icons.Filled.Screenshot,
+                        contentDescription = "Capture screen",
+                        tint = palette.accentMath,
+                        barHeight = toolbarHeight,
+                        iconSize = toolbarIconSize,
+                        testTag = "ime_toolbar_capture",
                         onClick = { controller.requestCaptureScreen() },
-                        modifier = Modifier.testTag("ime_toolbar_capture"),
-                    ) {
-                        Icon(
-                            Icons.Filled.Screenshot,
-                            contentDescription = "Capture screen",
-                            tint = palette.accentMath,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    )
                 }
                 if (settings.showToolbarCompactBar) {
-                    IconButton(
+                    ToolbarIconAction(
+                        icon = Icons.Filled.ViewAgenda,
+                        contentDescription = "Compact live bar",
+                        tint = palette.keySubText,
+                        barHeight = toolbarHeight,
+                        iconSize = toolbarIconSize,
+                        testTag = "ime_toolbar_compact_bar",
                         onClick = { manualSurface = KeyboardSurfaceMode.COMPACT_BAR },
-                        modifier = Modifier.testTag("ime_toolbar_compact_bar"),
-                    ) {
-                        Icon(
-                            Icons.Filled.ViewAgenda,
-                            contentDescription = "Compact live bar",
-                            tint = palette.keySubText,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    )
                 }
                 if (settings.showToolbarOverlay) {
-                    IconButton(
+                    ToolbarIconAction(
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = "Pop out floating mini-window",
+                        tint = palette.keySubText,
+                        barHeight = toolbarHeight,
+                        iconSize = toolbarIconSize,
+                        testTag = "ime_toolbar_overlay",
                         onClick = { controller.toggleFloatingOverlay() },
-                        modifier = Modifier.testTag("ime_toolbar_overlay"),
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = "Pop out floating mini-window",
-                            tint = palette.keySubText,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    )
                 }
             }
 
             if (settings.showToolbarCollapse) {
-                IconButton(
+                ToolbarIconAction(
+                    icon = Icons.Filled.CloseFullscreen,
+                    contentDescription = "Collapse keyboard to pill",
+                    tint = palette.keySubText,
+                    barHeight = toolbarHeight,
+                    iconSize = toolbarIconSize,
+                    testTag = "ime_toolbar_collapse",
                     onClick = { manualSurface = KeyboardSurfaceMode.MINI_PILL },
-                    modifier = Modifier.testTag("ime_toolbar_collapse"),
-                ) {
-                    Icon(
-                        Icons.Filled.CloseFullscreen,
-                        contentDescription = "Collapse keyboard to pill",
-                        tint = palette.keySubText,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                )
             }
 
             Spacer(modifier = Modifier.width(4.dp))
@@ -582,17 +624,47 @@ fun KeyScribeKeyboardRoot(
             }
 
             if (settings.showToolbarSettings) {
-                IconButton(
+                ToolbarIconAction(
+                    icon = Icons.Filled.Settings,
+                    contentDescription = "Open KeyScribe Settings",
+                    tint = palette.keySubText,
+                    barHeight = toolbarHeight,
+                    iconSize = toolbarIconSize,
+                    testTag = "ime_open_settings",
                     onClick = { controller.openSettingsApp() },
-                    modifier = Modifier.testTag("ime_open_settings"),
-                ) {
-                    Icon(
-                        Icons.Filled.Settings,
-                        contentDescription = "Open KeyScribe Settings",
-                        tint = palette.keySubText,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+                )
+            }
+        }
+
+        // Offline Text Prediction & Smart Shortcut Expansion Strip
+        val showPredictions = settings.showPredictionBar &&
+            activeMode == KeyboardMode.QWERTY &&
+            !sessionInfo.isPasswordField &&
+            !sessionInfo.isIncognitoField
+        if (showPredictions) {
+            val suggestions = remember(wordContext, shortcuts, learnedWords) {
+                TextPredictionEngine.suggest(
+                    currentWord = wordContext.second,
+                    previousWord = wordContext.first,
+                    shortcuts = shortcuts,
+                    learnedWords = learnedWords,
+                    maxResults = 4,
+                )
+            }
+            if (suggestions.isNotEmpty()) {
+                SuggestionPredictionBar(
+                    suggestions = suggestions,
+                    barHeight = settings.predictionBarHeightDp.coerceIn(28, 48).dp,
+                    onSelect = { candidate ->
+                        haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                        controller.replaceWordBeforeCursor(candidate.replaceLength, "${candidate.text} ")
+                        if (candidate.kind == SuggestionKind.SHORTCUT && candidate.badge.isNotBlank()) {
+                            toastBanner = "${candidate.badge} → ${candidate.text}"
+                        } else if (canSaveHistory) {
+                            scope.launch { effectivePredictionEngine.recordWord(candidate.text) }
+                        }
+                    },
+                )
             }
         }
 
@@ -634,7 +706,10 @@ fun KeyScribeKeyboardRoot(
             )
         } else AnimatedContent(
             targetState = activeMode,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                (fadeIn(tween(110)) + scaleIn(initialScale = 0.985f, animationSpec = tween(110))) togetherWith
+                    fadeOut(tween(80))
+            },
             label = "keyboardModeContent",
         ) { mode ->
             when (mode) {
@@ -642,6 +717,15 @@ fun KeyScribeKeyboardRoot(
                     controller = controller,
                     settings = settings,
                     sessionInfo = sessionInfo,
+                    shortcuts = shortcuts,
+                    onWordCommitted = { word ->
+                        if (canSaveHistory) {
+                            scope.launch { effectivePredictionEngine.recordWord(word) }
+                        }
+                    },
+                    onShortcutExpanded = { trigger, expanded ->
+                        toastBanner = "$trigger → $expanded"
+                    },
                     onStylusDetected = {
                         if (!sessionInfo.isPasswordField) {
                             activeMode = KeyboardMode.HANDWRITING
@@ -706,8 +790,68 @@ fun KeyScribeKeyboardRoot(
                 )
             }
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(6.dp))
+@Composable
+private fun SuggestionPredictionBar(
+    suggestions: List<SuggestionCandidate>,
+    barHeight: Dp,
+    onSelect: (SuggestionCandidate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKeyboardPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(barHeight)
+            .background(palette.toolbarBackground.copy(alpha = 0.92f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        suggestions.forEach { candidate ->
+            val isShortcut = candidate.kind == SuggestionKind.SHORTCUT
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height((barHeight - 4.dp).coerceAtLeast(24.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (isShortcut) palette.accent.copy(alpha = 0.18f) else palette.keySpecial.copy(alpha = 0.72f)
+                    )
+                    .border(
+                        width = if (isShortcut) 0.9.dp else 0.5.dp,
+                        color = if (isShortcut) palette.accent.copy(alpha = 0.65f) else palette.border.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    .clickable { onSelect(candidate) }
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                    .testTag("prediction_chip_${candidate.kind.name.lowercase()}"),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isShortcut && candidate.badge.isNotBlank()) {
+                    Text(
+                        text = "${candidate.badge}→ ",
+                        fontFamily = MonoFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    text = candidate.text,
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = if (isShortcut) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isShortcut) palette.accent else palette.keyText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -716,6 +860,8 @@ private fun ModeToolbarItem(
     mode: KeyboardMode,
     icon: ImageVector,
     active: Boolean,
+    barHeight: Dp,
+    iconSize: Dp,
     isMath: Boolean = false,
     onClick: () -> Unit,
 ) {
@@ -723,29 +869,59 @@ private fun ModeToolbarItem(
     val activeColor = if (isMath) palette.accentMath else palette.accent
     Row(
         modifier = Modifier
-            .heightIn(min = 48.dp)
+            .height((barHeight - 4.dp).coerceAtLeast(32.dp))
+            .widthIn(min = 40.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (active) activeColor.copy(alpha = 0.18f) else palette.toolbarBackground)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 9.dp)
             .testTag("ime_mode_${mode.name.lowercase()}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = mode.label,
             tint = if (active) activeColor else palette.keySubText,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(iconSize),
         )
         if (active) {
             Text(
                 text = mode.label,
                 fontFamily = DisplayFontFamily,
-                fontSize = 12.sp,
+                fontSize = (iconSize.value * 0.66f).coerceIn(10f, 14f).sp,
                 fontWeight = FontWeight.SemiBold,
                 color = activeColor,
             )
         }
+    }
+}
+
+@Composable
+private fun ToolbarIconAction(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: androidx.compose.ui.graphics.Color,
+    barHeight: Dp,
+    iconSize: Dp,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .height((barHeight - 4.dp).coerceAtLeast(32.dp))
+            .widthIn(min = 40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
     }
 }

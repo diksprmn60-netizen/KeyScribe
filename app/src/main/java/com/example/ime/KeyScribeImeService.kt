@@ -23,10 +23,15 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
@@ -44,6 +49,8 @@ import com.example.expression.ExpressionItem
 import com.example.expression.ExpressionPackRepository
 import com.example.scanner.ScanMode
 import com.example.scanner.SmartScannerActivity
+import com.example.text.TextPredictionEngine
+import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.KeyScribeTheme
 import androidx.core.content.FileProvider
 import android.content.ClipData
@@ -64,6 +71,8 @@ class KeyScribeImeService : InputMethodService() {
     private lateinit var historyRepository: HistoryRepository
     private lateinit var clipboardVault: ClipboardVaultRepository
     private lateinit var expressionRepository: ExpressionPackRepository
+    private lateinit var shortcutsRepository: TextShortcutsRepository
+    private lateinit var predictionEngine: TextPredictionEngine
     private lateinit var peripheralMonitor: PeripheralMonitor
 
     private var latestSettings by mutableStateOf(KeyboardSettings())
@@ -73,10 +82,22 @@ class KeyScribeImeService : InputMethodService() {
     private var requestedSurfaceMode by mutableStateOf<KeyboardSurfaceMode?>(null)
     private var inlineChipViews by mutableStateOf<List<View>>(emptyList())
     private var rootComposeView: View? = null
+    private var bottomNavPaddingPx by mutableIntStateOf(0)
+    private var wordContext by mutableStateOf("" to "")
+
+    private fun refreshWordContext() {
+        if (sessionInfo.isPasswordField || sessionInfo.isIncognitoField) {
+            wordContext = "" to ""
+            return
+        }
+        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+        wordContext = extractWordContext(before)
+    }
 
     private val inputController = object : InputController {
         override fun commitText(text: String) {
             currentInputConnection?.commitText(text, 1)
+            refreshWordContext()
         }
 
         override fun commitRichContent(item: ClipboardItemEntity): Boolean {
@@ -181,6 +202,7 @@ class KeyScribeImeService : InputMethodService() {
             } else {
                 ic.deleteSurroundingText(count, 0)
             }
+            refreshWordContext()
         }
 
         override fun deleteLastWord() {
@@ -191,6 +213,7 @@ class KeyScribeImeService : InputMethodService() {
             val lastSpace = trimmedEnd.lastIndexOfAny(charArrayOf(' ', '\n', '\t'))
             val charsToDelete = if (lastSpace >= 0) before.length - (lastSpace + 1) else before.length
             ic.deleteSurroundingText(charsToDelete.coerceAtLeast(1), 0)
+            refreshWordContext()
         }
 
         override fun clearCurrentLine() {
@@ -199,6 +222,7 @@ class KeyScribeImeService : InputMethodService() {
             val lastNewLine = before.lastIndexOf('\n')
             val count = if (lastNewLine >= 0) before.length - lastNewLine - 1 else before.length
             if (count > 0) ic.deleteSurroundingText(count, 0)
+            refreshWordContext()
         }
 
         override fun performEnterOrAction() {
@@ -262,6 +286,25 @@ class KeyScribeImeService : InputMethodService() {
             val before = ic.getTextBeforeCursor(200, 0)?.toString().orEmpty()
             val after = ic.getTextAfterCursor(80, 0)?.toString().orEmpty()
             return (before + after).trim()
+        }
+
+        override fun getWordContext(): Pair<String, String> {
+            val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+            return extractWordContext(before)
+        }
+
+        override fun replaceWordBeforeCursor(deleteCount: Int, replacement: String) {
+            val ic = currentInputConnection ?: return
+            ic.beginBatchEdit()
+            try {
+                if (deleteCount > 0) {
+                    ic.deleteSurroundingText(deleteCount, 0)
+                }
+                ic.commitText(replacement, 1)
+            } finally {
+                ic.endBatchEdit()
+            }
+            refreshWordContext()
         }
 
         override fun requestScanDocument() {
@@ -360,6 +403,8 @@ class KeyScribeImeService : InputMethodService() {
         historyRepository = HistoryRepository(db.historyDao())
         clipboardVault = ClipboardVaultRepository(this, db.clipboardDao())
         expressionRepository = ExpressionPackRepository(this, db.expressionPackDao(), db.recentExpressionDao())
+        shortcutsRepository = TextShortcutsRepository(this)
+        predictionEngine = TextPredictionEngine(this)
         peripheralMonitor = PeripheralMonitor(this)
         peripheralMonitor.start()
         imeLifecycleOwner.onCreate()
@@ -378,7 +423,11 @@ class KeyScribeImeService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        val decorView = window?.window?.decorView
+        val imeWindow = window?.window
+        if (imeWindow != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowCompat.setDecorFitsSystemWindows(imeWindow, false)
+        }
+        val decorView = imeWindow?.decorView
         if (decorView != null) {
             imeLifecycleOwner.attachTo(decorView)
         }
@@ -393,7 +442,9 @@ class KeyScribeImeService : InputMethodService() {
                     KeyboardThemeMode.LIGHT -> false
                     KeyboardThemeMode.AUTO -> isSystemInDarkTheme()
                 }
-                KeyScribeTheme(darkTheme = darkTheme) {
+                val density = resources.displayMetrics.density.coerceAtLeast(1f)
+                val bottomNavDp = (bottomNavPaddingPx / density).dp
+                KeyScribeTheme(darkTheme = darkTheme, themePreset = settings.themePreset) {
                     KeyScribeKeyboardRoot(
                         controller = inputController,
                         sessionInfo = sessionInfo,
@@ -401,6 +452,10 @@ class KeyScribeImeService : InputMethodService() {
                         historyRepository = historyRepository,
                         clipboardVault = clipboardVault,
                         expressionRepository = expressionRepository,
+                        shortcutsRepository = shortcutsRepository,
+                        predictionEngine = predictionEngine,
+                        wordContext = wordContext,
+                        bottomNavPaddingDp = bottomNavDp,
                         peripheralState = peripheralState,
                         inlineSuggestionViews = inlineChipViews,
                         requestedMode = initialModeOverride,
@@ -413,6 +468,18 @@ class KeyScribeImeService : InputMethodService() {
             }
         }
         imeLifecycleOwner.attachTo(composeView)
+        ViewCompat.setOnApplyWindowInsetsListener(composeView) { _, insets ->
+            val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            val tappableBottom = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
+            // 3-button / 2-button navigation bar reports tappableElement > 0 -> keep keyboard ABOVE buttons.
+            // Gesture navigation bar reports tappableElement == 0 -> anchor flush to bottom edge of screen.
+            val nextPad = if (tappableBottom > 0) navBottom else 0
+            if (nextPad != bottomNavPaddingPx) {
+                bottomNavPaddingPx = nextPad
+            }
+            insets
+        }
+        ViewCompat.requestApplyInsets(composeView)
         rootComposeView = composeView
         return composeView
     }
@@ -423,6 +490,7 @@ class KeyScribeImeService : InputMethodService() {
         sessionInfo = parsed
         if (parsed.isPasswordField) {
             inlineChipViews = emptyList()
+            wordContext = "" to ""
             FloatingOverlayService.stop(this)
         }
     }
@@ -433,14 +501,29 @@ class KeyScribeImeService : InputMethodService() {
         peripheralMonitor.refresh()
         val parsed = parseEditorInfo(info)
         sessionInfo = parsed
+        rootComposeView?.let { ViewCompat.requestApplyInsets(it) }
+        refreshWordContext()
         if (parsed.isPasswordField) {
             FloatingOverlayService.stop(this)
         }
     }
 
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        refreshWordContext()
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         inlineChipViews = emptyList()
+        wordContext = "" to ""
         imeLifecycleOwner.onStop()
     }
 
@@ -467,8 +550,8 @@ class KeyScribeImeService : InputMethodService() {
             val measuredH = inputView.height.coerceAtLeast(1)
             val density = resources.displayMetrics.density
             val chromePx = when (currentSurfaceMode) {
-                KeyboardSurfaceMode.MINI_PILL -> (72 * density).toInt()
-                KeyboardSurfaceMode.COMPACT_BAR -> (112 * density).toInt()
+                KeyboardSurfaceMode.MINI_PILL -> (72 * density).toInt() + bottomNavPaddingPx
+                KeyboardSurfaceMode.COMPACT_BAR -> (112 * density).toInt() + bottomNavPaddingPx
                 KeyboardSurfaceMode.FULL -> measuredH
             }.coerceAtMost(measuredH)
             val top = (measuredH - chromePx).coerceAtLeast(0)
@@ -476,6 +559,8 @@ class KeyScribeImeService : InputMethodService() {
             outInsets.visibleTopInsets = top
             outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
         } else {
+            outInsets.contentTopInsets = 0
+            outInsets.visibleTopInsets = 0
             outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_CONTENT
         }
     }
@@ -619,5 +704,23 @@ class KeyScribeImeService : InputMethodService() {
             hasEditableFocus = hasEditable,
             imeActionLabel = actionLabel,
         )
+    }
+}
+
+/**
+ * Extracts (previousCompletedWord, currentActiveWord) from text immediately before the cursor.
+ */
+internal fun extractWordContext(textBeforeCursor: String): Pair<String, String> {
+    if (textBeforeCursor.isEmpty()) return "" to ""
+    val trailingIsBoundary = textBeforeCursor.last().let { it.isWhitespace() || it in ".,!?;:()[]{}\"'/" }
+    val parts = textBeforeCursor
+        .split(Regex("[\\s.,!?;:()\\[\\]{}\"'/]+"))
+        .filter { it.isNotEmpty() }
+    return if (trailingIsBoundary) {
+        (parts.lastOrNull().orEmpty()) to ""
+    } else {
+        val current = parts.lastOrNull().orEmpty()
+        val prev = if (parts.size >= 2) parts[parts.size - 2] else ""
+        prev to current
     }
 }

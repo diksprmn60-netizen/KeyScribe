@@ -56,6 +56,13 @@ interface InputController {
     fun performTrackpadClick() = Unit
     fun performContextAction(action: EditContextAction)
     fun getSelectedOrSurroundingText(): String
+    /** Returns (previousCompletedWord, currentActiveWord) immediately before the cursor. */
+    fun getWordContext(): Pair<String, String> = "" to ""
+    /** Atomically replaces the active word immediately before the cursor. */
+    fun replaceWordBeforeCursor(deleteCount: Int, replacement: String) {
+        if (deleteCount > 0) deleteBackward(deleteCount)
+        commitText(replacement)
+    }
     fun requestScanDocument()
     fun requestSmartScan(mode: ScanMode = ScanMode.OCR) = requestScanDocument()
     fun requestCaptureScreen() = Unit

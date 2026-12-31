@@ -75,6 +75,8 @@ import com.example.ime.KeyboardMode
 import com.example.ime.TrampolineActivity
 import com.example.scanner.ScanMode
 import com.example.scanner.SmartScannerActivity
+import com.example.text.TextPredictionEngine
+import com.example.text.TextShortcutsRepository
 import com.example.ui.HistoryScreen
 import com.example.ui.MathAndScanStudioScreen
 import com.example.ui.PlaygroundScreen
@@ -114,6 +116,8 @@ class MainActivity : ComponentActivity() {
             val expressionRepository = remember {
                 ExpressionPackRepository(context, db.expressionPackDao(), db.recentExpressionDao())
             }
+            val shortcutsRepository = remember { TextShortcutsRepository(context) }
+            val predictionEngine = remember { TextPredictionEngine(context) }
             val updateCenter = remember {
                 UpdateCenterRepository(context, db.toolVersionDao(), settingsRepository)
             }
@@ -143,13 +147,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            KeyScribeTheme(darkTheme = darkTheme) {
+            KeyScribeTheme(darkTheme = darkTheme, themePreset = settings.themePreset) {
                 KeyScribeAppShell(
                     settings = settings,
                     settingsRepository = settingsRepository,
                     historyRepository = historyRepository,
                     clipboardVault = clipboardVault,
                     expressionRepository = expressionRepository,
+                    shortcutsRepository = shortcutsRepository,
+                    predictionEngine = predictionEngine,
                     updateCenter = updateCenter,
                 )
             }
@@ -164,6 +170,8 @@ private fun KeyScribeAppShell(
     historyRepository: HistoryRepository,
     clipboardVault: ClipboardVaultRepository,
     expressionRepository: ExpressionPackRepository,
+    shortcutsRepository: TextShortcutsRepository,
+    predictionEngine: TextPredictionEngine,
     updateCenter: UpdateCenterRepository,
 ) {
     val context = LocalContext.current
@@ -321,6 +329,8 @@ private fun KeyScribeAppShell(
                             historyRepository = historyRepository,
                             clipboardVault = clipboardVault,
                             expressionRepository = expressionRepository,
+                            shortcutsRepository = shortcutsRepository,
+                            predictionEngine = predictionEngine,
                             editorValue = editorValue,
                             onEditorValueChange = { editorValue = it },
                             isImeEnabled = imeEnabled,
@@ -381,6 +391,7 @@ private fun KeyScribeAppShell(
                             historyRepository = historyRepository,
                             clipboardVault = clipboardVault,
                             expressionRepository = expressionRepository,
+                            shortcutsRepository = shortcutsRepository,
                             isImeEnabled = imeEnabled,
                             isImeSelected = imeSelected,
                             hasMicPermission = hasMic,

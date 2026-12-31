@@ -2,9 +2,11 @@ package com.example.expression
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import kotlinx.coroutines.Dispatchers
@@ -46,20 +48,32 @@ object StickerRenderer {
             val target = stickerFile(context, item)
             if (target.exists() && target.length() > 0L) return@withContext target
             if (item.animated) {
-                val bytes = renderAnimatedGifBytes(item)
+                val bytes = renderAnimatedGifBytes(context, item)
                 FileOutputStream(target).use { it.write(bytes) }
             } else {
-                val bmp = renderStickerFrame(item, STATIC_SIZE, 0f)
+                val art = decodeBundledArt(context, item)
                 try {
-                    FileOutputStream(target).use { out ->
-                        bmp.compress(Bitmap.CompressFormat.PNG, 95, out)
+                    val bmp = renderStickerFrame(item, STATIC_SIZE, 0f, art)
+                    try {
+                        FileOutputStream(target).use { out ->
+                            bmp.compress(Bitmap.CompressFormat.PNG, 95, out)
+                        }
+                    } finally {
+                        bmp.recycle()
                     }
                 } finally {
-                    bmp.recycle()
+                    art?.recycle()
                 }
             }
             target
         }
+
+    private fun decodeBundledArt(context: Context, item: ExpressionItem): Bitmap? {
+        if (item.drawableResId == 0) return null
+        return runCatching {
+            BitmapFactory.decodeResource(context.resources, item.drawableResId)
+        }.getOrNull()
+    }
 
     fun writeSquarePng(source: Bitmap, outFile: File, sizePx: Int = STATIC_SIZE) {
         outFile.parentFile?.mkdirs()
@@ -111,7 +125,12 @@ object StickerRenderer {
         }
     }
 
-    fun renderStickerFrame(item: ExpressionItem, sizePx: Int, phase: Float): Bitmap {
+    fun renderStickerFrame(
+        item: ExpressionItem,
+        sizePx: Int,
+        phase: Float,
+        artBitmap: Bitmap? = null,
+    ): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val cx = sizePx / 2f
@@ -150,58 +169,105 @@ object StickerRenderer {
         }
         val rect = RectF(pad, pad, sizePx - pad, sizePx - pad)
         canvas.drawRoundRect(rect, corner, corner, bgPaint)
+
+        if (artBitmap != null && !artBitmap.isRecycled) {
+            canvas.save()
+            val clipPath = Path().apply {
+                addRoundRect(rect, corner, corner, Path.Direction.CW)
+            }
+            canvas.clipPath(clipPath)
+            canvas.translate(cx + tx, cy * 0.90f + ty)
+            canvas.rotate(rotDeg)
+            canvas.scale(scale, scale)
+            val artSize = sizePx * 0.72f
+            val artRect = RectF(-artSize / 2f, -artSize / 2f, artSize / 2f, artSize / 2f)
+            val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val artClip = Path().apply {
+                addRoundRect(artRect, sizePx * 0.14f, sizePx * 0.14f, Path.Direction.CW)
+            }
+            canvas.clipPath(artClip)
+            canvas.drawBitmap(artBitmap, null, artRect, artPaint)
+            canvas.restore()
+
+            // Subtle dark bottom pill backing so caption stays crisp over artwork
+            val pillW = sizePx * 0.72f
+            val pillH = sizePx * 0.16f
+            val pillRect = RectF(cx - pillW / 2f, sizePx * 0.74f, cx + pillW / 2f, sizePx * 0.74f + pillH)
+            val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = item.bgColorHex.toInt()
+                alpha = 220
+            }
+            canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, pillPaint)
+        } else {
+            // Subtle sparkle dots for animated sparkle stickers
+            if (item.motion == StickerMotion.SPARKLE) {
+                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = item.accentColorHex.toInt()
+                    alpha = (110 + (sin(angleRad) * 110).toInt()).coerceIn(30, 240)
+                }
+                val r = sizePx * 0.032f
+                canvas.drawCircle(sizePx * 0.2f, sizePx * 0.22f, r, dotPaint)
+                canvas.drawCircle(sizePx * 0.8f, sizePx * 0.26f, r * 0.8f, dotPaint)
+                canvas.drawCircle(sizePx * 0.78f, sizePx * 0.7f, r * 0.65f, dotPaint)
+            }
+
+            // Animated symbol
+            canvas.save()
+            canvas.translate(cx + tx, cy * 0.86f + ty)
+            canvas.rotate(rotDeg)
+            canvas.scale(scale, scale)
+            val symPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                textSize = sizePx * 0.42f
+                color = Color.WHITE
+            }
+            val symMetrics = symPaint.fontMetrics
+            val symY = -(symMetrics.ascent + symMetrics.descent) / 2f
+            canvas.drawText(item.stickerSymbol.ifBlank { item.display }, 0f, symY, symPaint)
+            canvas.restore()
+        }
+
+        // Sparkle glint overlay on top of bundled art too
+        if (artBitmap != null && item.motion == StickerMotion.SPARKLE) {
+            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                alpha = (110 + (sin(angleRad) * 110).toInt()).coerceIn(30, 245)
+            }
+            val r = sizePx * 0.028f
+            canvas.drawCircle(sizePx * 0.22f, sizePx * 0.2f, r, dotPaint)
+            canvas.drawCircle(sizePx * 0.8f, sizePx * 0.24f, r * 0.8f, dotPaint)
+        }
+
         canvas.drawRoundRect(rect, corner, corner, borderPaint)
 
-        // Subtle sparkle dots for animated sparkle stickers
-        if (item.motion == StickerMotion.SPARKLE) {
-            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = item.accentColorHex.toInt()
-                alpha = (110 + (sin(angleRad) * 110).toInt()).coerceIn(30, 240)
-            }
-            val r = sizePx * 0.032f
-            canvas.drawCircle(sizePx * 0.2f, sizePx * 0.22f, r, dotPaint)
-            canvas.drawCircle(sizePx * 0.8f, sizePx * 0.26f, r * 0.8f, dotPaint)
-            canvas.drawCircle(sizePx * 0.78f, sizePx * 0.7f, r * 0.65f, dotPaint)
-        }
-
-        // Animated symbol
-        canvas.save()
-        canvas.translate(cx + tx, cy * 0.86f + ty)
-        canvas.rotate(rotDeg)
-        canvas.scale(scale, scale)
-        val symPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            textSize = sizePx * 0.42f
-            color = Color.WHITE
-        }
-        val symMetrics = symPaint.fontMetrics
-        val symY = -(symMetrics.ascent + symMetrics.descent) / 2f
-        canvas.drawText(item.stickerSymbol.ifBlank { item.display }, 0f, symY, symPaint)
-        canvas.restore()
-
-        // Caption pill
+        // Caption pill text
         val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = item.accentColorHex.toInt()
             textAlign = Paint.Align.CENTER
-            textSize = (sizePx * 0.115f).coerceAtLeast(12f)
+            textSize = (sizePx * 0.11f).coerceAtLeast(12f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(item.display.take(12), cx, sizePx * 0.84f, capPaint)
+        canvas.drawText(item.display.take(12), cx, sizePx * 0.855f, capPaint)
         return bmp
     }
 
-    private fun renderAnimatedGifBytes(item: ExpressionItem): ByteArray {
+    private fun renderAnimatedGifBytes(context: Context, item: ExpressionItem): ByteArray {
+        val art = decodeBundledArt(context, item)
         val out = ByteArrayOutputStream()
         val encoder = SimpleGifEncoder(out, GIF_SIZE, GIF_SIZE, delayCs = 10)
         encoder.writeHeader()
-        for (i in 0 until GIF_FRAMES) {
-            val phase = i.toFloat() / GIF_FRAMES.toFloat()
-            val frame = renderStickerFrame(item, GIF_SIZE, phase)
-            try {
-                encoder.addFrame(frame)
-            } finally {
-                frame.recycle()
+        try {
+            for (i in 0 until GIF_FRAMES) {
+                val phase = i.toFloat() / GIF_FRAMES.toFloat()
+                val frame = renderStickerFrame(item, GIF_SIZE, phase, art)
+                try {
+                    encoder.addFrame(frame)
+                } finally {
+                    frame.recycle()
+                }
             }
+        } finally {
+            art?.recycle()
         }
         encoder.finish()
         return out.toByteArray()

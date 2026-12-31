@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.ime.HapticPreset
 import com.example.ime.KeyHapticCategory
+import com.example.ui.theme.KeyboardThemePreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -30,6 +31,12 @@ enum class KeyboardThemeMode(val label: String) {
     LIGHT("Paper"),
 }
 
+enum class KeyboardWidthMode(val label: String) {
+    FULL("Full"),
+    ONE_HAND_LEFT("Left Hand"),
+    ONE_HAND_RIGHT("Right Hand"),
+}
+
 enum class VoiceEngineMode(val label: String, val subtitle: String) {
     ON_DEVICE_ANDROID(
         "On-Device Speech",
@@ -44,6 +51,23 @@ enum class VoiceEngineMode(val label: String, val subtitle: String) {
 data class KeyboardSettings(
     val layoutMode: KeyboardLayoutMode = KeyboardLayoutMode.STANDARD,
     val themeMode: KeyboardThemeMode = KeyboardThemeMode.DARK,
+    val themePreset: KeyboardThemePreset = KeyboardThemePreset.OBSIDIAN,
+    val stylePreset: KeyboardStylePreset = KeyboardStylePreset.KEYSCRIBE,
+    val keyboardWidthMode: KeyboardWidthMode = KeyboardWidthMode.FULL,
+    val keyHeightDp: Int = 48,
+    val keyFontSizeSp: Int = 18,
+    val keyGapDp: Int = 4,
+    val keyRowGapDp: Int = 5,
+    val keyCornerRadiusDp: Int = 10,
+    val toolbarHeightDp: Int = 48,
+    val toolbarIconSizeDp: Int = 18,
+    val predictionBarHeightDp: Int = 36,
+    val bottomRowScalePercent: Int = 100,
+    val keyFontBold: Boolean = false,
+    val bottomExtraGapDp: Int = 0,
+    val landscapeAutoAdjust: Boolean = true,
+    val showPredictionBar: Boolean = true,
+    val autoExpandShortcuts: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val hapticPreset: HapticPreset = HapticPreset.MEDIUM,
     val hapticsRespectSystem: Boolean = true,
@@ -77,7 +101,7 @@ data class KeyboardSettings(
     // Full feature visibility customization
     val visibleToolbarModes: Set<String> = DEFAULT_VISIBLE_TOOLBAR_MODES,
     val enabledExpressionTabs: Set<String> = DEFAULT_EXPRESSION_TABS,
-    val showEmojiKeyOnQwerty: Boolean = true,
+    val showEmojiKeyOnQwerty: Boolean = false,
     val showRecentQuickBar: Boolean = true,
     val showToolbarCapture: Boolean = true,
     val showToolbarCompactBar: Boolean = true,
@@ -116,6 +140,23 @@ class SettingsRepository(private val context: Context) {
     private object Keys {
         val LAYOUT_MODE = stringPreferencesKey("layout_mode")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val STYLE_PRESET = stringPreferencesKey("style_preset")
+        val WIDTH_MODE = stringPreferencesKey("keyboard_width_mode")
+        val KEY_HEIGHT_DP = intPreferencesKey("key_height_dp")
+        val KEY_FONT_SP = intPreferencesKey("key_font_size_sp")
+        val KEY_GAP_DP = intPreferencesKey("key_gap_dp")
+        val KEY_ROW_GAP_DP = intPreferencesKey("key_row_gap_dp")
+        val KEY_CORNER_DP = intPreferencesKey("key_corner_radius_dp")
+        val TOOLBAR_HEIGHT_DP = intPreferencesKey("toolbar_height_dp")
+        val TOOLBAR_ICON_DP = intPreferencesKey("toolbar_icon_size_dp")
+        val PREDICTION_BAR_HEIGHT_DP = intPreferencesKey("prediction_bar_height_dp")
+        val BOTTOM_ROW_SCALE_PCT = intPreferencesKey("bottom_row_scale_pct")
+        val KEY_FONT_BOLD = booleanPreferencesKey("key_font_bold")
+        val BOTTOM_EXTRA_GAP_DP = intPreferencesKey("bottom_extra_gap_dp")
+        val LANDSCAPE_AUTO_ADJUST = booleanPreferencesKey("landscape_auto_adjust")
+        val SHOW_PREDICTION_BAR = booleanPreferencesKey("show_prediction_bar")
+        val AUTO_EXPAND_SHORTCUTS = booleanPreferencesKey("auto_expand_shortcuts")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
         val HAPTIC_PRESET = stringPreferencesKey("haptic_preset")
         val HAPTICS_RESPECT_SYSTEM = booleanPreferencesKey("haptics_respect_system")
@@ -179,6 +220,35 @@ class SettingsRepository(private val context: Context) {
                 themeMode = prefs[Keys.THEME_MODE]?.let { name ->
                     KeyboardThemeMode.entries.find { it.name == name }
                 } ?: KeyboardThemeMode.DARK,
+                themePreset = prefs[Keys.THEME_PRESET]?.let { name ->
+                    KeyboardThemePreset.entries.find { it.name == name }
+                } ?: run {
+                    when (prefs[Keys.THEME_MODE]) {
+                        KeyboardThemeMode.LIGHT.name -> KeyboardThemePreset.PAPER
+                        KeyboardThemeMode.AUTO.name -> KeyboardThemePreset.AUTO
+                        else -> KeyboardThemePreset.OBSIDIAN
+                    }
+                },
+                stylePreset = prefs[Keys.STYLE_PRESET]?.let { name ->
+                    KeyboardStylePreset.entries.find { it.name == name }
+                } ?: KeyboardStylePreset.KEYSCRIBE,
+                keyboardWidthMode = prefs[Keys.WIDTH_MODE]?.let { name ->
+                    KeyboardWidthMode.entries.find { it.name == name }
+                } ?: KeyboardWidthMode.FULL,
+                keyHeightDp = (prefs[Keys.KEY_HEIGHT_DP] ?: 48).coerceIn(40, 62),
+                keyFontSizeSp = (prefs[Keys.KEY_FONT_SP] ?: 18).coerceIn(13, 22),
+                keyGapDp = (prefs[Keys.KEY_GAP_DP] ?: 4).coerceIn(2, 8),
+                keyRowGapDp = (prefs[Keys.KEY_ROW_GAP_DP] ?: 5).coerceIn(2, 10),
+                keyCornerRadiusDp = (prefs[Keys.KEY_CORNER_DP] ?: 10).coerceIn(4, 16),
+                toolbarHeightDp = (prefs[Keys.TOOLBAR_HEIGHT_DP] ?: 48).coerceIn(36, 64),
+                toolbarIconSizeDp = (prefs[Keys.TOOLBAR_ICON_DP] ?: 18).coerceIn(14, 26),
+                predictionBarHeightDp = (prefs[Keys.PREDICTION_BAR_HEIGHT_DP] ?: 36).coerceIn(28, 48),
+                bottomRowScalePercent = (prefs[Keys.BOTTOM_ROW_SCALE_PCT] ?: 100).coerceIn(85, 120),
+                keyFontBold = prefs[Keys.KEY_FONT_BOLD] ?: false,
+                bottomExtraGapDp = (prefs[Keys.BOTTOM_EXTRA_GAP_DP] ?: 0).coerceIn(0, 32),
+                landscapeAutoAdjust = prefs[Keys.LANDSCAPE_AUTO_ADJUST] ?: true,
+                showPredictionBar = prefs[Keys.SHOW_PREDICTION_BAR] ?: true,
+                autoExpandShortcuts = prefs[Keys.AUTO_EXPAND_SHORTCUTS] ?: true,
                 hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
                 hapticPreset = prefs[Keys.HAPTIC_PRESET]?.let { name ->
                     HapticPreset.entries.find { it.name == name }
@@ -217,7 +287,7 @@ class SettingsRepository(private val context: Context) {
                 enabledExpressionTabs = prefs[Keys.ENABLED_EXPRESSION_TABS]
                     ?.takeIf { it.isNotEmpty() }
                     ?: DEFAULT_EXPRESSION_TABS,
-                showEmojiKeyOnQwerty = prefs[Keys.SHOW_EMOJI_KEY_QWERTY] ?: true,
+                showEmojiKeyOnQwerty = prefs[Keys.SHOW_EMOJI_KEY_QWERTY] ?: false,
                 showRecentQuickBar = prefs[Keys.SHOW_RECENT_QUICK_BAR] ?: true,
                 showToolbarCapture = prefs[Keys.SHOW_TOOLBAR_CAPTURE] ?: true,
                 showToolbarCompactBar = prefs[Keys.SHOW_TOOLBAR_COMPACT] ?: true,
@@ -238,7 +308,164 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setThemeMode(mode: KeyboardThemeMode) {
-        context.keyScribeDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+        context.keyScribeDataStore.edit {
+            it[Keys.THEME_MODE] = mode.name
+            it[Keys.THEME_PRESET] = when (mode) {
+                KeyboardThemeMode.AUTO -> KeyboardThemePreset.AUTO.name
+                KeyboardThemeMode.LIGHT -> KeyboardThemePreset.PAPER.name
+                KeyboardThemeMode.DARK -> KeyboardThemePreset.OBSIDIAN.name
+            }
+        }
+    }
+
+    suspend fun setThemePreset(preset: KeyboardThemePreset) {
+        context.keyScribeDataStore.edit {
+            it[Keys.THEME_PRESET] = preset.name
+            it[Keys.THEME_MODE] = when (preset) {
+                KeyboardThemePreset.AUTO -> KeyboardThemeMode.AUTO.name
+                KeyboardThemePreset.PAPER -> KeyboardThemeMode.LIGHT.name
+                else -> KeyboardThemeMode.DARK.name
+            }
+        }
+    }
+
+    suspend fun setKeyboardWidthMode(mode: KeyboardWidthMode) {
+        context.keyScribeDataStore.edit { it[Keys.WIDTH_MODE] = mode.name }
+    }
+
+    private fun inferStylePreset(prefs: androidx.datastore.preferences.core.MutablePreferences): KeyboardStylePreset =
+        KeyboardStylePreset.infer(
+            keyHeightDp = prefs[Keys.KEY_HEIGHT_DP] ?: 48,
+            keyFontSizeSp = prefs[Keys.KEY_FONT_SP] ?: 18,
+            keyGapDp = prefs[Keys.KEY_GAP_DP] ?: 4,
+            keyRowGapDp = prefs[Keys.KEY_ROW_GAP_DP] ?: 5,
+            keyCornerRadiusDp = prefs[Keys.KEY_CORNER_DP] ?: 10,
+            toolbarHeightDp = prefs[Keys.TOOLBAR_HEIGHT_DP] ?: 48,
+            toolbarIconSizeDp = prefs[Keys.TOOLBAR_ICON_DP] ?: 18,
+            predictionBarHeightDp = prefs[Keys.PREDICTION_BAR_HEIGHT_DP] ?: 36,
+            bottomRowScalePercent = prefs[Keys.BOTTOM_ROW_SCALE_PCT] ?: 100,
+        )
+
+    suspend fun applyStylePreset(preset: KeyboardStylePreset) {
+        if (preset == KeyboardStylePreset.CUSTOM) return
+        context.keyScribeDataStore.edit {
+            it[Keys.STYLE_PRESET] = preset.name
+            it[Keys.KEY_HEIGHT_DP] = preset.keyHeightDp
+            it[Keys.KEY_FONT_SP] = preset.keyFontSizeSp
+            it[Keys.KEY_GAP_DP] = preset.keyGapDp
+            it[Keys.KEY_ROW_GAP_DP] = preset.keyRowGapDp
+            it[Keys.KEY_CORNER_DP] = preset.keyCornerRadiusDp
+            it[Keys.TOOLBAR_HEIGHT_DP] = preset.toolbarHeightDp
+            it[Keys.TOOLBAR_ICON_DP] = preset.toolbarIconSizeDp
+            it[Keys.PREDICTION_BAR_HEIGHT_DP] = preset.predictionBarHeightDp
+            it[Keys.BOTTOM_ROW_SCALE_PCT] = preset.bottomRowScalePercent
+            it[Keys.NUMBER_ROW] = preset.showNumberRow
+            it[Keys.KEY_FONT_BOLD] = preset.keyFontBold
+        }
+    }
+
+    suspend fun setKeyHeightDp(value: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.KEY_HEIGHT_DP] = value.coerceIn(40, 62)
+            it[Keys.STYLE_PRESET] = inferStylePreset(it).name
+        }
+    }
+
+    suspend fun setKeyFontSizeSp(value: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.KEY_FONT_SP] = value.coerceIn(13, 22)
+            it[Keys.STYLE_PRESET] = inferStylePreset(it).name
+        }
+    }
+
+    suspend fun setKeyGapDp(value: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.KEY_GAP_DP] = value.coerceIn(2, 8)
+            it[Keys.STYLE_PRESET] = inferStylePreset(it).name
+        }
+    }
+
+    suspend fun setKeyRowGapDp(value: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.KEY_ROW_GAP_DP] = value.coerceIn(2, 10)
+            it[Keys.STYLE_PRESET] = inferStylePreset(it).name
+        }
+    }
+
+    suspend fun setKeyCornerRadiusDp(value: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.KEY_CORNER_DP] = value.coerceIn(4, 16)
+            it[Keys.STYLE_PRESET] = inferStylePreset(it).name
+        }
+    }
+
+    suspend fun setToolbarHeightDp(value: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.TOOLBAR_HEIGHT_DP] = value.coerceIn(36, 64)
+            it[Keys.STYLE_PRESET] = inferStylePreset(it).name
+        }
+    }
+
+    suspend fun setToolbarIconSizeDp(value: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.TOOLBAR_ICON_DP] = value.coerceIn(14, 26)
+            it[Keys.STYLE_PRESET] = inferStylePreset(it).name
+        }
+    }
+
+    suspend fun setPredictionBarHeightDp(value: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.PREDICTION_BAR_HEIGHT_DP] = value.coerceIn(28, 48)
+            it[Keys.STYLE_PRESET] = inferStylePreset(it).name
+        }
+    }
+
+    suspend fun setBottomRowScalePercent(value: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.BOTTOM_ROW_SCALE_PCT] = value.coerceIn(85, 120)
+            it[Keys.STYLE_PRESET] = inferStylePreset(it).name
+        }
+    }
+
+    suspend fun setKeyFontBold(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.KEY_FONT_BOLD] = enabled }
+    }
+
+    suspend fun setBottomExtraGapDp(value: Int) {
+        context.keyScribeDataStore.edit { it[Keys.BOTTOM_EXTRA_GAP_DP] = value.coerceIn(0, 32) }
+    }
+
+    suspend fun setLandscapeAutoAdjust(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.LANDSCAPE_AUTO_ADJUST] = enabled }
+    }
+
+    suspend fun setShowPredictionBar(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.SHOW_PREDICTION_BAR] = enabled }
+    }
+
+    suspend fun setAutoExpandShortcuts(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.AUTO_EXPAND_SHORTCUTS] = enabled }
+    }
+
+    suspend fun resetKeypadSizeAndLayout() {
+        context.keyScribeDataStore.edit {
+            val d = KeyboardStylePreset.KEYSCRIBE
+            it[Keys.WIDTH_MODE] = KeyboardWidthMode.FULL.name
+            it[Keys.STYLE_PRESET] = d.name
+            it[Keys.KEY_HEIGHT_DP] = d.keyHeightDp
+            it[Keys.KEY_FONT_SP] = d.keyFontSizeSp
+            it[Keys.KEY_GAP_DP] = d.keyGapDp
+            it[Keys.KEY_ROW_GAP_DP] = d.keyRowGapDp
+            it[Keys.KEY_CORNER_DP] = d.keyCornerRadiusDp
+            it[Keys.TOOLBAR_HEIGHT_DP] = d.toolbarHeightDp
+            it[Keys.TOOLBAR_ICON_DP] = d.toolbarIconSizeDp
+            it[Keys.PREDICTION_BAR_HEIGHT_DP] = d.predictionBarHeightDp
+            it[Keys.BOTTOM_ROW_SCALE_PCT] = d.bottomRowScalePercent
+            it[Keys.KEY_FONT_BOLD] = d.keyFontBold
+            it[Keys.NUMBER_ROW] = d.showNumberRow
+            it[Keys.BOTTOM_EXTRA_GAP_DP] = 0
+            it[Keys.LANDSCAPE_AUTO_ADJUST] = true
+        }
     }
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
@@ -479,7 +706,7 @@ class SettingsRepository(private val context: Context) {
         context.keyScribeDataStore.edit {
             it[Keys.VISIBLE_TOOLBAR_MODES] = DEFAULT_VISIBLE_TOOLBAR_MODES
             it[Keys.ENABLED_EXPRESSION_TABS] = DEFAULT_EXPRESSION_TABS
-            it[Keys.SHOW_EMOJI_KEY_QWERTY] = true
+            it[Keys.SHOW_EMOJI_KEY_QWERTY] = false
             it[Keys.SHOW_RECENT_QUICK_BAR] = true
             it[Keys.SHOW_TOOLBAR_CAPTURE] = true
             it[Keys.SHOW_TOOLBAR_COMPACT] = true

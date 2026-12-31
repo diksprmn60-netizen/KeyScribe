@@ -54,7 +54,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -577,11 +580,26 @@ fun RecentQuickReplyBar(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 if (item.isCustomMedia) {
-                    coil.compose.AsyncImage(
+                    AsyncImage(
                         model = File(item.customFilePath),
                         contentDescription = item.label,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(22.dp)
+                            .clip(RoundedCornerShape(5.dp)),
+                    )
+                } else if (item.hasBundledArt) {
+                    val previewPainter = if (LocalInspectionMode.current) {
+                        painterResource(item.drawableResId)
+                    } else null
+                    AsyncImage(
+                        model = item.drawableResId,
+                        contentDescription = item.label,
+                        placeholder = previewPainter,
+                        error = previewPainter,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(24.dp)
                             .clip(RoundedCornerShape(5.dp)),
                     )
                 } else {
@@ -678,17 +696,39 @@ fun AnimatedStickerBadge(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text = item.stickerSymbol.ifBlank { item.display },
-                fontSize = 26.sp,
-                modifier = Modifier
-                    .offset { IntOffset(0, offsetY.roundToInt()) }
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        rotationZ = rotation
-                    },
-            )
+            if (item.hasBundledArt) {
+                val previewPainter = if (LocalInspectionMode.current) {
+                    painterResource(item.drawableResId)
+                } else null
+                AsyncImage(
+                    model = item.drawableResId,
+                    contentDescription = item.label,
+                    placeholder = previewPainter,
+                    error = previewPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .offset { IntOffset(0, offsetY.roundToInt()) }
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            rotationZ = rotation
+                        }
+                        .clip(RoundedCornerShape(10.dp)),
+                )
+            } else {
+                Text(
+                    text = item.stickerSymbol.ifBlank { item.display },
+                    fontSize = 26.sp,
+                    modifier = Modifier
+                        .offset { IntOffset(0, offsetY.roundToInt()) }
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                            rotationZ = rotation
+                        },
+                )
+            }
             Text(
                 text = item.display,
                 fontFamily = DisplayFontFamily,

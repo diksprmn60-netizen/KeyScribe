@@ -1,10 +1,12 @@
 package com.example.expression
 
+import com.example.R
+
 /**
- * Curated catalog of 30 downloadable expression packs:
- * - 10 Emoji packs
- * - 10 Sticker packs (static & animated GIF)
- * - 10 Emoticon (kaomoji) packs
+ * Curated catalog of 40 downloadable expression packs:
+ * - 13 Emoji packs
+ * - 14 Sticker packs (static PNG & animated GIF including Nano Banana art)
+ * - 13 Emoticon (kaomoji) packs
  * Starter pack in each category is pre-installed offline so the picker works immediately.
  */
 object ExpressionPackCatalog {
@@ -68,6 +70,7 @@ object ExpressionPackCatalog {
                 bgColorHex = s.bg,
                 accentColorHex = s.accent,
                 stickerSymbol = s.symbol,
+                drawableResId = s.drawableResId,
             )
         },
     )
@@ -106,6 +109,7 @@ object ExpressionPackCatalog {
         val accent: Long,
         val motion: StickerMotion = StickerMotion.NONE,
         val keywords: String = "",
+        val drawableResId: Int = 0,
     )
 
     // ─── 10 EMOJI PACKS ───────────────────────────────────────────────────────
@@ -250,6 +254,48 @@ object ExpressionPackCatalog {
                 "🌪️" to "Tornado|wind", "🌫️" to "Fog|mist", "🌙" to "Crescent|night",
                 "🌕" to "Full Moon|lunar", "🪐" to "Saturn|planet", "☄️" to "Comet|space",
                 "🌌" to "Milky Way|stars", "🌊" to "Wave|ocean", "🌋" to "Volcano|lava",
+            ),
+        ),
+        emojiPack(
+            id = "emoji_tropical",
+            title = "Tropical & Island",
+            subtitle = "Palms, coconuts, reefs & sunny beach vibes",
+            accent = 0xFF2DD4BF,
+            entries = listOf(
+                "🌴" to "Palm Tree|island", "🥥" to "Coconut|beach", "🍍" to "Pineapple|fruit",
+                "🥭" to "Mango|sweet", "🍉" to "Watermelon|summer", "hibiscus" to "Hibiscus|flower",
+                "🌺" to "Hibiscus|tropical", "🦩" to "Flamingo|pink", "🦜" to "Parrot|bird",
+                "🐠" to "Tropical Fish|reef", "🐙" to "Octopus|sea", "🐚" to "Shell|shore",
+                "🏄" to "Surf|waves", "🍹" to "Mocktail|drink", "🏝️" to "Island|holiday",
+                "🌅" to "Sunrise|bali", "🪁" to "Kite|breeze", "🩴" to "Sandals|casual",
+            ).filterNot { it.first == "hibiscus" },
+        ),
+        emojiPack(
+            id = "emoji_moods_extra",
+            title = "Moods & Drama",
+            subtitle = "Side-eye, melting, dramatic & chaotic reactions",
+            accent = 0xFFE879F9,
+            entries = listOf(
+                "🫠" to "Melting|hot embarrassed", "🥹" to "Holding Tears|touched", "🫣" to "Peeking|shy",
+                "🫢" to "Gasp|omg", "🫨" to "Shaking|shock", "🫡" to "Salute|yes",
+                "🤪" to "Zany|goofy", "🥴" to "Woozy|dizzy", "🙄" to "Eye Roll|bruh",
+                "😒" to "Unamused|side eye", "😤" to "Triumph|hmpf", "🥺" to "Pleading|please",
+                "😬" to "Grimace|awkward", "🤐" to "Zip Mouth|secret", "🤡" to "Clown|meme",
+                "👻" to "Ghost|boo", "💀" to "Skull|dead funny", "🫥" to "Dotted|invisible",
+            ),
+        ),
+        emojiPack(
+            id = "emoji_music_night",
+            title = "Music & Nightlife",
+            subtitle = "Vinyl, synth, stage lights & midnight jams",
+            accent = 0xFFC084FC,
+            entries = listOf(
+                "🎵" to "Music Note|song", "🎶" to "Notes|melody", "🎤" to "Mic|karaoke",
+                "🎧" to "Headphones|chill", "🎷" to "Sax|jazz", "🎹" to "Keys|piano",
+                "🥁" to "Drums|beat", "🎺" to "Trumpet|brass", "🎻" to "Violin|classic",
+                "🪩" to "Disco|dance", "🎙️" to "Studio Mic|podcast", "📻" to "Radio|retro",
+                "🌃" to "Night City|neon", "🎆" to "Fireworks|show", "🎇" to "Sparkler|glow",
+                "🕯️" to "Candle|cozy", "🏮" to "Lantern|night", "🎬" to "Clapper|film",
             ),
         ),
     )
@@ -427,6 +473,74 @@ object ExpressionPackCatalog {
                 StickerSpec("✨", "CLASSIC", 0xFF0C2D27, 0xFF34D399, StickerMotion.SPARKLE, "retro shine"),
             ),
         ),
+        stickerPack(
+            id = "sticker_nanobanana_cats",
+            title = "Nano Cats & Pals",
+            subtitle = "Animated GIF Nano Banana mascot stickers",
+            accent = 0xFF38BDF8,
+            animated = true,
+            entries = listOf(
+                StickerSpec("🐱", "HIYA!", 0xFF0D2338, 0xFF38BDF8, StickerMotion.WIGGLE, "cat wave nano banana cute", R.drawable.img_sticker_cat_wave),
+                StickerSpec("🐼", "CHILL", 0xFF14242F, 0xFF7DD3FC, StickerMotion.FLOAT, "panda chill sunglasses nano", R.drawable.img_sticker_panda_chill),
+                StickerSpec("🐱", "OKAY!", 0xFF1C2038, 0xFFF472B6, StickerMotion.BOUNCE, "cat happy ok nano", R.drawable.img_sticker_cat_wave),
+                StickerSpec("🐼", "NO WORRIES", 0xFF102A26, 0xFF34D399, StickerMotion.PULSE, "panda relax calm nano", R.drawable.img_sticker_panda_chill),
+                StickerSpec("🐾", "MEOW~", 0xFF28193B, 0xFFC084FC, StickerMotion.WIGGLE, "paw kitty"),
+                StickerSpec("🐟", "SNACK!", 0xFF0E293D, 0xFF22D3EE, StickerMotion.BOUNCE, "fish treat"),
+                StickerSpec("💤", "NAP TIME", 0xFF171E38, 0xFFA5B4FC, StickerMotion.FLOAT, "sleep cozy"),
+                StickerSpec("🫶", "PURRFECT", 0xFF38162A, 0xFFFB7185, StickerMotion.BEAT, "love cute"),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_nanobanana_snacks",
+            title = "Nano Cafe GIF",
+            subtitle = "Animated GIF Nano Banana boba & cozy vibes",
+            accent = 0xFFFBBF24,
+            animated = true,
+            entries = listOf(
+                StickerSpec("🧋", "BOBA TIME", 0xFF2D1D3B, 0xFFE879F9, StickerMotion.BOUNCE, "boba tea nano banana drink", R.drawable.img_sticker_boba_joy),
+                StickerSpec("🧋", "YUMMM!", 0xFF36220E, 0xFFFBBF24, StickerMotion.WIGGLE, "sweet milk tea nano", R.drawable.img_sticker_boba_joy),
+                StickerSpec("🐼", "COZY SIP", 0xFF1A282B, 0xFF4ADE80, StickerMotion.FLOAT, "panda boba chill nano", R.drawable.img_sticker_panda_chill),
+                StickerSpec("🐱", "ORDER?", 0xFF2A192E, 0xFFF9A8D4, StickerMotion.PULSE, "cat cafe nano", R.drawable.img_sticker_cat_wave),
+                StickerSpec("☕", "ESPRESSO", 0xFF2E1E13, 0xFFFDBA74, StickerMotion.PULSE, "coffee wake"),
+                StickerSpec("🥐", "FRESH!", 0xFF332612, 0xFFFCD34D, StickerMotion.SPARKLE, "bakery pastry"),
+                StickerSpec("🍰", "TREAT", 0xFF3B1528, 0xFFF472B6, StickerMotion.BEAT, "cake sweet"),
+                StickerSpec("🍵", "MATCHA", 0xFF0E2C22, 0xFF34D399, StickerMotion.FLOAT, "green tea"),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_nanobanana_cyber",
+            title = "Nano Cyber GIF",
+            subtitle = "Animated GIF Nano Banana rocket & neon hype",
+            accent = 0xFF22D3EE,
+            animated = true,
+            entries = listOf(
+                StickerSpec("🚀", "LAUNCH!", 0xFF0C1536, 0xFF22D3EE, StickerMotion.FLOAT, "rocket cyber nano banana", R.drawable.img_sticker_cyber_rocket),
+                StickerSpec("🚀", "TO MOON", 0xFF151238, 0xFF818CF8, StickerMotion.BOUNCE, "rocket hype nano", R.drawable.img_sticker_cyber_rocket),
+                StickerSpec("🔥", "TURBO!", 0xFF38160E, 0xFFFB923C, StickerMotion.PULSE, "fire flame nano speed", R.drawable.img_sticker_fire_hype),
+                StickerSpec("🔥", "GG LIT", 0xFF2E1220, 0xFFF43F5E, StickerMotion.BEAT, "hype fire nano", R.drawable.img_sticker_fire_hype),
+                StickerSpec("⚡", "BOOST", 0xFF0A2438, 0xFF38BDF8, StickerMotion.PULSE, "fast power"),
+                StickerSpec("🛰️", "ONLINE", 0xFF13293D, 0xFF60A5FA, StickerMotion.SPIN, "sync signal"),
+                StickerSpec("💎", "EPIC", 0xFF0B2E36, 0xFF2DD4BF, StickerMotion.SPARKLE, "rare gem"),
+                StickerSpec("🤖", "BEEP!", 0xFF1B1F38, 0xFFA78BFA, StickerMotion.WIGGLE, "bot tech"),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_nanobanana_hype",
+            title = "Nano Daily Hype",
+            subtitle = "Animated GIF mix of all Nano Banana stickers",
+            accent = 0xFFFB923C,
+            animated = true,
+            entries = listOf(
+                StickerSpec("🔥", "ON FIRE!", 0xFF3D170E, 0xFFFB923C, StickerMotion.BOUNCE, "fire hype lit nano", R.drawable.img_sticker_fire_hype),
+                StickerSpec("🐱", "GOOD VIBES", 0xFF102B3D, 0xFF38BDF8, StickerMotion.WIGGLE, "cat wave happy nano", R.drawable.img_sticker_cat_wave),
+                StickerSpec("🧋", "CHEERS!", 0xFF331B3D, 0xFFE879F9, StickerMotion.PULSE, "boba toast nano", R.drawable.img_sticker_boba_joy),
+                StickerSpec("🚀", "SHIPPED!", 0xFF12183B, 0xFF22D3EE, StickerMotion.SPARKLE, "rocket done nano", R.drawable.img_sticker_cyber_rocket),
+                StickerSpec("🐼", "SO CHILL", 0xFF0F2B23, 0xFF4ADE80, StickerMotion.FLOAT, "panda cool nano", R.drawable.img_sticker_panda_chill),
+                StickerSpec("🥳", "BOOM!", 0xFF381629, 0xFFF43F5E, StickerMotion.BEAT, "party win"),
+                StickerSpec("💯", "SLAY!", 0xFF2B1A40, 0xFFC084FC, StickerMotion.PULSE, "perfect 100"),
+                StickerSpec("🌟", "LEGIT!", 0xFF36280B, 0xFFFBBF24, StickerMotion.SPARKLE, "star gold"),
+            ),
+        ),
     )
 
     // ─── 10 EMOTICON (KAOMOJI) PACKS ──────────────────────────────────────────
@@ -552,6 +666,43 @@ object ExpressionPackCatalog {
                 "d=(´▽｀)=b" to "Double Up", "(￣^￣)ゞ" to "Salute", "ヽ(`д´；)/" to "Bug!",
                 "( •̀ᄇ• ́)ﻭ✧" to "Focus", "┬┴┬┴┤(･_├┬┴┬┴" to "Peek", "┏(｀ー´)┛" to "Deploy",
                 "( •_•)>⌐■-■" to "Debug",
+            ),
+        ),
+        emoticonPack(
+            id = "emoticon_anime",
+            title = "Anime Reactions",
+            subtitle = "Dramatic sparks, shock & hyped manga faces",
+            accent = 0xFFE879F9,
+            entries = listOf(
+                "(๑˃ᴗ˂)ﻭ" to "Yes!", "(ง ื▿ ื)ว" to "Let's Go", "(⊙_⊙;)" to "Shocked",
+                "Σ(°△°|||)" to "Whoa!", "(°ロ°) !" to "Gasp", "(｡•̀ᴗ-)✧" to "Wink",
+                "ᕙ(⇀‸↼‶)ᕗ" to "Stronk", "(ﾉ´ з `)ノ" to "Cheer Kiss", "(´･_･`)" to "Oops",
+                "( ≧Д≦)" to "Nooo", "(✧Д✧)→" to "Notice Me", "(☆▽☆)ﾉ" to "Senpai",
+            ),
+        ),
+        emoticonPack(
+            id = "emoticon_polite",
+            title = "Polite & Thanks",
+            subtitle = "Bows, gratitude, greetings & warm welcomes",
+            accent = 0xFF2DD4BF,
+            entries = listOf(
+                "m(_ _)m" to "Deep Bow", "(シ_ _)シ" to "Respect", "(*ᴗˬᴗ)⁾⁾" to "Thank You",
+                "(｡•́‿•̀｡)ﾉ" to "Hello", "(*^▽^)/*☆" to "Welcome", "( ´ ▽ ` )ﾉ" to "See Ya",
+                "(´｡• ᵕ •｡`) ♡" to "So Kind", "٩(ˊᗜˋ*)و" to "Appreciate", "(o^ ^o)" to "Gladly",
+                "(=´∀｀)人(´∀｀=)" to "Besties", "(´• ω •`)ﾉ" to "Bye", "( ˘ ³˘)" to "Warmly",
+            ),
+        ),
+        emoticonPack(
+            id = "emoticon_wild",
+            title = "Wild & Mini Pets",
+            subtitle = "Frogs, bunnies, birds, ducks & bears",
+            accent = 0xFF4ADE80,
+            entries = listOf(
+                "⊂(・(ェ)・)⊃" to "Bear Hug", "(((*°▽°*)八(*°▽°*)))" to "Squad",
+                "（・⊝・）" to "Bird", "°˖✧(⁰▿⁰)✧˖°" to "Bunny Glow", "くコ:彡" to "Squid",
+                "ଘ(੭ˊᵕˋ)੭" to "Angel", "( •ө• )" to "Duck", "≧(•‿•)≦" to "Frog",
+                "ʕ•́ᴥ•̀ʔっ" to "Bear Care", "(ᵔ.ᵔ)" to "Hamster", "Ƹ̵̡Ӝ̵̨̄Ʒ" to "Butterfly",
+                "~(˘▾˘~)" to "Wiggle",
             ),
         ),
     )
