@@ -12,6 +12,8 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 - Run the generic Robolectric resource test against Android API 35, which is compatible with the CI JDK 17; API 36 Robolectric tests require JDK 21.
 
 ### Added
+- Optional MaxMath user-provided engine policy and preparation guide; MaxMath is not a default APK dependency.
+- Math Solver source register with upstream repository, build, architecture and license references.
 - Full Math Solver technical design, phased implementation plan, and preliminary third-party license audit.
 - Bounded Unicode math-input normalization with unit tests for operators, superscripts, and invalid input.
 - Indonesian Digital Ink text-recognition default (id); unavailable Indonesian models no longer silently fall back to English.
