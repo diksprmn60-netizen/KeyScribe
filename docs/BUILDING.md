@@ -4,7 +4,7 @@
 
 The GitHub Actions workflow in `.github/workflows/android-ci.yml` runs unit tests and builds a debug APK on pushes to `main` and `audit/**`, pull requests targeting `main`, and manual dispatches.
 
-The workflow uses Gradle 9.3.1 directly because this repository currently does not contain the Gradle wrapper scripts or wrapper JAR. The build job creates an ephemeral debug keystore; it is not committed or retained as a repository secret.
+The workflow uses Node.js 24-compatible GitHub Actions releases (checkout v7, setup-java v6, setup-gradle v6, setup-android v4, and upload-artifact v7). It uses Gradle 9.3.1 directly because this repository currently does not contain the Gradle wrapper scripts or wrapper JAR. The build job creates an ephemeral debug keystore; it is not committed or retained as a repository secret.
 
 ## Firebase configuration
 
