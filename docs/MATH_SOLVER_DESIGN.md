@@ -1,6 +1,6 @@
 # Math Solver Full — Technical Design & Implementation Record
 
-Status: Phase 1 foundation; CAS integration is not yet enabled.
+Status: Phase 1 foundation plus provider-neutral adapter contract; no CAS integration is enabled.
 Branch: feature/math-solver-full-balanced
 Base: audit/keyscribe-remediation
 Product scope: Full mathematics coverage; Balanced APK footprint.
@@ -79,10 +79,12 @@ ML Kit documents `id` as Indonesian Latin text recognition and `id-x-gesture` as
 ## 7. Phase plan
 
 - Phase 1: technical audit, architecture, Indonesian recognition default, lexical normalizer and tests.
-- Phase 2: MaxMath optional-integration feasibility spike using user-provided source/build outputs; verify native assets, service boundaries, license closure, API/ABI and reproducible setup. In parallel, evaluate Symja only if it remains preferable after compatibility checks.
-- Phase 3: implement provider-neutral adapter and built-in CAS capability dispatch; add optional MaxMath provider behind explicit configuration.
+- Phase 2: provider-neutral adapter contract and bounded router implemented; next, validate a candidate engine's API/ABI, license closure, reproducible setup and runtime behavior. MaxMath feasibility remains blocked until source/build materials are supplied.
+- Phase 3: implement a real built-in CAS capability provider and, only if approved, an optional external engine provider behind explicit configuration.
 - Phase 4: integrate recognition correction flow and Math Studio/IME; add LaTeX rendering and explanation.
 - Phase 5: regression, physical-device, API/ABI, performance, memory, APK size and license verification; draft PR only after green CI.
+
+See `docs/MATH_SOLVER_ADAPTER.md` for the implemented provider contract, routing limits, failure behavior, and MIT licensing boundary.
 
 ## 8. Acceptance criteria
 
