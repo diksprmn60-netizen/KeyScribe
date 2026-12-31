@@ -3,7 +3,7 @@
 Audit target: `diksprmn60-netizen/KeyScribe`  
 Audit branch: `audit/keyscribe-remediation`  
 Baseline: repository `main` at the start of this remediation  
-Method: source/configuration review; no emulator, physical-device, penetration, or successful build execution has been completed.
+Method: source/configuration review plus GitHub Actions CI execution; no emulator, physical-device, or penetration testing has been completed.
 
 ## Executive assessment
 
@@ -27,10 +27,11 @@ The repository was not ready for a reproducible build from a clean checkout: the
 | KS-010 | UX / input workflow | Medium | IME behavior is highly dependent on host editor implementations and Android versions; static Compose/source inspection cannot validate cursor movement, selection, insets, keyboard resizing, hardware-keyboard mode, or touch targets. | Open; device matrix required |
 | KS-011 | Input editing | Low | Word deletion reads a bounded context window (48 characters) before the cursor; a very long unbroken token may not be deleted as one complete word. | Open; add expected-behavior test and decide product semantics |
 | KS-012 | Media downloader | Medium | Host validation followed by a separate network connection may be susceptible to DNS rebinding/re-resolution differences unless the resolved address is pinned and revalidated at connection time. This is a review concern, not a confirmed exploit. | Open; security test required |
-| KS-013 | CI / Android SDK | High | `android-actions/setup-android@v3` inherited a request for the retired SDK package `tools`; `sdkmanager` returned `Failed to find package 'tools'`, stopping CI before Gradle tests/build. | Fixed in CI configuration by explicitly requesting `platform-tools` only; rerun required |
-| KS-014 | CI / Actions runtime | Low | Workflow dependencies targeted Node.js 20 and emitted deprecation warnings; `setup-java@v4` was also deprecated. | Fixed by upgrading actions to Node.js 24-compatible releases; rerun required |
-| KS-015 | CI / Android SDK | High | Workflow requested `platforms;android-37`, but Google publishes API 37 as `platforms;android-37.0`; SDK Manager could not find the requested package and stopped the job before Gradle. | Fixed in workflow to install `platforms;android-37.0`; CI rerun required |
-| KS-016 | CI / Unit tests | Medium | `ExampleRobolectricTest` requested Android API 36 while CI uses JDK 17. Robolectric requires JDK 21 for API 36, so the test failed in `DefaultSdkProvider.verifySupportedSdk` before executing its assertion. | Fixed test configuration to API 35, which is sufficient for this generic resource test and compatible with JDK 17; CI rerun required |
+| KS-013 | CI / Android SDK | High | `android-actions/setup-android@v3` inherited a request for the retired SDK package `tools`; `sdkmanager` returned `Failed to find package 'tools'`, stopping CI before Gradle tests/build. | Fixed; subsequent PR CI completed successfully |
+| KS-014 | CI / Actions runtime | Low | Workflow dependencies targeted Node.js 20 and emitted deprecation warnings; `setup-java@v4` was also deprecated. | Fixed by upgrading workflow actions |
+| KS-015 | CI / Android SDK | High | Workflow requested `platforms;android-37`, but Google publishes API 37 as `platforms;android-37.0`; SDK Manager could not find the requested package and stopped the job before Gradle. | Fixed; subsequent PR CI completed successfully |
+| KS-016 | CI / Unit tests | Medium | `ExampleRobolectricTest` requested Android API 36 while CI uses JDK 17. Robolectric requires JDK 21 for API 36, so the test failed in `DefaultSdkProvider.verifySupportedSdk` before executing its assertion. | Fixed by configuring this generic resource test for API 35; subsequent PR CI completed successfully |
+| KS-017 | Build traceability | Medium | Debug APK artifact naming did not expose product SemVer, CI run number, or source commit as a readable filename; Android package metadata did not distinguish debug from release. | Version suffix, versioned filename, and build-info manifest implemented; CI rerun pending |
 
 ## Positive controls observed
 
@@ -50,18 +51,19 @@ These controls should be regression-tested; static inspection does not establish
 4. Changed the generic Robolectric resource test from API 36 to API 35 because CI uses JDK 17; Robolectric API 36 requires JDK 21.
 5. CI generates a disposable debug keystore in the runner. No signing key is committed.
 6. CI accepts Firebase configuration from the optional Actions secret `GOOGLE_SERVICES_JSON`; it does not print the secret.
-7. Added `docs/BUILDING.md` documenting local build prerequisites, Firebase setup, and release-signing boundaries.
+7. Added `docs/BUILDING.md` documenting local build prerequisites, Firebase setup, debug APK identity, and release-signing boundaries.
 8. Fixed Clipboard Vault total quota enforcement to use actual imported URI bytes, respect the configured aggregate limit for downloaded media, and avoid deleting existing unpinned data when the remaining pinned data still makes the incoming item impossible to fit.
+9. Debug APKs now carry Android `versionName` suffix `-debug`; CI names the APK using SemVer, run number, and short commit SHA, and uploads `build-info.txt` with full traceability metadata.
 
 ## Required next phases
 
 ### Phase A — Build reproducibility
 - Add and verify the official Gradle wrapper files (scripts and wrapper JAR), or formally keep a pinned non-wrapper CI build and document the local toolchain.
-- Execute CI from a clean checkout and fix every build/test failure.
+- Re-run CI after the debug APK version-identity changes.
 - Validate that the CI artifact is installable on a real Android device.
 
 ### Phase B — Data integrity and privacy
-- Design encryption-at-rest for Vault files and sensitive database fields, including key management and upgrade/migration behavior.
+- Design encryption-at-rest for Vault files and sensitive database fields, including key management and migration behavior.
 - Verify cleanup of partial files on import/download exceptions.
 - Review backup, logging, clipboard, notifications, crash reporting, and exported components for accidental sensitive-data disclosure.
 - Verify all AI/network actions are blocked in password and incognito contexts, not merely the main keyboard panel.
@@ -79,8 +81,7 @@ These controls should be regression-tested; static inspection does not establish
 ## Validation status and limitations
 
 - The branch and draft pull request exist.
-- Static source changes have been committed.
-- The GitHub Actions workflow and artifact have **not yet been confirmed by a completed run** in the available repository status.
-- The current execution environment could not clone the repository from GitHub, so a local Gradle build was not possible.
-- No APK is being represented as built or tested at this point.
-- This is a source-level audit register, not a penetration-test report or final release approval.
+- Earlier GitHub Actions PR run `52894602487` completed successfully: version check, unit tests, debug APK build, and artifact upload all passed.
+- The latest debug APK version-identity changes have not yet been validated by a subsequent CI run.
+- The CI artifact is a debug build signed with an ephemeral key; it has not yet been installed and tested on a physical device.
+- This is a source-level audit register plus CI evidence, not a penetration-test report or final release approval.
