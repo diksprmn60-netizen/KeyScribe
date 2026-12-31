@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -129,12 +130,6 @@ fun SettingsScreen(
     LaunchedEffect(settings.selectedVoiceLanguages) {
         voiceLangManager.checkSelectedLanguages(settings.selectedVoiceLanguages)
     }
-    LaunchedEffect(context) {
-        ocrPackStatuses = OcrScript.entries.associateWith { script ->
-            runCatching { OcrLanguageManager.isAvailable(context, script) }.getOrDefault(false)
-        }
-    }
-
     var isCheckingUpdates by remember { mutableStateOf(false) }
     var isDownloadingModel by remember { mutableStateOf(false) }
     var handwritingLanguageDraft by remember(settings.handwritingLanguageTag) { mutableStateOf(settings.handwritingLanguageTag) }
@@ -149,6 +144,12 @@ fun SettingsScreen(
     var overlayNotice by remember { mutableStateOf<String?>(null) }
     var showPacksDialog by remember { mutableStateOf(false) }
     var packsNotice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(context) {
+        ocrPackStatuses = OcrScript.entries.associateWith { script ->
+            runCatching { OcrLanguageManager.isAvailable(context, script) }.getOrDefault(false)
+        }
+    }
+
     val hasOverlayPermission = Settings.canDrawOverlays(context)
     val packStates = if (expressionRepository != null) {
         expressionRepository.packStates.collectAsState(initial = emptyList()).value
