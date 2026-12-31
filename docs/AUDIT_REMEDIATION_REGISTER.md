@@ -28,7 +28,7 @@ The repository was not ready for a reproducible build from a clean checkout: the
 | KS-011 | Input editing | Low | Word deletion reads a bounded context window (48 characters) before the cursor; a very long unbroken token may not be deleted as one complete word. | Open; add expected-behavior test and decide product semantics |
 | KS-012 | Media downloader | Medium | Host validation followed by a separate network connection may be susceptible to DNS rebinding/re-resolution differences unless the resolved address is pinned and revalidated at connection time. This is a review concern, not a confirmed exploit. | Open; security test required |
 | KS-013 | CI / Android SDK | High | `android-actions/setup-android@v3` inherited a request for the retired SDK package `tools`; `sdkmanager` returned `Failed to find package 'tools'`, stopping CI before Gradle tests/build. | Fixed in CI configuration by explicitly requesting `platform-tools` only; rerun required |
-| KS-014 | CI / Actions runtime | Low | Workflow dependencies targeted Node.js 20 and emitted deprecation warnings; `setup-java@v4` was also deprecated. | Fixed by upgrading actions to Node.js 24-compatible releases; rerun required |
+| KS-014 | CI / Actions runtime | Low | Workflow dependencies targeted Node.js 20 and emitted deprecation warnings; `setup-java@v4` was also deprecated. | Fixed by upgrading actions to Node.js 24-compatible releases; rerun required |\n| KS-015 | CI / Android SDK | High | Workflow requested `platforms;android-37`, but Google publishes API 37 as `platforms;android-37.0`; SDK Manager could not find the requested package and stopped the job before Gradle. | Fixed in workflow to install `platforms;android-37.0`; CI rerun required |
 
 ## Positive controls observed
 
@@ -44,10 +44,10 @@ These controls should be regression-tested; static inspection does not establish
 
 1. Added `.github/workflows/android-ci.yml` to install JDK/Gradle/Android SDK, run unit tests, package a debug APK, and publish the APK as a workflow artifact.
 2. Upgraded workflow actions to Node.js 24-compatible releases: `actions/checkout@v7`, `actions/setup-java@v6`, `gradle/actions/setup-gradle@v6`, `android-actions/setup-android@v4`, and `actions/upload-artifact@v7`.
-3. CI generates a disposable debug keystore in the runner. No signing key is committed.
-4. CI accepts Firebase configuration from the optional Actions secret `GOOGLE_SERVICES_JSON`; it does not print the secret.
-5. Added `docs/BUILDING.md` documenting local build prerequisites, Firebase setup, and release-signing boundaries.
-6. Fixed Clipboard Vault total quota enforcement to use actual imported URI bytes, respect the configured aggregate limit for downloaded media, and avoid deleting existing unpinned data when the remaining pinned data still makes the incoming item impossible to fit.
+3. CI installs the explicitly versioned Android SDK package `platforms;android-37.0`; API 37 is not published under the package name `platforms;android-37`.\n4. CI generates a disposable debug keystore in the runner. No signing key is committed.
+5. CI accepts Firebase configuration from the optional Actions secret `GOOGLE_SERVICES_JSON`; it does not print the secret.
+6. Added `docs/BUILDING.md` documenting local build prerequisites, Firebase setup, and release-signing boundaries.
+7. Fixed Clipboard Vault total quota enforcement to use actual imported URI bytes, respect the configured aggregate limit for downloaded media, and avoid deleting existing unpinned data when the remaining pinned data still makes the incoming item impossible to fit.
 
 ## Required next phases
 
