@@ -11,6 +11,7 @@ private const val TAG = "DocumentOcrHelper"
 data class OcrResult(
     val fullText: String,
     val blocks: List<String>,
+    val errorMessage: String? = null,
 )
 
 object DocumentOcrHelper {
@@ -19,39 +20,40 @@ object DocumentOcrHelper {
         uris: List<Uri>,
         script: OcrScript = OcrScript.LATIN,
     ): OcrResult {
-        // Install only the selected script model. The model is provided by Google Play services.
+        // Install only the selected script model. The payload is supplied by Google Play services.
         if (!OcrLanguageManager.download(context, script)) {
             Log.w(TAG, "OCR model unavailable for script=$script")
-            return OcrResult(fullText = "", blocks = emptyList())
+            return OcrResult(
+                fullText = "",
+                blocks = emptyList(),
+                errorMessage = "Could not install the $script OCR model. Check Google Play services and your internet connection.",
+            )
         }
+
         val recognizer = OcrLanguageManager.createRecognizer(script)
         try {
-        val allBlocks = mutableListOf<String>()
-        val pageTexts = mutableListOf<String>()
+            val allBlocks = mutableListOf<String>()
+            val pageTexts = mutableListOf<String>()
 
-        for (uri in uris) {
-            try {
-                val inputImage = InputImage.fromFilePath(context, uri)
-                val visionText = recognizer.process(inputImage).awaitTask()
-                val text = visionText.text.trim()
-                if (text.isNotEmpty()) {
-                    pageTexts.add(text)
-                }
-                visionText.textBlocks.forEach { block ->
-                    val blockText = block.text.trim()
-                    if (blockText.isNotEmpty()) {
-                        allBlocks.add(blockText)
+            for (uri in uris) {
+                try {
+                    val inputImage = InputImage.fromFilePath(context, uri)
+                    val visionText = recognizer.process(inputImage).awaitTask()
+                    val text = visionText.text.trim()
+                    if (text.isNotEmpty()) pageTexts.add(text)
+                    visionText.textBlocks.forEach { block ->
+                        val blockText = block.text.trim()
+                        if (blockText.isNotEmpty()) allBlocks.add(blockText)
                     }
+                } catch (e: Exception) {
+                    Log.e(TAG, "OCR failed for uri=$uri", e)
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "OCR failed for uri=$uri", e)
             }
-        }
 
-        return OcrResult(
-            fullText = pageTexts.joinToString("\n\n"),
-            blocks = allBlocks,
-        )
+            return OcrResult(
+                fullText = pageTexts.joinToString("\n\n"),
+                blocks = allBlocks,
+            )
         } finally {
             recognizer.close()
         }
@@ -61,9 +63,7 @@ object DocumentOcrHelper {
         context: Context,
         file: java.io.File,
         script: OcrScript = OcrScript.LATIN,
-    ): OcrResult {
-        return recognizeFromUris(context, listOf(Uri.fromFile(file)), script)
-    }
+    ): OcrResult = recognizeFromUris(context, listOf(Uri.fromFile(file)), script)
 }
 
 fun decodeSampledBitmap(
