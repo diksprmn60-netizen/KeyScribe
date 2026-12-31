@@ -5,6 +5,8 @@ import android.os.Build
 import android.speech.SpeechRecognizer
 import android.util.Log
 import com.example.BuildConfig
+import com.example.ai.OcrLanguageManager
+import com.example.ai.OcrScript
 import com.example.media.DirectMediaDownloader
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognitionModel
