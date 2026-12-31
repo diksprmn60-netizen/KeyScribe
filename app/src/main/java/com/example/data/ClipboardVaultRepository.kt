@@ -126,6 +126,7 @@ class ClipboardVaultRepository(
                 totalLimitBytes = totalLimitMb.coerceIn(50, 2000) * 1024L * 1024L,
             )
             if (!quotaAvailable) {
+                vaultFile.delete()
                 return@withContext Result.failure(IllegalStateException("Clipboard vault quota is full. Remove an item or increase the quota."))
             }
             val entity = ClipboardItemEntity(
@@ -297,6 +298,12 @@ class ClipboardVaultRepository(
         val unpinnedOldest = snapshot
             .filter { !it.isPinned }
             .sortedBy { it.createdAt }
+
+        // Do not evict existing data if even deleting every unpinned item cannot
+        // make room for the incoming item (for example, when pinned items fill the vault).
+        val reclaimableBytes = unpinnedOldest.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+        if (currentBytes - reclaimableBytes + incomingBytes > totalLimitBytes) return false
+
         for (item in unpinnedOldest) {
             if (currentBytes + incomingBytes <= totalLimitBytes) break
             if (item.localPath.isNotBlank()) {
