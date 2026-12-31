@@ -4,6 +4,13 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 
 ## [Unreleased]
 
+### Added
+- Floating, repositionable in-keyboard trackpad with persistent width/height controls and adjustable cursor sensitivity.
+- Trackpad gesture controls for caret movement, selection, two-finger editor navigation, and Copy/Cut/Paste/Select All context actions; no system-wide pointer or Accessibility Service.
+
+### Changed
+- Removed the virtual mouse cursor graphic and pointer settings; trackpad interaction now provides touch feedback only.
+
 ### Fixed
 - Enforce Clipboard Vault aggregate quota using actual copied URI bytes.
 - Prevent downloaded media from bypassing the configured total Vault quota.
