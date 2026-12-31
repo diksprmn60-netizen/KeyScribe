@@ -9,14 +9,14 @@ import org.junit.Test
 class MathSolverRouterTest {
     private val request = MathSolveRequest(MathOperation.SIMPLIFY, "x + x")
 
-    @Test fun routesToProviderWithMatchingCapability() = runBlocking {
+    @Test fun routesToProviderWithMatchingCapability(): Unit = runBlocking {
         val provider = FakeProvider("test-algebra", setOf(MathCapability.ALGEBRA))
         val result = MathSolverRouter(listOf(provider)).solve(request)
         assertEquals("2*x", result.plainText)
         assertEquals("test-algebra", result.providerId)
     }
 
-    @Test fun doesNotCallProviderForUnsupportedCapability() = runBlocking {
+    @Test fun doesNotCallProviderForUnsupportedCapability(): Unit = runBlocking {
         val provider = FakeProvider("test-calculus", setOf(MathCapability.CALCULUS))
         assertThrows(MathSolverException.NoProvider::class.java) {
             runBlocking { MathSolverRouter(listOf(provider)).solve(request) }
@@ -24,14 +24,14 @@ class MathSolverRouterTest {
         assertEquals(0, provider.solveCalls)
     }
 
-    @Test fun reportsUnavailableProvider() = runBlocking {
+    @Test fun reportsUnavailableProvider(): Unit = runBlocking {
         val provider = FakeProvider("offline-engine", setOf(MathCapability.ALGEBRA), available = false)
         assertThrows(MathSolverException.ProviderUnavailable::class.java) {
             runBlocking { MathSolverRouter(listOf(provider)).solve(request) }
         }
     }
 
-    @Test fun rejectsResultFromWrongProvider() = runBlocking {
+    @Test fun rejectsResultFromWrongProvider(): Unit = runBlocking {
         val provider = FakeProvider(
             "provider-a", setOf(MathCapability.ALGEBRA), resultProviderId = "provider-b"
         )
@@ -40,7 +40,7 @@ class MathSolverRouterTest {
         }
     }
 
-    @Test fun convertsExecutionTimeoutToTypedFailure() = runBlocking {
+    @Test fun convertsExecutionTimeoutToTypedFailure(): Unit = runBlocking {
         val slowProvider = object : MathSolverProvider {
             override val id = "slow-engine"
             override val displayName = "Slow engine"
@@ -59,7 +59,7 @@ class MathSolverRouterTest {
         }
     }
 
-    @Test fun validatesExpressionLength() {
+    @Test fun validatesExpressionLength(): Unit {
         assertThrows(IllegalArgumentException::class.java) {
             MathSolveRequest(
                 MathOperation.EVALUATE,
