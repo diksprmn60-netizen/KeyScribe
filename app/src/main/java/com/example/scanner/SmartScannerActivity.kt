@@ -328,6 +328,7 @@ private fun SmartScannerHost(
                     } else {
                         val ocr = DocumentOcrHelper.recognizeFromFile(context, file, OcrScript.fromStorageTag(settings.ocrScriptTag))
                         if (ocr.fullText.isNotBlank()) pageTexts.add(ocr.fullText)
+                        if (ocr.errorMessage != null) statusMessage = ocr.errorMessage
                         allBlocks.addAll(ocr.blocks)
                     }
                 }
