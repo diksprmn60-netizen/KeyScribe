@@ -37,7 +37,7 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Mouse
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Settings
@@ -512,7 +512,7 @@ fun KeyScribeKeyboardRoot(
                         modifier = Modifier.testTag("ime_toolbar_overlay"),
                     ) {
                         Icon(
-                            Icons.Filled.OpenInNew,
+                            Icons.AutoMirrored.Filled.OpenInNew,
                             contentDescription = "Pop out floating mini-window",
                             tint = palette.keySubText,
                             modifier = Modifier.size(18.dp),
