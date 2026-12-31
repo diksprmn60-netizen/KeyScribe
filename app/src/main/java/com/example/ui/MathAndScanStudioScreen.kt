@@ -256,7 +256,7 @@ fun MathAndScanStudioScreen(
                         )
                     )
                 } else {
-                    docError = "No readable text found in that photo."
+                    docError = ocr.errorMessage ?: "No readable text found in that photo."
                 }
             }
         }
