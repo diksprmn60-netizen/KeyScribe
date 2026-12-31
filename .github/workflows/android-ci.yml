@@ -42,11 +42,11 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           # Command-line tools (including sdkmanager) are installed by this action.
-          # Only platform-tools is additionally required for this build.
           packages: platform-tools
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-37"
+        # API 37 is published as android-37.0 (not android-37).
+        run: sdkmanager "platforms;android-37.0"
 
       - name: Create ephemeral debug signing key
         run: |
