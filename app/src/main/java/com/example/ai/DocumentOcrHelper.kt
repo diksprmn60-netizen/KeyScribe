@@ -5,8 +5,6 @@ import android.net.Uri
 import android.util.Log
 import com.example.data.awaitTask
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 private const val TAG = "DocumentOcrHelper"
 
@@ -16,14 +14,18 @@ data class OcrResult(
 )
 
 object DocumentOcrHelper {
-    private val recognizer by lazy {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    }
-
     suspend fun recognizeFromUris(
         context: Context,
         uris: List<Uri>,
+        script: OcrScript = OcrScript.LATIN,
     ): OcrResult {
+        // Install only the selected script model. The model is provided by Google Play services.
+        if (!OcrLanguageManager.download(context, script)) {
+            Log.w(TAG, "OCR model unavailable for script=$script")
+            return OcrResult(fullText = "", blocks = emptyList())
+        }
+        val recognizer = OcrLanguageManager.createRecognizer(script)
+        try {
         val allBlocks = mutableListOf<String>()
         val pageTexts = mutableListOf<String>()
 
@@ -50,10 +52,17 @@ object DocumentOcrHelper {
             fullText = pageTexts.joinToString("\n\n"),
             blocks = allBlocks,
         )
+        } finally {
+            recognizer.close()
+        }
     }
 
-    suspend fun recognizeFromFile(context: Context, file: java.io.File): OcrResult {
-        return recognizeFromUris(context, listOf(Uri.fromFile(file)))
+    suspend fun recognizeFromFile(
+        context: Context,
+        file: java.io.File,
+        script: OcrScript = OcrScript.LATIN,
+    ): OcrResult {
+        return recognizeFromUris(context, listOf(Uri.fromFile(file)), script)
     }
 }
 
