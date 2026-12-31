@@ -12,6 +12,7 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 ### Added
 - GitHub Actions workflow for Android unit tests and debug APK packaging.
 - Explicitly request only the available `platform-tools` package during SDK setup; the retired Google SDK `tools` package is no longer requested.
+- Upgrade GitHub Actions dependencies to Node.js 24-compatible releases: checkout v7, setup-java v6, setup-gradle v6, setup-android v4, and upload-artifact v7.
 - Clipboard Vault quota policy unit tests.
 - Build instructions, static audit register, versioning policy, and development workflow documentation.
 
