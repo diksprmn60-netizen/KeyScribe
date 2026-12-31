@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="database" path="keyscribe_history.db" />
+    <exclude domain="database" path="keyscribe_history.db-wal" />
+    <exclude domain="database" path="keyscribe_history.db-shm" />
+    <exclude domain="file" path="clipboard_vault/" />
+    <exclude domain="sharedpref" path="com.google.firebase.appcheck.debug.store." />
+</full-backup-content>

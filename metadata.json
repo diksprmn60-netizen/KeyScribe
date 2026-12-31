@@ -1,0 +1,6 @@
+{
+  "name": "KeyScribe",
+  "description": "AI-powered custom Android keyboard with document scanning, handwriting recognition, messy-handwriting math solver, on-device voice dictation, and precision trackpad.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

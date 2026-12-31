@@ -1,0 +1,396 @@
+package com.example
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.data.AUTO_CHECK_INTERVAL_MS
+import com.example.data.ClipboardVaultRepository
+import com.example.data.HistoryRepository
+import com.example.data.ImeBridgeEvent
+import com.example.data.ImeEventBus
+import com.example.data.KeyScribeDatabase
+import com.example.data.KeyboardSettings
+import com.example.data.KeyboardThemeMode
+import com.example.data.SettingsRepository
+import com.example.data.UpdateCenterRepository
+import com.example.data.configureAppCheck
+import com.example.expression.ExpressionPackRepository
+import com.example.ime.FloatingOverlayService
+import com.example.ime.KeyboardMode
+import com.example.ime.TrampolineActivity
+import com.example.scanner.ScanMode
+import com.example.scanner.SmartScannerActivity
+import com.example.ui.HistoryScreen
+import com.example.ui.MathAndScanStudioScreen
+import com.example.ui.PlaygroundScreen
+import com.example.ui.SettingsScreen
+import com.example.ui.isKeyScribeEnabled
+import com.example.ui.isKeyScribeSelected
+import com.example.ui.showSystemImePicker
+import com.example.ui.theme.KeyScribeTheme
+import kotlinx.coroutines.launch
+
+private enum class AppTab(
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+) {
+    PLAYGROUND(R.string.nav_playground, Icons.Filled.Keyboard, Icons.Outlined.Keyboard),
+    STUDIO(R.string.nav_studio, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
+    HISTORY(R.string.nav_history, Icons.Filled.History, Icons.Outlined.History),
+    SETTINGS(R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure Firebase App Check with launch intent before UI or Firebase calls.
+        configureAppCheck(this, intent)
+
+        // STEP 2: Edge-to-edge display and Compose UI
+        enableEdgeToEdge()
+        setContent {
+            val context = LocalContext.current
+            val db = remember { KeyScribeDatabase.getInstance(context) }
+            val settingsRepository = remember { SettingsRepository(context) }
+            val historyRepository = remember { HistoryRepository(db.historyDao()) }
+            val clipboardVault = remember { ClipboardVaultRepository(context, db.clipboardDao()) }
+            val expressionRepository = remember {
+                ExpressionPackRepository(context, db.expressionPackDao(), db.recentExpressionDao())
+            }
+            val updateCenter = remember {
+                UpdateCenterRepository(context, db.toolVersionDao(), settingsRepository)
+            }
+            val settings by settingsRepository.settingsFlow.collectAsState(initial = KeyboardSettings())
+            val darkTheme = when (settings.themeMode) {
+                KeyboardThemeMode.DARK -> true
+                KeyboardThemeMode.LIGHT -> false
+                KeyboardThemeMode.AUTO -> isSystemInDarkTheme()
+            }
+
+            // Sweep orphaned vault files, seed starter expression packs on launch
+            LaunchedEffect(Unit) {
+                clipboardVault.sweepOrphansAndStaleCaptures()
+                expressionRepository.ensureStarterPacksSeeded()
+            }
+
+            // Automatic update & version registry check ONLY after DataStore emits real settings
+            LaunchedEffect(settings.isLoaded, settings.autoCheckUpdates) {
+                if (!settings.isLoaded) return@LaunchedEffect
+                val isStale = System.currentTimeMillis() - settings.lastUpdateCheckMs > AUTO_CHECK_INTERVAL_MS
+                if (settings.autoCheckUpdates && isStale) {
+                    updateCenter.checkAllUpdates(
+                        onlineAiEnabled = settings.onlineAiEnabled,
+                        customFeedUrl = settings.updateFeedUrl,
+                        handwritingLang = settings.handwritingLanguageTag,
+                    )
+                }
+            }
+
+            KeyScribeTheme(darkTheme = darkTheme) {
+                KeyScribeAppShell(
+                    settings = settings,
+                    settingsRepository = settingsRepository,
+                    historyRepository = historyRepository,
+                    clipboardVault = clipboardVault,
+                    expressionRepository = expressionRepository,
+                    updateCenter = updateCenter,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyScribeAppShell(
+    settings: KeyboardSettings,
+    settingsRepository: SettingsRepository,
+    historyRepository: HistoryRepository,
+    clipboardVault: ClipboardVaultRepository,
+    expressionRepository: ExpressionPackRepository,
+    updateCenter: UpdateCenterRepository,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+
+    var currentTab by remember { mutableStateOf(AppTab.PLAYGROUND) }
+    var editorValue by remember { mutableStateOf(TextFieldValue("")) }
+    var requestedKeyboardMode by remember { mutableStateOf<KeyboardMode?>(null) }
+    var pendingRichPaste by remember { mutableStateOf<com.example.data.ClipboardItemEntity?>(null) }
+    var incomingMathText by remember { mutableStateOf<String?>(null) }
+
+    var imeEnabled by remember { mutableStateOf(isKeyScribeEnabled(context)) }
+    var imeSelected by remember { mutableStateOf(isKeyScribeSelected(context)) }
+    var hasMic by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val micLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasMic = granted
+    }
+
+    LaunchedEffect(Unit) {
+        ImeEventBus.consumePendingMathRequest()?.let { pending ->
+            incomingMathText = pending.text
+            currentTab = AppTab.STUDIO
+        }
+        ImeEventBus.events.collect { event ->
+            if (event is ImeBridgeEvent.MathProcessTextRequested) {
+                incomingMathText = event.text
+                currentTab = AppTab.STUDIO
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                imeEnabled = isKeyScribeEnabled(context)
+                imeSelected = isKeyScribeSelected(context)
+                hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    BackHandler(enabled = currentTab != AppTab.PLAYGROUND) {
+        currentTab = AppTab.PLAYGROUND
+    }
+
+    val openImeSettings = {
+        context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+    }
+    val openImePicker = {
+        showSystemImePicker(context)
+    }
+    val requestSmartScan: (ScanMode) -> Unit = { mode ->
+        SmartScannerActivity.start(context, mode)
+    }
+    val requestScan = {
+        requestSmartScan(ScanMode.OCR)
+    }
+    val requestCaptureScreen = {
+        TrampolineActivity.start(context, TrampolineActivity.ACTION_CAPTURE_SCREEN)
+    }
+    val requestPickPhoto = {
+        TrampolineActivity.start(context, TrampolineActivity.ACTION_PICK_PHOTO)
+    }
+    val requestAddClipboardImage = {
+        TrampolineActivity.start(context, TrampolineActivity.ACTION_PICK_CLIPBOARD_IMAGE)
+    }
+    val requestAddClipboardFile = {
+        TrampolineActivity.start(context, TrampolineActivity.ACTION_PICK_CLIPBOARD_FILE)
+    }
+    val toggleOverlay = {
+        if (!Settings.canDrawOverlays(context)) {
+            TrampolineActivity.start(context, TrampolineActivity.ACTION_REQUEST_OVERLAY)
+        } else if (ImeEventBus.miniWindowState.value.isOverlayActive) {
+            FloatingOverlayService.stop(context)
+        } else {
+            FloatingOverlayService.start(context)
+        }
+    }
+    val sendToPlayground: (String) -> Unit = { snippet ->
+        val nextText = if (editorValue.text.isEmpty()) snippet else "${editorValue.text}\n$snippet"
+        editorValue = TextFieldValue(nextText, TextRange(nextText.length))
+        currentTab = AppTab.PLAYGROUND
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(windowInsets = WindowInsets.navigationBars) {
+                        AppTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                            )
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                    ) {
+                        AppTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                modifier = Modifier.testTag("nav_rail_${tab.name.lowercase()}"),
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    when (currentTab) {
+                        AppTab.PLAYGROUND -> PlaygroundScreen(
+                            settings = settings,
+                            historyRepository = historyRepository,
+                            clipboardVault = clipboardVault,
+                            expressionRepository = expressionRepository,
+                            editorValue = editorValue,
+                            onEditorValueChange = { editorValue = it },
+                            isImeEnabled = imeEnabled,
+                            isImeSelected = imeSelected,
+                            hasMicPermission = hasMic,
+                            onOpenImeSettings = openImeSettings,
+                            onShowImePicker = openImePicker,
+                            onRequestMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                            onRequestScan = requestScan,
+                            onRequestSmartScan = requestSmartScan,
+                            onRequestCaptureScreen = requestCaptureScreen,
+                            onRequestPickPhoto = requestPickPhoto,
+                            onRequestAddClipboardImage = requestAddClipboardImage,
+                            onRequestAddClipboardFile = requestAddClipboardFile,
+                            onToggleFloatingOverlay = toggleOverlay,
+                            onSelectVoiceLanguage = { tag ->
+                                scope.launch { settingsRepository.setActiveVoiceLanguage(tag) }
+                            },
+                            onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
+                            requestedKeyboardMode = requestedKeyboardMode,
+                            onClearRequestedMode = { requestedKeyboardMode = null },
+                            pendingRichPaste = pendingRichPaste,
+                            onClearPendingRichPaste = { pendingRichPaste = null },
+                        )
+                        AppTab.STUDIO -> MathAndScanStudioScreen(
+                            historyRepository = historyRepository,
+                            onlineAiEnabled = settings.onlineAiEnabled,
+                            onEnableOnlineAi = {
+                                scope.launch { settingsRepository.setOnlineAiEnabled(true) }
+                            },
+                            onRequestDocumentScan = requestScan,
+                            onRequestSmartScan = requestSmartScan,
+                            onRequestCaptureScreen = requestCaptureScreen,
+                            incomingMathText = incomingMathText,
+                            onClearIncomingMathText = { incomingMathText = null },
+                            onSendToPlayground = sendToPlayground,
+                        )
+                        AppTab.HISTORY -> HistoryScreen(
+                            historyRepository = historyRepository,
+                            clipboardVault = clipboardVault,
+                            expressionRepository = expressionRepository,
+                            totalVaultLimitMb = settings.totalVaultLimitMb,
+                            autoSaveDownloadsToFolders = settings.autoSaveDownloadsToFolders,
+                            defaultNoteExportFormat = settings.defaultNoteExportFormat,
+                            showClipboardNoteAction = settings.showClipboardNoteAction,
+                            onRequestAddImage = requestAddClipboardImage,
+                            onRequestAddFile = requestAddClipboardFile,
+                            onSendToPlayground = sendToPlayground,
+                            onPasteRichItemToPlayground = { item ->
+                                pendingRichPaste = item
+                                currentTab = AppTab.PLAYGROUND
+                            },
+                        )
+                        AppTab.SETTINGS -> SettingsScreen(
+                            settings = settings,
+                            settingsRepository = settingsRepository,
+                            updateCenter = updateCenter,
+                            historyRepository = historyRepository,
+                            clipboardVault = clipboardVault,
+                            expressionRepository = expressionRepository,
+                            isImeEnabled = imeEnabled,
+                            isImeSelected = imeSelected,
+                            hasMicPermission = hasMic,
+                            onOpenImeSettings = openImeSettings,
+                            onShowImePicker = openImePicker,
+                            onRequestMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
