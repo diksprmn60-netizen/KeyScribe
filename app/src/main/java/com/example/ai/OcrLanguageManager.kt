@@ -22,7 +22,11 @@ enum class OcrScript(val label: String, val detail: String) {
     CHINESE("Chinese", "Simplified and Traditional Chinese"),
     DEVANAGARI("Devanagari", "Hindi and other Devanagari-script text"),
     JAPANESE("Japanese", "Japanese text"),
-    KOREAN("Korean", "Korean text"),
+    KOREAN("Korean", "Korean text");
+
+    companion object {
+        fun fromStorageTag(tag: String): OcrScript = entries.firstOrNull { it.name == tag.uppercase() } ?: LATIN
+    }
 }
 
 object OcrLanguageManager {
