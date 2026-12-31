@@ -5,6 +5,10 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 ## [Unreleased]
 
 ### Fixed
+- Removed redundant nullable safe calls in voice recognizer cleanup and an unnecessary connection fallback in the media downloader.
+- Replaced deprecated directional Compose icons with their AutoMirrored equivalents.
+
+### Fixed
 - Enforce Clipboard Vault aggregate quota using actual copied URI bytes.
 - Prevent downloaded media from bypassing the configured total Vault quota.
 - Avoid evicting existing unpinned Vault entries when pinned data means the incoming item still cannot fit.
