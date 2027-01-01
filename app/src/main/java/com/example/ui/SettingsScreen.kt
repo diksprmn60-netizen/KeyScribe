@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -184,14 +185,16 @@ fun SettingsScreen(
         SettingsDeck.STORAGE -> "${settings.totalVaultLimitMb} MB · ${if (settings.autoCheckUpdates) "Auto" else "Manual"}"
     }
 
-    AnimatedContent(
-        targetState = activeDeck,
-        transitionSpec = {
-            fadeIn(animationSpec = tween(160)) togetherWith fadeOut(animationSpec = tween(120))
-        },
-        modifier = modifier.fillMaxSize(),
-        label = "settingsDeckTransition",
-    ) { deck ->
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val deckColumnCount = if (maxWidth >= 900.dp) 3 else 2
+        AnimatedContent(
+            targetState = activeDeck,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(160)) togetherWith fadeOut(animationSpec = tween(120))
+            },
+            modifier = Modifier.fillMaxSize(),
+            label = "settingsDeckTransition",
+        ) { deck ->
         if (deck == null) {
             // Calm Card-Deck Hub
             Column(
@@ -265,7 +268,7 @@ fun SettingsScreen(
                 }
 
                 // 2-column stacked Setup Decks Grid
-                val rows = SettingsDeck.entries.chunked(2)
+                val rows = SettingsDeck.entries.chunked(deckColumnCount)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     rows.forEach { rowDecks ->
                         Row(
@@ -281,7 +284,7 @@ fun SettingsScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            if (rowDecks.size == 1) {
+                            repeat(deckColumnCount - rowDecks.size) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }
@@ -484,6 +487,7 @@ fun SettingsScreen(
                 }
             }
         }
+    }
     }
 
     if (showPacksDialog && expressionRepository != null) {

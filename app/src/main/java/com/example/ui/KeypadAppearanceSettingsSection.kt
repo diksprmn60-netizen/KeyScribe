@@ -126,7 +126,7 @@ fun KeypadAppearanceSettingsSection(
             value = settings.bottomExtraGapDp,
             range = 0..32,
             unit = "dp",
-            hint = "3-button navigation is detected automatically; add lift here for gesture bar if preferred.",
+            hint = "Automatic navigation-bar spacing is applied first; add extra lift here if needed.",
             testTag = "slider_bottom_clearance",
             onValueChange = { scope.launch { settingsRepository.setBottomExtraGapDp(it) } },
         )

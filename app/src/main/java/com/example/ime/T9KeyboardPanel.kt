@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
@@ -231,27 +232,29 @@ fun T9KeyboardPanel(
             .testTag("t9_keyboard_panel"),
     ) {
         val availableWidth = maxWidth
+        val keyboardMaxWidth = adaptiveKeyboardMaxWidthDp(availableWidth.value).dp
+        val keyboardWidthFraction = settings.keyboardWidthPercent.coerceIn(80, 100) / 100f
         val keyHeight = when {
             settings.landscapeAutoAdjust && isLandscape ->
-                (settings.keyHeightDp * 0.72f).roundToInt().coerceIn(38, 46).dp
-            availableWidth >= 600.dp -> (settings.keyHeightDp + 4).coerceAtMost(66).dp
-            else -> settings.keyHeightDp.coerceIn(44, 64).dp
+                (settings.keyHeightDp * 0.72f).roundToInt().coerceIn(38, 50).dp
+            availableWidth >= 600.dp -> (settings.keyHeightDp + 4).coerceAtMost(76).dp
+            else -> settings.keyHeightDp.coerceIn(44, 72).dp
         }
-        val keyGap = settings.keyGapDp.coerceIn(2, 8).dp
+        val keyGap = settings.keyGapDp.coerceIn(2, 12).dp
         val rowGap = if (settings.landscapeAutoAdjust && isLandscape) {
-            (settings.keyRowGapDp * 0.65f).roundToInt().coerceIn(2, 6).dp
+            (settings.keyRowGapDp * 0.65f).roundToInt().coerceIn(2, 8).dp
         } else {
-            settings.keyRowGapDp.coerceIn(2, 10).dp
+            settings.keyRowGapDp.coerceIn(2, 12).dp
         }
         val bottomRowHeight = (keyHeight.value * settings.bottomRowScalePercent.coerceIn(85, 120) / 100f)
             .roundToInt()
-            .coerceIn(40, 68)
+            .coerceIn(40, 82)
             .dp
         val cornerRadius = settings.keyCornerRadiusDp.coerceIn(4, 16).dp
         val primaryFontSize = if (settings.landscapeAutoAdjust && isLandscape) {
-            (settings.keyFontSizeSp - 2).coerceIn(14, 20).sp
+            (settings.keyFontSizeSp - 2).coerceIn(14, 24).sp
         } else {
-            settings.keyFontSizeSp.coerceIn(15, 24).sp
+            settings.keyFontSizeSp.coerceIn(15, 26).sp
         }
         val fontWeight = if (settings.keyFontBold) FontWeight.Bold else FontWeight.SemiBold
 
@@ -414,11 +417,19 @@ fun T9KeyboardPanel(
         }
 
         if (effectiveWidthMode == KeyboardWidthMode.FULL || isLandscape) {
-            padContent(Modifier.fillMaxWidth())
+            padContent(
+                Modifier
+                    .widthIn(max = keyboardMaxWidth)
+                    .fillMaxWidth(keyboardWidthFraction)
+                    .align(Alignment.Center)
+            )
         } else {
             val isLeft = effectiveWidthMode == KeyboardWidthMode.ONE_HAND_LEFT
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = keyboardMaxWidth)
+                    .fillMaxWidth()
+                    .align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -430,7 +441,12 @@ fun T9KeyboardPanel(
                         modifier = Modifier.weight(0.18f),
                     )
                 }
-                padContent(Modifier.weight(0.82f))
+                Box(
+                    modifier = Modifier.weight(0.82f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    padContent(Modifier.fillMaxWidth(keyboardWidthFraction))
+                }
                 if (isLeft) {
                     OneHandRail(
                         pointingRight = false,

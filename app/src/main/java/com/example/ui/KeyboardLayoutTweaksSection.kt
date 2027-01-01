@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.HorizontalDivider
@@ -206,9 +207,17 @@ fun KeyboardLayoutTweaksSection(
             color = colors.primary,
         )
         LayoutIntSliderRow(
+            label = "Keyboard pad width",
+            value = settings.keyboardWidthPercent,
+            range = 80..100,
+            unit = "%",
+            testTag = "slider_keyboard_width",
+            onValueChange = { scope.launch { settingsRepository.setKeyboardWidthPercent(it) } },
+        )
+        LayoutIntSliderRow(
             label = "Key height",
             value = settings.keyHeightDp,
-            range = 40..62,
+            range = 40..72,
             unit = "dp",
             testTag = "slider_key_height",
             onValueChange = { scope.launch { settingsRepository.setKeyHeightDp(it) } },
@@ -224,7 +233,7 @@ fun KeyboardLayoutTweaksSection(
         LayoutIntSliderRow(
             label = "Key font size",
             value = settings.keyFontSizeSp,
-            range = 13..22,
+            range = 13..26,
             unit = "sp",
             testTag = "slider_key_font",
             onValueChange = { scope.launch { settingsRepository.setKeyFontSizeSp(it) } },
@@ -232,7 +241,7 @@ fun KeyboardLayoutTweaksSection(
         LayoutIntSliderRow(
             label = "Button horizontal gap",
             value = settings.keyGapDp,
-            range = 2..8,
+            range = 2..12,
             unit = "dp",
             testTag = "slider_key_gap",
             onValueChange = { scope.launch { settingsRepository.setKeyGapDp(it) } },
@@ -240,7 +249,7 @@ fun KeyboardLayoutTweaksSection(
         LayoutIntSliderRow(
             label = "Row vertical gap",
             value = settings.keyRowGapDp,
-            range = 2..10,
+            range = 2..12,
             unit = "dp",
             testTag = "slider_key_row_gap",
             onValueChange = { scope.launch { settingsRepository.setKeyRowGapDp(it) } },
@@ -296,6 +305,7 @@ private fun StylePresetCard(
         KeyboardStylePreset.GOOGLE -> Icons.Filled.Keyboard
         KeyboardStylePreset.IOS -> Icons.Filled.Smartphone
         KeyboardStylePreset.FLEKSY -> Icons.Filled.Speed
+        KeyboardStylePreset.LARGE_THUMB -> Icons.Filled.TouchApp
         KeyboardStylePreset.T9 -> Icons.Filled.Dialpad
         KeyboardStylePreset.CUSTOM -> Icons.Filled.ViewAgenda
     }
@@ -359,15 +369,15 @@ private fun LiveMiniKeyboardPreview(settings: KeyboardSettings) {
     val previewToolbarHeight = (settings.toolbarHeightDp.coerceIn(36, 64) * scale).dp
     val previewIconSize = (settings.toolbarIconSizeDp.coerceIn(14, 26) * 0.72f).dp
     val previewPredHeight = (settings.predictionBarHeightDp.coerceIn(28, 48) * scale).dp
-    val previewKeyHeight = (settings.keyHeightDp.coerceIn(40, 62) * scale).dp
+    val previewKeyHeight = (settings.keyHeightDp.coerceIn(40, 72) * scale).dp
     val previewBottomHeight = (
-        settings.keyHeightDp.coerceIn(40, 62) *
+        settings.keyHeightDp.coerceIn(40, 72) *
             settings.bottomRowScalePercent.coerceIn(85, 120) / 100f * scale
         ).dp
-    val previewKeyGap = (settings.keyGapDp.coerceIn(2, 8) * 0.75f).coerceAtLeast(1.5f).dp
-    val previewRowGap = (settings.keyRowGapDp.coerceIn(2, 10) * 0.75f).coerceAtLeast(1.5f).dp
+    val previewKeyGap = (settings.keyGapDp.coerceIn(2, 12) * 0.75f).coerceAtLeast(1.5f).dp
+    val previewRowGap = (settings.keyRowGapDp.coerceIn(2, 12) * 0.75f).coerceAtLeast(1.5f).dp
     val previewRadius = (settings.keyCornerRadiusDp.coerceIn(4, 16) * 0.65f).dp
-    val previewFontSize = (settings.keyFontSizeSp.coerceIn(13, 22) * 0.58f).sp
+    val previewFontSize = (settings.keyFontSizeSp.coerceIn(13, 26) * 0.58f).sp
     val keyWeight = if (settings.keyFontBold) FontWeight.Bold else FontWeight.Medium
     val keyShape = RoundedCornerShape(previewRadius)
 
@@ -440,7 +450,8 @@ private fun LiveMiniKeyboardPreview(settings: KeyboardSettings) {
         // Preview key grid (renders authentic 3x4 T9 pad when T9 preset is active)
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth(settings.keyboardWidthPercent.coerceIn(80, 100) / 100f)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(previewRowGap),
         ) {

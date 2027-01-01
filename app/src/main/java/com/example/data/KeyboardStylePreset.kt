@@ -2,7 +2,7 @@ package com.example.data
 
 /**
  * Familiar keyboard layout & sizing presets inspired by popular mobile keyboards.
- * Applying a preset updates button dimensions, spacing, roundness, toolbar height,
+ * Applying a preset updates pad width, button dimensions, spacing, roundness, toolbar height,
  * icon scale, prediction bar height, bottom row scale, and number-row default together.
  */
 enum class KeyboardStylePreset(
@@ -13,6 +13,7 @@ enum class KeyboardStylePreset(
     val keyGapDp: Int,
     val keyRowGapDp: Int,
     val keyCornerRadiusDp: Int,
+    val keyboardWidthPercent: Int,
     val toolbarHeightDp: Int,
     val toolbarIconSizeDp: Int,
     val predictionBarHeightDp: Int,
@@ -29,6 +30,7 @@ enum class KeyboardStylePreset(
         keyGapDp = 4,
         keyRowGapDp = 5,
         keyCornerRadiusDp = 10,
+        keyboardWidthPercent = 100,
         toolbarHeightDp = 48,
         toolbarIconSizeDp = 18,
         predictionBarHeightDp = 36,
@@ -45,6 +47,7 @@ enum class KeyboardStylePreset(
         keyGapDp = 5,
         keyRowGapDp = 6,
         keyCornerRadiusDp = 8,
+        keyboardWidthPercent = 100,
         toolbarHeightDp = 42,
         toolbarIconSizeDp = 18,
         predictionBarHeightDp = 34,
@@ -61,6 +64,7 @@ enum class KeyboardStylePreset(
         keyGapDp = 5,
         keyRowGapDp = 7,
         keyCornerRadiusDp = 7,
+        keyboardWidthPercent = 100,
         toolbarHeightDp = 44,
         toolbarIconSizeDp = 18,
         predictionBarHeightDp = 34,
@@ -77,6 +81,7 @@ enum class KeyboardStylePreset(
         keyGapDp = 4,
         keyRowGapDp = 9,
         keyCornerRadiusDp = 6,
+        keyboardWidthPercent = 100,
         toolbarHeightDp = 38,
         toolbarIconSizeDp = 16,
         predictionBarHeightDp = 32,
@@ -93,6 +98,7 @@ enum class KeyboardStylePreset(
         keyGapDp = 2,
         keyRowGapDp = 3,
         keyCornerRadiusDp = 12,
+        keyboardWidthPercent = 100,
         toolbarHeightDp = 40,
         toolbarIconSizeDp = 18,
         predictionBarHeightDp = 32,
@@ -100,6 +106,23 @@ enum class KeyboardStylePreset(
         showNumberRow = false,
         keyFontBold = true,
         spacebarLabel = "",
+    ),
+    LARGE_THUMB(
+        label = "Large Thumb",
+        subtitle = "Wide keyboard + taller touch targets",
+        keyHeightDp = 68,
+        keyFontSizeSp = 22,
+        keyGapDp = 5,
+        keyRowGapDp = 6,
+        keyCornerRadiusDp = 12,
+        keyboardWidthPercent = 100,
+        toolbarHeightDp = 42,
+        toolbarIconSizeDp = 18,
+        predictionBarHeightDp = 36,
+        bottomRowScalePercent = 110,
+        showNumberRow = false,
+        keyFontBold = true,
+        spacebarLabel = "KeyScribe",
     ),
     T9(
         label = "T9 Nine",
@@ -109,6 +132,7 @@ enum class KeyboardStylePreset(
         keyGapDp = 6,
         keyRowGapDp = 6,
         keyCornerRadiusDp = 12,
+        keyboardWidthPercent = 100,
         toolbarHeightDp = 42,
         toolbarIconSizeDp = 18,
         predictionBarHeightDp = 36,
@@ -125,6 +149,7 @@ enum class KeyboardStylePreset(
         keyGapDp = 4,
         keyRowGapDp = 5,
         keyCornerRadiusDp = 10,
+        keyboardWidthPercent = 100,
         toolbarHeightDp = 48,
         toolbarIconSizeDp = 18,
         predictionBarHeightDp = 36,
@@ -141,6 +166,7 @@ enum class KeyboardStylePreset(
             GOOGLE,
             IOS,
             FLEKSY,
+            LARGE_THUMB,
             T9,
         )
 
@@ -153,6 +179,7 @@ enum class KeyboardStylePreset(
             keyGapDp: Int,
             keyRowGapDp: Int,
             keyCornerRadiusDp: Int,
+            keyboardWidthPercent: Int,
             toolbarHeightDp: Int,
             toolbarIconSizeDp: Int,
             predictionBarHeightDp: Int,
@@ -163,6 +190,7 @@ enum class KeyboardStylePreset(
                 p.keyGapDp == keyGapDp &&
                 p.keyRowGapDp == keyRowGapDp &&
                 p.keyCornerRadiusDp == keyCornerRadiusDp &&
+                p.keyboardWidthPercent == keyboardWidthPercent &&
                 p.toolbarHeightDp == toolbarHeightDp &&
                 p.toolbarIconSizeDp == toolbarIconSizeDp &&
                 p.predictionBarHeightDp == predictionBarHeightDp &&

@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -49,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -327,90 +330,103 @@ private fun KeyScribeAppShell(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    when (currentTab) {
-                        AppTab.PLAYGROUND -> PlaygroundScreen(
-                            settings = settings,
-                            historyRepository = historyRepository,
-                            clipboardVault = clipboardVault,
-                            expressionRepository = expressionRepository,
-                            shortcutsRepository = shortcutsRepository,
-                            predictionEngine = predictionEngine,
-                            editorValue = editorValue,
-                            onEditorValueChange = { editorValue = it },
-                            isImeEnabled = imeEnabled,
-                            isImeSelected = imeSelected,
-                            hasMicPermission = hasMic,
-                            onOpenImeSettings = openImeSettings,
-                            onShowImePicker = openImePicker,
-                            onRequestMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                            onRequestScan = requestScan,
-                            onRequestSmartScan = requestSmartScan,
-                            onRequestCaptureScreen = requestCaptureScreen,
-                            onRequestPickPhoto = requestPickPhoto,
-                            onRequestAddClipboardImage = requestAddClipboardImage,
-                            onRequestAddClipboardFile = requestAddClipboardFile,
-                            onToggleFloatingOverlay = toggleOverlay,
-                            onSelectVoiceLanguage = { tag ->
-                                scope.launch { settingsRepository.setActiveVoiceLanguage(tag) }
-                            },
-                            onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
-                            requestedKeyboardMode = requestedKeyboardMode,
-                            onClearRequestedMode = { requestedKeyboardMode = null },
-                            pendingRichPaste = pendingRichPaste,
-                            onClearPendingRichPaste = { pendingRichPaste = null },
-                        )
-                        AppTab.STUDIO -> MathAndScanStudioScreen(
-                            historyRepository = historyRepository,
-                            onlineAiEnabled = settings.onlineAiEnabled,
-                            onEnableOnlineAi = {
-                                scope.launch { settingsRepository.setOnlineAiEnabled(true) }
-                            },
-                            onRequestDocumentScan = requestScan,
-                            onRequestSmartScan = requestSmartScan,
-                            onRequestCaptureScreen = requestCaptureScreen,
-                            incomingMathText = incomingMathText,
-                            onClearIncomingMathText = { incomingMathText = null },
-                            onSendToPlayground = sendToPlayground,
-                        )
-                        AppTab.HISTORY -> HistoryScreen(
-                            historyRepository = historyRepository,
-                            clipboardVault = clipboardVault,
-                            expressionRepository = expressionRepository,
-                            totalVaultLimitMb = settings.totalVaultLimitMb,
-                            autoSaveDownloadsToFolders = settings.autoSaveDownloadsToFolders,
-                            defaultNoteExportFormat = settings.defaultNoteExportFormat,
-                            showClipboardNoteAction = settings.showClipboardNoteAction,
-                            onRequestAddImage = requestAddClipboardImage,
-                            onRequestAddFile = requestAddClipboardFile,
-                            onSendToPlayground = sendToPlayground,
-                            onPasteRichItemToPlayground = { item ->
-                                pendingRichPaste = item
-                                currentTab = AppTab.PLAYGROUND
-                            },
-                        )
-                        AppTab.GUIDE -> GuideScreen(
-                            isImeEnabled = imeEnabled,
-                            isImeSelected = imeSelected,
-                            onOpenImeSettings = openImeSettings,
-                            onShowImePicker = openImePicker,
-                            onOpenScanner = requestScan,
-                            onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
-                        )
-                        AppTab.SETTINGS -> SettingsScreen(
-                            settings = settings,
-                            settingsRepository = settingsRepository,
-                            updateCenter = updateCenter,
-                            historyRepository = historyRepository,
-                            clipboardVault = clipboardVault,
-                            expressionRepository = expressionRepository,
-                            shortcutsRepository = shortcutsRepository,
-                            isImeEnabled = imeEnabled,
-                            isImeSelected = imeSelected,
-                            hasMicPermission = hasMic,
-                            onOpenImeSettings = openImeSettings,
-                            onShowImePicker = openImePicker,
-                            onRequestMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                        )
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 1200.dp)
+                            .fillMaxWidth()
+                            .fillMaxSize()
+                            .align(Alignment.TopCenter),
+                    ) {
+                        when (currentTab) {
+                            AppTab.PLAYGROUND -> PlaygroundScreen(
+                                settings = settings,
+                                historyRepository = historyRepository,
+                                clipboardVault = clipboardVault,
+                                expressionRepository = expressionRepository,
+                                shortcutsRepository = shortcutsRepository,
+                                predictionEngine = predictionEngine,
+                                editorValue = editorValue,
+                                onEditorValueChange = { editorValue = it },
+                                isImeEnabled = imeEnabled,
+                                isImeSelected = imeSelected,
+                                hasMicPermission = hasMic,
+                                onOpenImeSettings = openImeSettings,
+                                onShowImePicker = openImePicker,
+                                onRequestMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                                onRequestScan = requestScan,
+                                onRequestSmartScan = requestSmartScan,
+                                onRequestCaptureScreen = requestCaptureScreen,
+                                onRequestPickPhoto = requestPickPhoto,
+                                onRequestAddClipboardImage = requestAddClipboardImage,
+                                onRequestAddClipboardFile = requestAddClipboardFile,
+                                onToggleFloatingOverlay = toggleOverlay,
+                                onSelectVoiceLanguage = { tag ->
+                                    scope.launch { settingsRepository.setActiveVoiceLanguage(tag) }
+                                },
+                                onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
+                                requestedKeyboardMode = requestedKeyboardMode,
+                                onClearRequestedMode = { requestedKeyboardMode = null },
+                                pendingRichPaste = pendingRichPaste,
+                                onClearPendingRichPaste = { pendingRichPaste = null },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            AppTab.STUDIO -> MathAndScanStudioScreen(
+                                historyRepository = historyRepository,
+                                onlineAiEnabled = settings.onlineAiEnabled,
+                                onEnableOnlineAi = {
+                                    scope.launch { settingsRepository.setOnlineAiEnabled(true) }
+                                },
+                                onRequestDocumentScan = requestScan,
+                                onRequestSmartScan = requestSmartScan,
+                                onRequestCaptureScreen = requestCaptureScreen,
+                                incomingMathText = incomingMathText,
+                                onClearIncomingMathText = { incomingMathText = null },
+                                onSendToPlayground = sendToPlayground,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            AppTab.HISTORY -> HistoryScreen(
+                                historyRepository = historyRepository,
+                                clipboardVault = clipboardVault,
+                                expressionRepository = expressionRepository,
+                                totalVaultLimitMb = settings.totalVaultLimitMb,
+                                autoSaveDownloadsToFolders = settings.autoSaveDownloadsToFolders,
+                                defaultNoteExportFormat = settings.defaultNoteExportFormat,
+                                showClipboardNoteAction = settings.showClipboardNoteAction,
+                                onRequestAddImage = requestAddClipboardImage,
+                                onRequestAddFile = requestAddClipboardFile,
+                                onSendToPlayground = sendToPlayground,
+                                onPasteRichItemToPlayground = { item ->
+                                    pendingRichPaste = item
+                                    currentTab = AppTab.PLAYGROUND
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            AppTab.GUIDE -> GuideScreen(
+                                isImeEnabled = imeEnabled,
+                                isImeSelected = imeSelected,
+                                onOpenImeSettings = openImeSettings,
+                                onShowImePicker = openImePicker,
+                                onOpenScanner = requestScan,
+                                onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            AppTab.SETTINGS -> SettingsScreen(
+                                settings = settings,
+                                settingsRepository = settingsRepository,
+                                updateCenter = updateCenter,
+                                historyRepository = historyRepository,
+                                clipboardVault = clipboardVault,
+                                expressionRepository = expressionRepository,
+                                shortcutsRepository = shortcutsRepository,
+                                isImeEnabled = imeEnabled,
+                                isImeSelected = imeSelected,
+                                hasMicPermission = hasMic,
+                                onOpenImeSettings = openImeSettings,
+                                onShowImePicker = openImePicker,
+                                onRequestMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
             }

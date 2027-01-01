@@ -35,6 +35,15 @@ Do not increment product SemVer or Android `versionCode` for every CI run. Incre
 
 CI uses an ephemeral debug signing key. A debug APK from a later run may not install as an update over an earlier CI debug APK because their signatures differ; uninstall the previous CI build first. Never use the CI debug key for production release signing.
 
+## What users see in Help / About
+
+- **Product version** is the SemVer release baseline (for example, `1.1.0`).
+- **Android version code** is the numeric install/update ordering value; it is not the product version or CI run number.
+- **`-debug`** in the displayed Android version identifies a test build, not a separate stable release.
+- **Build type** (`debug` or `release`) identifies how that installed app was built. CI artifact names and `build-info.txt` provide the exact run and commit for test builds.
+
+The in-app Guide reads `versionName`, `versionCode`, and build type from Android's generated `BuildConfig`; do not maintain a second manually typed app version in UI code.
+
 ## Android versionCode rules
 
 - Every distributable APK/AAB must have a `versionCode` strictly greater than the last distributed build.

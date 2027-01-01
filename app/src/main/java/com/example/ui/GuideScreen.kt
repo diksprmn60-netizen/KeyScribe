@@ -256,17 +256,17 @@ private fun FeaturesSection() {
         ),
         GuideFeatureItem(
             title = "Multi-Clip Manager",
-            summary = "Auto-save copied text with an ON/OFF toggle, separate Pinned & Recent cards, search, and Delete with Undo.",
+            summary = "Save and search clips, export selected or all items to compatible note apps, then keep them here or remove them from KeyScribe.",
             icon = Icons.Filled.Keyboard,
         ),
         GuideFeatureItem(
             title = "Scanner-to-PDF Studio",
-            summary = "Auto edge detection, curved book de-warp, shadow removal, Magic Eraser, pen/highlighter, redaction & signatures.",
+            summary = "Capture or import photos, scan QR/barcodes, run on-device OCR, and export images or searchable PDFs with editing and redaction tools.",
             icon = Icons.Filled.DocumentScanner,
         ),
         GuideFeatureItem(
-            title = "Offline AI OCR Packs",
-            summary = "Built-in Latin print OCR plus downloadable CJK, Devanagari, and handwriting models that run locally.",
+            title = "Google On-Device OCR & Packs",
+            summary = "Supported ML Kit OCR, QR/barcode, and installed recognition packs run locally. Offline translation and a local math solver are planned.",
             icon = Icons.Filled.OfflineBolt,
         ),
         GuideFeatureItem(
@@ -594,15 +594,25 @@ private fun AppVersionCard() {
         Icon(Icons.Filled.Info, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "KeyScribe v${BuildConfig.VERSION_NAME} (Code ${BuildConfig.VERSION_CODE})",
+                text = "KeyScribe v${BuildConfig.VERSION_NAME} · Code ${BuildConfig.VERSION_CODE}",
                 fontFamily = MonoFontFamily,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.onSurface,
             )
             Text(
-                text = "Build: ${BuildConfig.BUILD_TYPE} · Offline-first privacy. Optional Gemini AI uses your own key only when enabled.",
+                text = "Product version names the release; Code orders Android updates. The -debug suffix marks a test build.",
                 style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            Text(
+                text = "Google on-device tools handle supported OCR and barcode tasks. Gemini is optional online AI and runs only when enabled.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            Text(
+                text = "Build type: ${BuildConfig.BUILD_TYPE}",
+                style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant,
             )
         }

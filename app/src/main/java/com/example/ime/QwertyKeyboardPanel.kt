@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
@@ -213,35 +214,41 @@ fun QwertyKeyboardPanel(
             .padding(horizontal = 4.dp, vertical = 3.dp)
     ) {
         val availableWidth = maxWidth
-        val autoSplitLandscape = settings.landscapeAutoAdjust && isLandscape && availableWidth >= 560.dp
-        val isSplit = (settings.layoutMode == KeyboardLayoutMode.SPLIT && availableWidth >= 520.dp) || autoSplitLandscape
+        val isSplit = shouldUseSplitKeyboardLayout(
+            layoutMode = settings.layoutMode,
+            isLandscape = isLandscape,
+            landscapeAutoAdjust = settings.landscapeAutoAdjust,
+            availableWidthDp = availableWidth.value,
+        )
+        val keyboardMaxWidth = adaptiveKeyboardMaxWidthDp(availableWidth.value).dp
         val splitGapWidth = if (availableWidth >= 680.dp) 60.dp else 44.dp
+        val keyboardWidthFraction = settings.keyboardWidthPercent.coerceIn(80, 100) / 100f
         val keyHeight = when {
             settings.landscapeAutoAdjust && isLandscape ->
-                (settings.keyHeightDp * 0.78f).roundToInt().coerceIn(34, 44).dp
-            availableWidth >= 600.dp -> (settings.keyHeightDp + 4).coerceAtMost(64).dp
-            else -> settings.keyHeightDp.coerceIn(40, 62).dp
+                (settings.keyHeightDp * 0.78f).roundToInt().coerceIn(34, 48).dp
+            availableWidth >= 600.dp -> (settings.keyHeightDp + 4).coerceAtMost(76).dp
+            else -> settings.keyHeightDp.coerceIn(40, 72).dp
         }
         val numRowHeight = if (settings.landscapeAutoAdjust && isLandscape) {
             (keyHeight.value * 0.74f).roundToInt().coerceIn(28, 34).dp
         } else {
             (keyHeight.value * 0.78f).roundToInt().coerceIn(32, 42).dp
         }
-        val keyGap = settings.keyGapDp.coerceIn(2, 8).dp
+        val keyGap = settings.keyGapDp.coerceIn(2, 12).dp
         val rowGap = if (settings.landscapeAutoAdjust && isLandscape) {
-            (settings.keyRowGapDp * 0.65f).roundToInt().coerceIn(2, 6).dp
+            (settings.keyRowGapDp * 0.65f).roundToInt().coerceIn(2, 8).dp
         } else {
-            settings.keyRowGapDp.coerceIn(2, 10).dp
+            settings.keyRowGapDp.coerceIn(2, 12).dp
         }
         val bottomRowHeight = (keyHeight.value * settings.bottomRowScalePercent.coerceIn(85, 120) / 100f)
             .roundToInt()
-            .coerceIn(34, 68)
+            .coerceIn(34, 82)
             .dp
         val cornerRadius = settings.keyCornerRadiusDp.coerceIn(4, 16).dp
         val keyFontSize = if (settings.landscapeAutoAdjust && isLandscape) {
-            (settings.keyFontSizeSp - 2).coerceIn(13, 19).sp
+            (settings.keyFontSizeSp - 2).coerceIn(13, 24).sp
         } else {
-            settings.keyFontSizeSp.coerceIn(13, 22).sp
+            settings.keyFontSizeSp.coerceIn(13, 26).sp
         }
         val numFontSize = (keyFontSize.value - 3f).coerceIn(11f, 16f).sp
         val keyFontWeight = if (settings.keyFontBold) FontWeight.Bold else FontWeight.Medium
@@ -508,11 +515,19 @@ fun QwertyKeyboardPanel(
         }
 
         if (effectiveWidthMode == KeyboardWidthMode.FULL || isLandscape) {
-            keysContent(Modifier.fillMaxWidth())
+            keysContent(
+                Modifier
+                    .widthIn(max = keyboardMaxWidth)
+                    .fillMaxWidth(keyboardWidthFraction)
+                    .align(Alignment.Center)
+            )
         } else {
             val isLeft = effectiveWidthMode == KeyboardWidthMode.ONE_HAND_LEFT
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = keyboardMaxWidth)
+                    .fillMaxWidth()
+                    .align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -524,7 +539,12 @@ fun QwertyKeyboardPanel(
                         modifier = Modifier.weight(0.18f),
                     )
                 }
-                keysContent(Modifier.weight(0.82f))
+                Box(
+                    modifier = Modifier.weight(0.82f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    keysContent(Modifier.fillMaxWidth(keyboardWidthFraction))
+                }
                 if (isLeft) {
                     OneHandRail(
                         pointingRight = false,

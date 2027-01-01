@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewQuilt
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDone
@@ -43,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -69,6 +72,7 @@ import com.example.ai.VoiceLanguageManager
 import com.example.ai.VoiceLanguageStatus
 import com.example.ai.VoicePackStatus
 import com.example.data.KeyboardSettings
+import com.example.data.ClipboardPrompterPosition
 import com.example.data.MiniWindowState
 import com.example.data.SettingsRepository
 import com.example.data.ToolVersionEntity
@@ -370,6 +374,44 @@ internal fun ToolbarAndPacksDeckPanel(
                 )
             }
 
+            Text("Toolbar order", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+            Text(
+                "Move tools to choose their left-to-right position. QWERTY remains available.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            settings.toolbarToolOrder.forEachIndexed { index, tool ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("toolbar_order_${tool.name.lowercase()}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${index + 1}. ${tool.label}",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurface,
+                    )
+                    IconButton(
+                        enabled = index > 0,
+                        onClick = {
+                            scope.launch { settingsRepository.moveToolbarTool(tool, -1) }
+                        },
+                    ) {
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move ${tool.label} left")
+                    }
+                    IconButton(
+                        enabled = index < settings.toolbarToolOrder.lastIndex,
+                        onClick = {
+                            scope.launch { settingsRepository.moveToolbarTool(tool, 1) }
+                        },
+                    ) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move ${tool.label} right")
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.size(2.dp))
             Text("Expression Tabs & Quick Access", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
             ToggleRow(
@@ -439,6 +481,24 @@ internal fun ToolbarAndPacksDeckPanel(
                 checked = settings.showClipboardPrompter,
                 onCheckedChange = { scope.launch { settingsRepository.setShowClipboardPrompter(it) } },
             )
+            if (settings.showClipboardPrompter) {
+                Text("Clipboard prompter position", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ClipboardPrompterPosition.entries.forEach { position ->
+                        OptionChip(
+                            label = position.label,
+                            selected = settings.clipboardPrompterPosition == position,
+                            onClick = {
+                                scope.launch { settingsRepository.setClipboardPrompterPosition(position) }
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
             ToggleRow(
                 title = "Clipboard History Auto-Save",
                 subtitle = "Automatically save copied text into Pinned & Recent clips (skips passwords & sensitive clips)",

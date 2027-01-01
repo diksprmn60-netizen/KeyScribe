@@ -1,6 +1,6 @@
 # Math Solver Full — Technical Design & Implementation Record
 
-Status: Phase 1 foundation plus provider-neutral adapter contract; no CAS integration is enabled.
+Status: Provider-neutral adapter contract is implemented; no CAS integration is enabled. Scanner OCR and barcode paths exist, but offline translation and math formula recognition remain planned.
 Branch: feature/math-solver-full-balanced
 Base: audit/keyscribe-remediation
 Product scope: Full mathematics coverage; Balanced APK footprint.
@@ -21,7 +21,8 @@ Product scope: Full mathematics coverage; Balanced APK footprint.
 
 - The default KeyScribe APK must work without MaxMath.
 - MaxMath is an optional, user-supplied engine integration; it is not a mandatory dependency and its native runtime must not be bundled by default.
-- Keep the offline solver interface provider-neutral: built-in lightweight operations first, optional MaxMath provider second, optional Gemini BYOK separately.
+- Keep the offline solver interface provider-neutral: a validated local CAS is authoritative for supported math, Google ML Kit / Android on-device services handle only supported perception tasks, and Gemini BYOK remains a separate optional online assistant.
+- Do not describe Google on-device services as a general math solver or a cloud backup. They may provide local OCR, barcode, or other explicitly supported on-device capabilities, but they do not replace a CAS.
 - A user who only installed the standalone MaxMath APK cannot be assumed to have an integration API. Upstream declares its EngineService as android:exported=false, so another app cannot bind to it as a public service. No supported external IPC contract was identified.
 - If a user only has the MaxMath APK, provide manual copy/paste handoff as a fallback. For direct offline integration, the user must provide the corresponding source/build outputs and comply with all upstream licenses; KeyScribe then builds a separately enabled optional provider.
 - Do not copy the MaxMath app UI or repackage its complete APK as a dependency.
@@ -47,10 +48,10 @@ A direct app-to-app integration with a separately installed MaxMath APK is not s
 
 ## 5. Architecture
 
-    Ink / typed input
+    Image / ink / typed input
           |
           v
-    Recognition candidates -> user correction
+    OCR / optional math-recognition candidates -> user correction
           |
           v
     MathInputNormalizer
@@ -59,8 +60,8 @@ A direct app-to-app integration with a separately installed MaxMath APK is not s
     MathSolverProvider interface
        |              |                 |
        v              v                 v
-    Built-in       Optional          Optional
-    operations     MaxMath engine    Gemini BYOK
+    Local CAS      Optional          Optional online
+                   MaxMath engine    Gemini BYOK
        |              |                 |
        +--------------+-----------------+
                       |
@@ -70,7 +71,7 @@ A direct app-to-app integration with a separately installed MaxMath APK is not s
                       v
             LaTeX / steps / warnings
 
-The offline CAS is authoritative for supported deterministic operations. Gemini may explain or interpret ambiguous handwriting only after explicit user action; it must not silently replace deterministic results.
+The offline CAS is authoritative for supported deterministic operations. Google on-device recognition is a task-scoped input provider, not a solver. Gemini may explain or interpret ambiguous handwriting only after explicit user action; it must not silently replace deterministic results or run when Online AI is disabled.
 
 ## 6. Recognition language
 
@@ -82,7 +83,7 @@ ML Kit documents `id` as Indonesian Latin text recognition and `id-x-gesture` as
 - Phase 2: provider-neutral adapter contract and bounded router implemented; next, validate a candidate engine's API/ABI, license closure, reproducible setup and runtime behavior. MaxMath feasibility remains blocked until source/build materials are supplied.
 - Phase 3: implement a real built-in CAS capability provider and, only if approved, an optional external engine provider behind explicit configuration.
 - Phase 4: integrate recognition correction flow and Math Studio/IME; add LaTeX rendering and explanation.
-- Phase 5: regression, physical-device, API/ABI, performance, memory, APK size and license verification; draft PR only after green CI.
+- Phase 5: add an offline translation model and scanner integration per `docs/SCANNER_IMPLEMENTATION_PLAN.md`; regression, physical-device, API/ABI, performance, memory, APK size and license verification; draft PR only after green CI.
 
 See `docs/MATH_SOLVER_ADAPTER.md` for the implemented provider contract, routing limits, failure behavior, and MIT licensing boundary.
 

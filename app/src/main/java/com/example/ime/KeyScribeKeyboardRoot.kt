@@ -84,12 +84,14 @@ import com.example.ai.HandwritingRecognizer
 import com.example.ai.KeyScribeAiRepository
 import com.example.ai.UserApiKeyStore
 import com.example.data.ClipboardVaultRepository
+import com.example.data.ClipboardPrompterPosition
 import com.example.data.HistoryRepository
 import com.example.data.HistoryType
 import com.example.data.ImeBridgeEvent
 import com.example.data.ImeEventBus
 import com.example.data.KeyboardLayoutMode
 import com.example.data.KeyboardSettings
+import com.example.data.ToolbarTool
 import com.example.text.SuggestionCandidate
 import com.example.text.SuggestionKind
 import com.example.text.TextPredictionEngine
@@ -468,221 +470,227 @@ fun KeyScribeKeyboardRoot(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            ModeToolbarItem(
-                mode = KeyboardMode.QWERTY,
-                icon = Icons.Filled.Keyboard,
-                active = activeMode == KeyboardMode.QWERTY,
-                barHeight = toolbarHeight,
-                iconSize = toolbarIconSize,
-                onClick = {
-                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                    activeMode = KeyboardMode.QWERTY
-                },
-            )
-            if (settings.showToolbarQuickPaste && !sessionInfo.isPasswordField) {
-                val hasFreshClip = clipPrompter.visibleClip(sessionInfo.isPasswordField) != null
-                ToolbarIconAction(
-                    icon = Icons.Filled.ContentPasteGo,
-                    contentDescription = "Quick paste from clipboard",
-                    tint = if (hasFreshClip) palette.accent else palette.keyText,
-                    barHeight = toolbarHeight,
-                    iconSize = toolbarIconSize,
-                    testTag = "ime_toolbar_quick_paste",
-                    onClick = { quickPasteClipboard() },
-                )
-            }
-            if (KeyboardMode.TRACKPAD.name in settings.visibleToolbarModes) {
-                ModeToolbarItem(
-                    mode = KeyboardMode.TRACKPAD,
-                    icon = Icons.Filled.Mouse,
-                    active = activeMode == KeyboardMode.TRACKPAD,
-                    barHeight = toolbarHeight,
-                    iconSize = toolbarIconSize,
-                    onClick = {
-                        haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                        activeMode = KeyboardMode.TRACKPAD
-                    },
-                )
-            }
-            if (!sessionInfo.isPasswordField) {
-                if (KeyboardMode.EMOJI.name in settings.visibleToolbarModes) {
-                    ModeToolbarItem(
-                        mode = KeyboardMode.EMOJI,
-                        icon = Icons.Filled.SentimentSatisfiedAlt,
-                        active = activeMode == KeyboardMode.EMOJI,
+            settings.toolbarToolOrder.forEach { tool ->
+                when (tool) {
+                    ToolbarTool.QWERTY -> ModeToolbarItem(
+                        mode = KeyboardMode.QWERTY,
+                        icon = Icons.Filled.Keyboard,
+                        active = activeMode == KeyboardMode.QWERTY,
                         barHeight = toolbarHeight,
                         iconSize = toolbarIconSize,
                         onClick = {
                             haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                            activeMode = KeyboardMode.EMOJI
+                            activeMode = KeyboardMode.QWERTY
                         },
                     )
-                }
-                if (KeyboardMode.HANDWRITING.name in settings.visibleToolbarModes) {
-                    ModeToolbarItem(
-                        mode = KeyboardMode.HANDWRITING,
-                        icon = Icons.Filled.Draw,
-                        active = activeMode == KeyboardMode.HANDWRITING,
-                        barHeight = toolbarHeight,
-                        iconSize = toolbarIconSize,
-                        onClick = {
-                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                            activeMode = KeyboardMode.HANDWRITING
-                        },
-                    )
-                }
-                if (KeyboardMode.MATH.name in settings.visibleToolbarModes) {
-                    ModeToolbarItem(
-                        mode = KeyboardMode.MATH,
-                        icon = Icons.Filled.Functions,
-                        active = activeMode == KeyboardMode.MATH,
-                        isMath = true,
-                        barHeight = toolbarHeight,
-                        iconSize = toolbarIconSize,
-                        onClick = {
-                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                            activeMode = KeyboardMode.MATH
-                        },
-                    )
-                }
-                if (KeyboardMode.VOICE.name in settings.visibleToolbarModes) {
-                    ModeToolbarItem(
-                        mode = KeyboardMode.VOICE,
-                        icon = Icons.Filled.Mic,
-                        active = activeMode == KeyboardMode.VOICE,
-                        barHeight = toolbarHeight,
-                        iconSize = toolbarIconSize,
-                        onClick = {
-                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                            activeMode = KeyboardMode.VOICE
-                        },
-                    )
-                }
-                if (KeyboardMode.SCAN.name in settings.visibleToolbarModes) {
-                    ModeToolbarItem(
-                        mode = KeyboardMode.SCAN,
-                        icon = Icons.Filled.DocumentScanner,
-                        active = activeMode == KeyboardMode.SCAN,
-                        barHeight = toolbarHeight,
-                        iconSize = toolbarIconSize,
-                        onClick = {
-                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                            activeMode = KeyboardMode.SCAN
-                        },
-                    )
-                }
-                if (KeyboardMode.HISTORY.name in settings.visibleToolbarModes) {
-                    ModeToolbarItem(
-                        mode = KeyboardMode.HISTORY,
-                        icon = Icons.Filled.History,
-                        active = activeMode == KeyboardMode.HISTORY,
-                        barHeight = toolbarHeight,
-                        iconSize = toolbarIconSize,
-                        onClick = {
-                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                            activeMode = KeyboardMode.HISTORY
-                        },
-                    )
-                }
-                if (settings.showToolbarCapture) {
-                    ToolbarIconAction(
-                        icon = Icons.Filled.Screenshot,
-                        contentDescription = "Capture screen",
-                        tint = palette.accentMath,
-                        barHeight = toolbarHeight,
-                        iconSize = toolbarIconSize,
-                        testTag = "ime_toolbar_capture",
-                        onClick = { controller.requestCaptureScreen() },
-                    )
-                }
-                if (settings.showToolbarCompactBar) {
-                    ToolbarIconAction(
-                        icon = Icons.Filled.ViewAgenda,
-                        contentDescription = "Compact live bar",
-                        tint = palette.keySubText,
-                        barHeight = toolbarHeight,
-                        iconSize = toolbarIconSize,
-                        testTag = "ime_toolbar_compact_bar",
-                        onClick = { manualSurface = KeyboardSurfaceMode.COMPACT_BAR },
-                    )
-                }
-                if (settings.showToolbarOverlay) {
-                    ToolbarIconAction(
-                        icon = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = "Pop out floating mini-window",
-                        tint = palette.keySubText,
-                        barHeight = toolbarHeight,
-                        iconSize = toolbarIconSize,
-                        testTag = "ime_toolbar_overlay",
-                        onClick = { controller.toggleFloatingOverlay() },
-                    )
-                }
-            }
-
-            if (settings.showToolbarCollapse) {
-                ToolbarIconAction(
-                    icon = Icons.Filled.CloseFullscreen,
-                    contentDescription = "Collapse keyboard to pill",
-                    tint = palette.keySubText,
-                    barHeight = toolbarHeight,
-                    iconSize = toolbarIconSize,
-                    testTag = "ime_toolbar_collapse",
-                    onClick = { manualSurface = KeyboardSurfaceMode.MINI_PILL },
-                )
-            }
-
-            Spacer(modifier = Modifier.width(4.dp))
-
-            if (settings.showToolbarAiBadge) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            if (settings.onlineAiEnabled) palette.accent.copy(alpha = 0.16f)
-                            else palette.keySpecial
+                    ToolbarTool.QUICK_PASTE -> if (settings.showToolbarQuickPaste && !sessionInfo.isPasswordField) {
+                        val hasFreshClip = clipPrompter.visibleClip(sessionInfo.isPasswordField) != null
+                        ToolbarIconAction(
+                            icon = Icons.Filled.ContentPasteGo,
+                            contentDescription = "Quick paste from clipboard",
+                            tint = if (hasFreshClip) palette.accent else palette.keyText,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            testTag = "ime_toolbar_quick_paste",
+                            onClick = { quickPasteClipboard() },
                         )
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = if (settings.onlineAiEnabled) "AI ON" else "OFFLINE",
-                        fontFamily = MonoFontFamily,
-                        fontSize = 9.sp,
-                        color = if (settings.onlineAiEnabled) palette.accent else palette.keySubText,
-                    )
+                    }
+                    ToolbarTool.TRACKPAD -> if (KeyboardMode.TRACKPAD.name in settings.visibleToolbarModes) {
+                        ModeToolbarItem(
+                            mode = KeyboardMode.TRACKPAD,
+                            icon = Icons.Filled.Mouse,
+                            active = activeMode == KeyboardMode.TRACKPAD,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            onClick = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.TRACKPAD
+                            },
+                        )
+                    }
+                    ToolbarTool.EMOJI -> if (!sessionInfo.isPasswordField &&
+                        KeyboardMode.EMOJI.name in settings.visibleToolbarModes
+                    ) {
+                        ModeToolbarItem(
+                            mode = KeyboardMode.EMOJI,
+                            icon = Icons.Filled.SentimentSatisfiedAlt,
+                            active = activeMode == KeyboardMode.EMOJI,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            onClick = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.EMOJI
+                            },
+                        )
+                    }
+                    ToolbarTool.HANDWRITING -> if (!sessionInfo.isPasswordField &&
+                        KeyboardMode.HANDWRITING.name in settings.visibleToolbarModes
+                    ) {
+                        ModeToolbarItem(
+                            mode = KeyboardMode.HANDWRITING,
+                            icon = Icons.Filled.Draw,
+                            active = activeMode == KeyboardMode.HANDWRITING,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            onClick = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.HANDWRITING
+                            },
+                        )
+                    }
+                    ToolbarTool.MATH -> if (!sessionInfo.isPasswordField &&
+                        KeyboardMode.MATH.name in settings.visibleToolbarModes
+                    ) {
+                        ModeToolbarItem(
+                            mode = KeyboardMode.MATH,
+                            icon = Icons.Filled.Functions,
+                            active = activeMode == KeyboardMode.MATH,
+                            isMath = true,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            onClick = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.MATH
+                            },
+                        )
+                    }
+                    ToolbarTool.VOICE -> if (!sessionInfo.isPasswordField &&
+                        KeyboardMode.VOICE.name in settings.visibleToolbarModes
+                    ) {
+                        ModeToolbarItem(
+                            mode = KeyboardMode.VOICE,
+                            icon = Icons.Filled.Mic,
+                            active = activeMode == KeyboardMode.VOICE,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            onClick = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.VOICE
+                            },
+                        )
+                    }
+                    ToolbarTool.SCAN -> if (!sessionInfo.isPasswordField &&
+                        KeyboardMode.SCAN.name in settings.visibleToolbarModes
+                    ) {
+                        ModeToolbarItem(
+                            mode = KeyboardMode.SCAN,
+                            icon = Icons.Filled.DocumentScanner,
+                            active = activeMode == KeyboardMode.SCAN,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            onClick = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.SCAN
+                            },
+                        )
+                    }
+                    ToolbarTool.HISTORY -> if (!sessionInfo.isPasswordField &&
+                        KeyboardMode.HISTORY.name in settings.visibleToolbarModes
+                    ) {
+                        ModeToolbarItem(
+                            mode = KeyboardMode.HISTORY,
+                            icon = Icons.Filled.History,
+                            active = activeMode == KeyboardMode.HISTORY,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            onClick = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.HISTORY
+                            },
+                        )
+                    }
+                    ToolbarTool.CAPTURE -> if (!sessionInfo.isPasswordField && settings.showToolbarCapture) {
+                        ToolbarIconAction(
+                            icon = Icons.Filled.Screenshot,
+                            contentDescription = "Capture screen",
+                            tint = palette.accentMath,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            testTag = "ime_toolbar_capture",
+                            onClick = { controller.requestCaptureScreen() },
+                        )
+                    }
+                    ToolbarTool.COMPACT_BAR -> if (!sessionInfo.isPasswordField && settings.showToolbarCompactBar) {
+                        ToolbarIconAction(
+                            icon = Icons.Filled.ViewAgenda,
+                            contentDescription = "Compact live bar",
+                            tint = palette.keySubText,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            testTag = "ime_toolbar_compact_bar",
+                            onClick = { manualSurface = KeyboardSurfaceMode.COMPACT_BAR },
+                        )
+                    }
+                    ToolbarTool.OVERLAY -> if (!sessionInfo.isPasswordField && settings.showToolbarOverlay) {
+                        ToolbarIconAction(
+                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Pop out floating mini-window",
+                            tint = palette.keySubText,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            testTag = "ime_toolbar_overlay",
+                            onClick = { controller.toggleFloatingOverlay() },
+                        )
+                    }
+                    ToolbarTool.COLLAPSE -> if (settings.showToolbarCollapse) {
+                        ToolbarIconAction(
+                            icon = Icons.Filled.CloseFullscreen,
+                            contentDescription = "Collapse keyboard to pill",
+                            tint = palette.keySubText,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            testTag = "ime_toolbar_collapse",
+                            onClick = { manualSurface = KeyboardSurfaceMode.MINI_PILL },
+                        )
+                    }
+                    ToolbarTool.AI_BADGE -> if (settings.showToolbarAiBadge) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (settings.onlineAiEnabled) palette.accent.copy(alpha = 0.16f)
+                                    else palette.keySpecial
+                                )
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = if (settings.onlineAiEnabled) "AI ON" else "OFFLINE",
+                                fontFamily = MonoFontFamily,
+                                fontSize = 9.sp,
+                                color = if (settings.onlineAiEnabled) palette.accent else palette.keySubText,
+                            )
+                        }
+                    }
+                    ToolbarTool.SETTINGS -> if (settings.showToolbarSettings) {
+                        ToolbarIconAction(
+                            icon = Icons.Filled.Settings,
+                            contentDescription = "Open KeyScribe Settings",
+                            tint = palette.keySubText,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            testTag = "ime_open_settings",
+                            onClick = { controller.openSettingsApp() },
+                        )
+                    }
                 }
-            }
-
-            if (settings.showToolbarSettings) {
-                ToolbarIconAction(
-                    icon = Icons.Filled.Settings,
-                    contentDescription = "Open KeyScribe Settings",
-                    tint = palette.keySubText,
-                    barHeight = toolbarHeight,
-                    iconSize = toolbarIconSize,
-                    testTag = "ime_open_settings",
-                    onClick = { controller.openSettingsApp() },
-                )
             }
         }
 
-        // Auto-appearing Mini Clipboard Prompter (hides immediately after paste or dismiss)
         val visibleClip = clipPrompter.visibleClip(sessionInfo.isPasswordField)
-        AnimatedVisibility(
-            visible = settings.showClipboardPrompter &&
-                visibleClip != null &&
-                activeMode == KeyboardMode.QWERTY,
-        ) {
-            visibleClip?.let { snap ->
-                ClipboardMiniPrompterBar(
-                    snapshot = snap,
-                    barHeight = settings.predictionBarHeightDp.coerceIn(32, 46).dp,
-                    onPaste = { quickPasteClipboard() },
-                    onDismiss = {
-                        haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                        clipPrompter.dismiss(snap.signature)
-                    },
-                )
-            }
+        val showPrompter = settings.showClipboardPrompter &&
+            visibleClip != null &&
+            activeMode == KeyboardMode.QWERTY
+        if (settings.clipboardPrompterPosition == ClipboardPrompterPosition.BELOW_TOOLBAR) {
+            ClipboardPrompterSlot(
+                snapshot = visibleClip,
+                visible = showPrompter,
+                barHeight = settings.predictionBarHeightDp.coerceIn(32, 46).dp,
+                onPaste = { quickPasteClipboard() },
+                onDismiss = { signature ->
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    clipPrompter.dismiss(signature)
+                },
+            )
         }
 
         // Offline Text Prediction & Smart Shortcut Expansion Strip
@@ -739,6 +747,19 @@ fun KeyScribeKeyboardRoot(
                 onOpenAll = {
                     haptics.perform(KeyHapticCategory.ACTIONS, settings)
                     activeMode = KeyboardMode.EMOJI
+                },
+            )
+        }
+
+        if (settings.clipboardPrompterPosition == ClipboardPrompterPosition.ABOVE_KEYS) {
+            ClipboardPrompterSlot(
+                snapshot = visibleClip,
+                visible = showPrompter,
+                barHeight = settings.predictionBarHeightDp.coerceIn(32, 46).dp,
+                onPaste = { quickPasteClipboard() },
+                onDismiss = { signature ->
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    clipPrompter.dismiss(signature)
                 },
             )
         }
@@ -913,6 +934,26 @@ private fun SuggestionPredictionBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ClipboardPrompterSlot(
+    snapshot: ClipboardSnapshot?,
+    visible: Boolean,
+    barHeight: Dp,
+    onPaste: () -> Unit,
+    onDismiss: (String) -> Unit,
+) {
+    AnimatedVisibility(visible = visible) {
+        snapshot?.let { clip ->
+            ClipboardMiniPrompterBar(
+                snapshot = clip,
+                barHeight = barHeight,
+                onPaste = onPaste,
+                onDismiss = { onDismiss(clip.signature) },
+            )
         }
     }
 }

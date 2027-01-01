@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -53,6 +55,8 @@ import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -100,6 +104,7 @@ import com.example.media.DirectMediaDownloader
 import com.example.media.MediaDownloadState
 import com.example.media.MediaFolderOrganizer
 import com.example.media.MediaStickerConverter
+import com.example.media.NoteAppExporter
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.Job
@@ -156,10 +161,21 @@ fun HistoryScreen(
     var urlDraft by remember { mutableStateOf("") }
     var clipNotice by remember { mutableStateOf<String?>(null) }
     var deletedUndoItem by remember { mutableStateOf<ClipboardItemEntity?>(null) }
+    var isSelectingClips by remember { mutableStateOf(false) }
+    var selectedClipIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var pendingExportItems by remember { mutableStateOf<List<ClipboardItemEntity>?>(null) }
+    var showExportCleanupChoice by remember { mutableStateOf(false) }
 
     var packPickerRequest by remember { mutableStateOf<Pair<ClipboardItemEntity, ExpressionCategory>?>(null) }
     var noteExportItem by remember { mutableStateOf<ClipboardItemEntity?>(null) }
     var removeConfirmItem by remember { mutableStateOf<ClipboardItemEntity?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (!pendingExportItems.isNullOrEmpty()) {
+            showExportCleanupChoice = true
+        }
+    }
 
     val availableMonths = remember(allClips) {
         allClips.mapNotNull { it.monthBucket.takeIf(String::isNotBlank) }.distinct().sortedDescending()
@@ -212,6 +228,56 @@ fun HistoryScreen(
                     entry.content.lowercase().contains(q) ||
                     entry.secondaryText.lowercase().contains(q)
                 matchesType && matchesQuery
+            }
+        }
+    }
+
+    val selectedClipboardItems = allClips.filter { it.id in selectedClipIds }
+
+    fun exportClipboardItems(items: List<ClipboardItemEntity>) {
+        NoteAppExporter.createClipboardShareIntent(
+            context = context,
+            title = "Send clipboard items to a note app",
+            items = items,
+            clipboardVault = clipboardVault,
+        ).onSuccess { chooser ->
+            pendingExportItems = items.distinctBy { it.id }
+            exportLauncher.launch(chooser)
+        }.onFailure { error ->
+            clipNotice = "Export failed: ${error.localizedMessage ?: "selected items could not be shared."}"
+        }
+    }
+
+    fun cancelClipSelection() {
+        selectedClipIds = emptySet()
+        isSelectingClips = false
+    }
+
+    fun keepExportedItems() {
+        showExportCleanupChoice = false
+        pendingExportItems = null
+        cancelClipSelection()
+    }
+
+    fun removeExportedItems() {
+        val items = pendingExportItems ?: return
+        scope.launch {
+            var removedCount = 0
+            try {
+                items.forEach { item ->
+                    clipboardVault.delete(item)
+                    removedCount++
+                }
+                clipNotice = "Removed $removedCount item(s) from KeyScribe. Saved folder copies remain."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                clipNotice = "Cleanup removed $removedCount of ${items.size} item(s): ${e.localizedMessage ?: "storage error"}"
+            } finally {
+                showExportCleanupChoice = false
+                pendingExportItems = null
+                selectedClipIds = emptySet()
+                isSelectingClips = false
             }
         }
     }
@@ -316,7 +382,13 @@ fun HistoryScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (selected) colors.surface else colors.surfaceVariant)
-                        .clickable { activeTab = tab }
+                        .clickable {
+                            activeTab = tab
+                            if (tab != VaultTab.CLIPBOARD) {
+                                isSelectingClips = false
+                                selectedClipIds = emptySet()
+                            }
+                        }
                         .testTag("vault_tab_${tab.name.lowercase()}"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -342,6 +414,67 @@ fun HistoryScreen(
                 .fillMaxWidth()
                 .testTag("history_search_input"),
         )
+
+        if (activeTab == VaultTab.CLIPBOARD) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isSelectingClips) {
+                    Text(
+                        text = "${selectedClipboardItems.size} selected",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    val allSelected = allClips.isNotEmpty() && allClips.all { it.id in selectedClipIds }
+                    TextButton(
+                        onClick = {
+                            selectedClipIds = if (allSelected) {
+                                emptySet()
+                            } else {
+                                allClips.mapTo(mutableSetOf()) { it.id }
+                            }
+                        },
+                        modifier = Modifier.testTag("clips_select_all"),
+                    ) {
+                        Text(if (allSelected) "Deselect all" else "Select all")
+                    }
+                    TextButton(onClick = ::cancelClipSelection, modifier = Modifier.testTag("clips_cancel_select")) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = { exportClipboardItems(selectedClipboardItems) },
+                        enabled = selectedClipboardItems.isNotEmpty(),
+                        modifier = Modifier.testTag("clips_export_selected"),
+                    ) {
+                        Text("Export selected")
+                    }
+                } else {
+                    Text(
+                        text = "${allClips.size} clipboard item(s)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    TextButton(
+                        onClick = { isSelectingClips = true },
+                        enabled = allClips.isNotEmpty(),
+                        modifier = Modifier.testTag("clips_select_items"),
+                    ) {
+                        Text("Select")
+                    }
+                    Button(
+                        onClick = { exportClipboardItems(allClips) },
+                        enabled = allClips.isNotEmpty(),
+                        modifier = Modifier.testTag("clips_export_all"),
+                    ) {
+                        Text("Export all")
+                    }
+                }
+            }
+        }
 
         if (activeTab == VaultTab.CLIPBOARD) {
             // Direct Media Link Downloader Bar
@@ -655,6 +788,15 @@ fun HistoryScreen(
                             items(itemsInFolder, key = { it.id }) { item ->
                                 ClipboardVaultCard(
                                     item = item,
+                                    selectionMode = isSelectingClips,
+                                    isSelected = item.id in selectedClipIds,
+                                    onToggleSelection = {
+                                        selectedClipIds = if (item.id in selectedClipIds) {
+                                            selectedClipIds - item.id
+                                        } else {
+                                            selectedClipIds + item.id
+                                        }
+                                    },
                                     canAddToPacks = expressionRepository != null,
                                     showNoteAction = showClipboardNoteAction,
                                     onPaste = { onPasteRichItemToPlayground(item) },
@@ -685,6 +827,15 @@ fun HistoryScreen(
                         items(filteredClips, key = { it.id }) { item ->
                             ClipboardVaultCard(
                                 item = item,
+                                selectionMode = isSelectingClips,
+                                isSelected = item.id in selectedClipIds,
+                                onToggleSelection = {
+                                    selectedClipIds = if (item.id in selectedClipIds) {
+                                        selectedClipIds - item.id
+                                    } else {
+                                        selectedClipIds + item.id
+                                    }
+                                },
                                 canAddToPacks = expressionRepository != null,
                                 showNoteAction = showClipboardNoteAction,
                                 onPaste = { onPasteRichItemToPlayground(item) },
@@ -865,6 +1016,36 @@ fun HistoryScreen(
         }
     }
 
+    if (showExportCleanupChoice && !pendingExportItems.isNullOrEmpty()) {
+        val exportCount = pendingExportItems?.size ?: 0
+        AlertDialog(
+            onDismissRequest = ::keepExportedItems,
+            title = { Text("Choose what to do with these clips") },
+            text = {
+                Text(
+                    "The share sheet closed. Keep the $exportCount original item(s) in KeyScribe, " +
+                        "or remove them from KeyScribe? Any saved folder copies will remain."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = ::keepExportedItems,
+                    modifier = Modifier.testTag("clips_keep_after_export"),
+                ) {
+                    Text("Keep in KeyScribe")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = ::removeExportedItems,
+                    modifier = Modifier.testTag("clips_remove_after_export"),
+                ) {
+                    Text("Remove from KeyScribe", color = colors.error)
+                }
+            },
+        )
+    }
+
     noteExportItem?.let { item ->
         SaveToNoteAppDialog(
             item = item,
@@ -904,6 +1085,9 @@ fun HistoryScreen(
 @Composable
 private fun ClipboardVaultCard(
     item: ClipboardItemEntity,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    onToggleSelection: () -> Unit,
     canAddToPacks: Boolean,
     showNoteAction: Boolean,
     onPaste: () -> Unit,
@@ -941,7 +1125,9 @@ private fun ClipboardVaultCard(
                 color = if (item.isPinned) colors.secondary else colors.outlineVariant,
                 shape = RoundedCornerShape(16.dp),
             )
-            .clickable(onClick = onPaste)
+            .clickable {
+                if (selectionMode) onToggleSelection() else onPaste()
+            }
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -949,6 +1135,13 @@ private fun ClipboardVaultCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (selectionMode) {
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = { onToggleSelection() },
+                    modifier = Modifier.testTag("clip_select_${item.id}"),
+                )
+            }
             Box(
                 modifier = Modifier
                     .size(56.dp)

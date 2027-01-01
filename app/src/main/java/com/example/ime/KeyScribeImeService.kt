@@ -496,9 +496,7 @@ class KeyScribeImeService : InputMethodService() {
         ViewCompat.setOnApplyWindowInsetsListener(composeView) { _, insets ->
             val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             val tappableBottom = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
-            // 3-button / 2-button navigation bar reports tappableElement > 0 -> keep keyboard ABOVE buttons.
-            // Gesture navigation bar reports tappableElement == 0 -> anchor flush to bottom edge of screen.
-            val nextPad = if (tappableBottom > 0) navBottom else 0
+            val nextPad = resolveImeBottomInsetPx(navBottom, tappableBottom)
             if (nextPad != bottomNavPaddingPx) {
                 bottomNavPaddingPx = nextPad
             }

@@ -4,6 +4,12 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 
 ## [Unreleased]
 
+### Changed
+- Clarified the scanner's implemented offline OCR/barcode capabilities versus planned offline translation and math solving in the README and Guide / About screen.
+- Documented that Google on-device components are task-specific local providers and Gemini is an explicitly enabled optional online assistant.
+- Expanded user-facing version semantics for product version, Android version code, debug builds, and CI traceability.
+- Added bulk clipboard export to Android note apps with selection/all-items actions and an explicit keep-or-remove choice after the share sheet closes.
+
 ### Pending
 - **Lectio & Lectio Web PWA compatibility**: align file naming, database schema, and folder structure once the Lectio specification is supplied.
 

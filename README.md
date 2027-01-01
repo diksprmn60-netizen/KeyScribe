@@ -11,25 +11,29 @@ KeyScribe is a native Android keyboard / Input Method Editor (IME) and offline-f
 - **Android `versionCode`**: `2`
 - **CI artifact naming**: `KeyScribe-v1.1.0-debug+ci.<run>-<sha>.apk` + `build-info.txt`
 
-The canonical version lives in root [VERSION](VERSION) and must match `versionName` in `app/build.gradle.kts` (`bash scripts/verify-version.sh`).
+The canonical version lives in root [VERSION](VERSION) and must match `versionName` in `app/build.gradle.kts` (`bash scripts/verify-version.sh`). In Help / About, the product version names the release baseline, `versionCode` orders Android updates, and `-debug` marks a test build.
 
 ## Progress & implemented features
 
 ### Keyboard & Personalization
 - **Deck-based Settings Hub**: 8 calm, focused setup decks (`Setup & Privacy`, `Layout & Style`, `Themes & Width`, `Typing & AI`, `Haptics`, `Toolbar & Packs`, `Voice & Mini`, `Storage & Updates`).
-- **Layout Presets & T9**: Resize keys and toolbars; switch between Google, Samsung, iOS, Fleksy, and **T9 nine-key** presets.
-- **Quick Paste & Mini Prompter**: Toolbar Quick Paste action plus a temporary clipboard preview pill that disappears after pasting.
-- **Gboard-Style Clipboard Manager**: Auto-save copied text with an **ON/OFF toggle**, separate **Pinned** and **Recent** 2-column snippet grids, live search, Clear Unpinned confirmation, Delete with Undo, duplicate bumping, and automatic password/incognito/sensitive-clip skipping.
-- **Optional Gemini AI (BYOK)**: Users can optionally paste their own Gemini API key (with visibility toggle and security disclaimer) instead of supplying `google-services.json`.
+- **Layout Presets & T9**: Resize the keyboard pad and keys, including a **Large Thumb** preset; reorder toolbar tools and switch between Google, Samsung, iOS, Fleksy, and **T9 nine-key** presets.
+- **Phone & Tablet Layouts**: The app uses a navigation rail on wider windows, a three-column Settings hub on tablet-sized windows, and adaptive split keyboard rows on wide touch layouts. Extra-wide keyboards are centered and capped; a connected physical keyboard keeps KeyScribe's quick-action mini pill available by default.
+- **Quick Paste & Mini Prompter**: Reposition the temporary clipboard preview bar and keep the Quick Paste action wherever it fits in the toolbar order.
+- **Gboard-Style Clipboard Manager**: Auto-save copied text with an **ON/OFF toggle**, separate **Pinned** and **Recent** 2-column snippet grids, live search, bulk export of selected/all clips through Android sharing, keep-or-remove cleanup choice, Clear Unpinned confirmation, Delete with Undo, duplicate bumping, and automatic password/incognito/sensitive-clip skipping.
+- **Google on-device backup**: Google ML Kit and supported Android on-device services handle local OCR, QR/barcode, and installed recognition packs. These are task-specific offline tools, not a Google Cloud AI provider or general-purpose solver.
+- **Optional Gemini AI (BYOK)**: Gemini is a user-invoked online assistant for supported tasks. It is not required for offline keyboard or scanner basics; the planned translation and local math providers stay primary, with Gemini secondary and only used when Online AI is enabled.
 
 ### Pro Scanner-to-PDF & Offline AI OCR
 - **Capture & Cleanup**: Edge detection, 4-corner perspective crop, curved book-page de-warp, shadow removal & B&W filters, and a **Magic Eraser** brush with Undo/Redo/Clear.
 - **Offline AI OCR & Handwriting Packs**: Built-in offline Latin print OCR plus downloadable Play Services script packs (Chinese, Japanese, Korean, Devanagari) and downloadable ML Kit Digital Ink handwriting models.
+- **Scanner status**: Photo/image capture, local OCR, QR/barcode scanning, and searchable PDF text layers are implemented. Offline Indonesian/English translation and an integrated local math solver are planned; handwritten formula-to-LaTeX recognition needs a separate math-specific recognizer.
 - **Editing, Markup & Security**: Pen, translucent Highlighter, **permanent Redaction Box** (removes pixels and intersecting OCR text from exports), reusable **Drawable Signature Stamp**, **AES-128-CBC** password-locked searchable PDFs (`3 Tr` invisible text layer), and optional **AES-256-GCM** encrypted on-device scan vault.
 - **Smart Export & Cloud Routing**: Auto-suggested filenames (dates, invoice/ref numbers, headings) with category tags, watermark-free export to **PDF, DOCX, TXT, and JPG** with compression presets & live size estimates, and one-tap **Share / Cloud** & **Save As** (SAF) routing.
 
 ### In-App Guide & Companion Apps
 - **Guide tab (`Guide`)**: Illustrated overview of KeyScribe features, step-by-step how-to walkthroughs, live version info, and companion app details for **Lectio** and **Lectio Web PWA**.
+- **Offline scanner roadmap**: See [Scanner implementation plan](docs/SCANNER_IMPLEMENTATION_PLAN.md) for the planned translation and offline math pipeline, and [Math Solver design](docs/MATH_SOLVER_DESIGN.md) for solver provider status.
 
 ### Pending / Next Up
 - **Lectio & Lectio Web PWA Data Compatibility (Pending)**: Align KeyScribe's file naming pattern, database schema, and folder structure with **Lectio** and **Lectio Web PWA** so exported/saved items can be read directly as native Lectio data. *(Waiting on exact Lectio schema, naming, and folder specification.)*

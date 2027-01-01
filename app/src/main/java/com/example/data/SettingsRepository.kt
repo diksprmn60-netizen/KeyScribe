@@ -54,6 +54,7 @@ data class KeyboardSettings(
     val themePreset: KeyboardThemePreset = KeyboardThemePreset.OBSIDIAN,
     val stylePreset: KeyboardStylePreset = KeyboardStylePreset.KEYSCRIBE,
     val keyboardWidthMode: KeyboardWidthMode = KeyboardWidthMode.FULL,
+    val keyboardWidthPercent: Int = 100,
     val keyHeightDp: Int = 48,
     val keyFontSizeSp: Int = 18,
     val keyGapDp: Int = 4,
@@ -111,6 +112,8 @@ data class KeyboardSettings(
     val showToolbarSettings: Boolean = true,
     val showToolbarQuickPaste: Boolean = true,
     val showClipboardPrompter: Boolean = true,
+    val clipboardPrompterPosition: ClipboardPrompterPosition = ClipboardPrompterPosition.BELOW_TOOLBAR,
+    val toolbarToolOrder: List<ToolbarTool> = ToolbarToolOrder.DEFAULT,
     val clipboardHistoryEnabled: Boolean = true,
     val selectedOcrScript: String = "LATIN",
     val encryptScansOnDevice: Boolean = false,
@@ -148,6 +151,7 @@ class SettingsRepository(private val context: Context) {
         val THEME_PRESET = stringPreferencesKey("theme_preset")
         val STYLE_PRESET = stringPreferencesKey("style_preset")
         val WIDTH_MODE = stringPreferencesKey("keyboard_width_mode")
+        val KEYBOARD_WIDTH_PCT = intPreferencesKey("keyboard_width_percent")
         val KEY_HEIGHT_DP = intPreferencesKey("key_height_dp")
         val KEY_FONT_SP = intPreferencesKey("key_font_size_sp")
         val KEY_GAP_DP = intPreferencesKey("key_gap_dp")
@@ -193,6 +197,7 @@ class SettingsRepository(private val context: Context) {
         val OVERLAY_X_FRAC = floatPreferencesKey("overlay_x_fraction")
         val OVERLAY_Y_FRAC = floatPreferencesKey("overlay_y_fraction")
         val VISIBLE_TOOLBAR_MODES = stringSetPreferencesKey("visible_toolbar_modes")
+        val TOOLBAR_TOOL_ORDER = stringPreferencesKey("toolbar_tool_order")
         val ENABLED_EXPRESSION_TABS = stringSetPreferencesKey("enabled_expression_tabs")
         val SHOW_EMOJI_KEY_QWERTY = booleanPreferencesKey("show_emoji_key_qwerty")
         val SHOW_RECENT_QUICK_BAR = booleanPreferencesKey("show_recent_quick_bar")
@@ -204,6 +209,7 @@ class SettingsRepository(private val context: Context) {
         val SHOW_TOOLBAR_SETTINGS = booleanPreferencesKey("show_toolbar_settings")
         val SHOW_TOOLBAR_QUICK_PASTE = booleanPreferencesKey("show_toolbar_quick_paste")
         val SHOW_CLIPBOARD_PROMPTER = booleanPreferencesKey("show_clipboard_prompter")
+        val CLIPBOARD_PROMPTER_POSITION = stringPreferencesKey("clipboard_prompter_position")
         val CLIPBOARD_HISTORY_ENABLED = booleanPreferencesKey("clipboard_history_enabled")
         val SELECTED_OCR_SCRIPT = stringPreferencesKey("selected_ocr_script")
         val ENCRYPT_SCANS_ON_DEVICE = booleanPreferencesKey("encrypt_scans_on_device")
@@ -245,10 +251,11 @@ class SettingsRepository(private val context: Context) {
                 keyboardWidthMode = prefs[Keys.WIDTH_MODE]?.let { name ->
                     KeyboardWidthMode.entries.find { it.name == name }
                 } ?: KeyboardWidthMode.FULL,
-                keyHeightDp = (prefs[Keys.KEY_HEIGHT_DP] ?: 48).coerceIn(40, 62),
-                keyFontSizeSp = (prefs[Keys.KEY_FONT_SP] ?: 18).coerceIn(13, 22),
-                keyGapDp = (prefs[Keys.KEY_GAP_DP] ?: 4).coerceIn(2, 8),
-                keyRowGapDp = (prefs[Keys.KEY_ROW_GAP_DP] ?: 5).coerceIn(2, 10),
+                keyboardWidthPercent = (prefs[Keys.KEYBOARD_WIDTH_PCT] ?: 100).coerceIn(80, 100),
+                keyHeightDp = (prefs[Keys.KEY_HEIGHT_DP] ?: 48).coerceIn(40, 72),
+                keyFontSizeSp = (prefs[Keys.KEY_FONT_SP] ?: 18).coerceIn(13, 26),
+                keyGapDp = (prefs[Keys.KEY_GAP_DP] ?: 4).coerceIn(2, 12),
+                keyRowGapDp = (prefs[Keys.KEY_ROW_GAP_DP] ?: 5).coerceIn(2, 12),
                 keyCornerRadiusDp = (prefs[Keys.KEY_CORNER_DP] ?: 10).coerceIn(4, 16),
                 toolbarHeightDp = (prefs[Keys.TOOLBAR_HEIGHT_DP] ?: 48).coerceIn(36, 64),
                 toolbarIconSizeDp = (prefs[Keys.TOOLBAR_ICON_DP] ?: 18).coerceIn(14, 26),
@@ -294,6 +301,7 @@ class SettingsRepository(private val context: Context) {
                 overlayXFraction = (prefs[Keys.OVERLAY_X_FRAC] ?: 0.92f).coerceIn(0f, 1f),
                 overlayYFraction = (prefs[Keys.OVERLAY_Y_FRAC] ?: 0.25f).coerceIn(0.05f, 0.9f),
                 visibleToolbarModes = prefs[Keys.VISIBLE_TOOLBAR_MODES] ?: DEFAULT_VISIBLE_TOOLBAR_MODES,
+                toolbarToolOrder = ToolbarToolOrder.decode(prefs[Keys.TOOLBAR_TOOL_ORDER]),
                 enabledExpressionTabs = prefs[Keys.ENABLED_EXPRESSION_TABS]
                     ?.takeIf { it.isNotEmpty() }
                     ?: DEFAULT_EXPRESSION_TABS,
@@ -307,6 +315,9 @@ class SettingsRepository(private val context: Context) {
                 showToolbarSettings = prefs[Keys.SHOW_TOOLBAR_SETTINGS] ?: true,
                 showToolbarQuickPaste = prefs[Keys.SHOW_TOOLBAR_QUICK_PASTE] ?: true,
                 showClipboardPrompter = prefs[Keys.SHOW_CLIPBOARD_PROMPTER] ?: true,
+                clipboardPrompterPosition = prefs[Keys.CLIPBOARD_PROMPTER_POSITION]?.let { name ->
+                    ClipboardPrompterPosition.entries.find { it.name == name }
+                } ?: ClipboardPrompterPosition.BELOW_TOOLBAR,
                 clipboardHistoryEnabled = prefs[Keys.CLIPBOARD_HISTORY_ENABLED] ?: true,
                 selectedOcrScript = prefs[Keys.SELECTED_OCR_SCRIPT] ?: "LATIN",
                 encryptScansOnDevice = prefs[Keys.ENCRYPT_SCANS_ON_DEVICE] ?: false,
@@ -348,6 +359,13 @@ class SettingsRepository(private val context: Context) {
         context.keyScribeDataStore.edit { it[Keys.WIDTH_MODE] = mode.name }
     }
 
+    suspend fun setKeyboardWidthPercent(value: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.KEYBOARD_WIDTH_PCT] = value.coerceIn(80, 100)
+            it[Keys.STYLE_PRESET] = inferStylePreset(it).name
+        }
+    }
+
     private fun inferStylePreset(prefs: androidx.datastore.preferences.core.MutablePreferences): KeyboardStylePreset =
         KeyboardStylePreset.infer(
             keyHeightDp = prefs[Keys.KEY_HEIGHT_DP] ?: 48,
@@ -359,12 +377,14 @@ class SettingsRepository(private val context: Context) {
             toolbarIconSizeDp = prefs[Keys.TOOLBAR_ICON_DP] ?: 18,
             predictionBarHeightDp = prefs[Keys.PREDICTION_BAR_HEIGHT_DP] ?: 36,
             bottomRowScalePercent = prefs[Keys.BOTTOM_ROW_SCALE_PCT] ?: 100,
+            keyboardWidthPercent = prefs[Keys.KEYBOARD_WIDTH_PCT] ?: 100,
         )
 
     suspend fun applyStylePreset(preset: KeyboardStylePreset) {
         if (preset == KeyboardStylePreset.CUSTOM) return
         context.keyScribeDataStore.edit {
             it[Keys.STYLE_PRESET] = preset.name
+            it[Keys.KEYBOARD_WIDTH_PCT] = preset.keyboardWidthPercent
             it[Keys.KEY_HEIGHT_DP] = preset.keyHeightDp
             it[Keys.KEY_FONT_SP] = preset.keyFontSizeSp
             it[Keys.KEY_GAP_DP] = preset.keyGapDp
@@ -381,28 +401,28 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setKeyHeightDp(value: Int) {
         context.keyScribeDataStore.edit {
-            it[Keys.KEY_HEIGHT_DP] = value.coerceIn(40, 62)
+            it[Keys.KEY_HEIGHT_DP] = value.coerceIn(40, 72)
             it[Keys.STYLE_PRESET] = inferStylePreset(it).name
         }
     }
 
     suspend fun setKeyFontSizeSp(value: Int) {
         context.keyScribeDataStore.edit {
-            it[Keys.KEY_FONT_SP] = value.coerceIn(13, 22)
+            it[Keys.KEY_FONT_SP] = value.coerceIn(13, 26)
             it[Keys.STYLE_PRESET] = inferStylePreset(it).name
         }
     }
 
     suspend fun setKeyGapDp(value: Int) {
         context.keyScribeDataStore.edit {
-            it[Keys.KEY_GAP_DP] = value.coerceIn(2, 8)
+            it[Keys.KEY_GAP_DP] = value.coerceIn(2, 12)
             it[Keys.STYLE_PRESET] = inferStylePreset(it).name
         }
     }
 
     suspend fun setKeyRowGapDp(value: Int) {
         context.keyScribeDataStore.edit {
-            it[Keys.KEY_ROW_GAP_DP] = value.coerceIn(2, 10)
+            it[Keys.KEY_ROW_GAP_DP] = value.coerceIn(2, 12)
             it[Keys.STYLE_PRESET] = inferStylePreset(it).name
         }
     }
@@ -467,6 +487,7 @@ class SettingsRepository(private val context: Context) {
             val d = KeyboardStylePreset.KEYSCRIBE
             it[Keys.WIDTH_MODE] = KeyboardWidthMode.FULL.name
             it[Keys.STYLE_PRESET] = d.name
+            it[Keys.KEYBOARD_WIDTH_PCT] = d.keyboardWidthPercent
             it[Keys.KEY_HEIGHT_DP] = d.keyHeightDp
             it[Keys.KEY_FONT_SP] = d.keyFontSizeSp
             it[Keys.KEY_GAP_DP] = d.keyGapDp
@@ -656,6 +677,14 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun moveToolbarTool(tool: ToolbarTool, delta: Int) {
+        context.keyScribeDataStore.edit { prefs ->
+            val current = ToolbarToolOrder.decode(prefs[Keys.TOOLBAR_TOOL_ORDER])
+            val reordered = ToolbarToolOrder.move(current, tool, delta)
+            prefs[Keys.TOOLBAR_TOOL_ORDER] = reordered.joinToString(",") { it.name }
+        }
+    }
+
     suspend fun setExpressionTabEnabled(tabKey: String, enabled: Boolean) {
         context.keyScribeDataStore.edit { prefs ->
             val current = (prefs[Keys.ENABLED_EXPRESSION_TABS] ?: DEFAULT_EXPRESSION_TABS).toMutableSet()
@@ -706,6 +735,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setShowClipboardPrompter(enabled: Boolean) {
         context.keyScribeDataStore.edit { it[Keys.SHOW_CLIPBOARD_PROMPTER] = enabled }
+    }
+
+    suspend fun setClipboardPrompterPosition(position: ClipboardPrompterPosition) {
+        context.keyScribeDataStore.edit { it[Keys.CLIPBOARD_PROMPTER_POSITION] = position.name }
     }
 
     suspend fun setClipboardHistoryEnabled(enabled: Boolean) {

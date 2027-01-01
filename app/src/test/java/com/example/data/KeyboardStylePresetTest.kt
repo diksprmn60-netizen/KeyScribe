@@ -7,13 +7,14 @@ import org.junit.Test
 class KeyboardStylePresetTest {
 
     @Test
-    fun selectablePresets_containsExpectedSixStyles() {
+    fun selectablePresets_containsExpectedSevenStyles() {
         val expected = listOf(
             KeyboardStylePreset.KEYSCRIBE,
             KeyboardStylePreset.SAMSUNG,
             KeyboardStylePreset.GOOGLE,
             KeyboardStylePreset.IOS,
             KeyboardStylePreset.FLEKSY,
+            KeyboardStylePreset.LARGE_THUMB,
             KeyboardStylePreset.T9,
         )
         assertEquals(expected, KeyboardStylePreset.SELECTABLE_PRESETS)
@@ -28,6 +29,7 @@ class KeyboardStylePresetTest {
                 keyGapDp = preset.keyGapDp,
                 keyRowGapDp = preset.keyRowGapDp,
                 keyCornerRadiusDp = preset.keyCornerRadiusDp,
+                keyboardWidthPercent = preset.keyboardWidthPercent,
                 toolbarHeightDp = preset.toolbarHeightDp,
                 toolbarIconSizeDp = preset.toolbarIconSizeDp,
                 predictionBarHeightDp = preset.predictionBarHeightDp,
@@ -48,6 +50,7 @@ class KeyboardStylePresetTest {
                 keyGapDp = base.keyGapDp,
                 keyRowGapDp = base.keyRowGapDp,
                 keyCornerRadiusDp = base.keyCornerRadiusDp,
+                keyboardWidthPercent = base.keyboardWidthPercent,
                 toolbarHeightDp = base.toolbarHeightDp,
                 toolbarIconSizeDp = base.toolbarIconSizeDp,
                 predictionBarHeightDp = base.predictionBarHeightDp,
@@ -62,6 +65,7 @@ class KeyboardStylePresetTest {
                 keyGapDp = base.keyGapDp,
                 keyRowGapDp = base.keyRowGapDp,
                 keyCornerRadiusDp = base.keyCornerRadiusDp,
+                keyboardWidthPercent = base.keyboardWidthPercent,
                 toolbarHeightDp = base.toolbarHeightDp - 2,
                 toolbarIconSizeDp = base.toolbarIconSizeDp,
                 predictionBarHeightDp = base.predictionBarHeightDp,
@@ -76,10 +80,26 @@ class KeyboardStylePresetTest {
                 keyGapDp = base.keyGapDp,
                 keyRowGapDp = base.keyRowGapDp,
                 keyCornerRadiusDp = base.keyCornerRadiusDp,
+                keyboardWidthPercent = base.keyboardWidthPercent,
                 toolbarHeightDp = base.toolbarHeightDp,
                 toolbarIconSizeDp = base.toolbarIconSizeDp,
                 predictionBarHeightDp = base.predictionBarHeightDp,
                 bottomRowScalePercent = base.bottomRowScalePercent + 4,
+            ),
+        )
+        assertEquals(
+            KeyboardStylePreset.CUSTOM,
+            KeyboardStylePreset.infer(
+                keyHeightDp = base.keyHeightDp,
+                keyFontSizeSp = base.keyFontSizeSp,
+                keyGapDp = base.keyGapDp,
+                keyRowGapDp = base.keyRowGapDp,
+                keyCornerRadiusDp = base.keyCornerRadiusDp,
+                keyboardWidthPercent = base.keyboardWidthPercent - 1,
+                toolbarHeightDp = base.toolbarHeightDp,
+                toolbarIconSizeDp = base.toolbarIconSizeDp,
+                predictionBarHeightDp = base.predictionBarHeightDp,
+                bottomRowScalePercent = base.bottomRowScalePercent,
             ),
         )
     }
@@ -91,6 +111,7 @@ class KeyboardStylePresetTest {
         assertEquals(preset, defaults.stylePreset)
         assertEquals(preset.keyHeightDp, defaults.keyHeightDp)
         assertEquals(preset.keyFontSizeSp, defaults.keyFontSizeSp)
+        assertEquals(preset.keyboardWidthPercent, defaults.keyboardWidthPercent)
         assertEquals(preset.keyGapDp, defaults.keyGapDp)
         assertEquals(preset.keyRowGapDp, defaults.keyRowGapDp)
         assertEquals(preset.keyCornerRadiusDp, defaults.keyCornerRadiusDp)
@@ -105,10 +126,11 @@ class KeyboardStylePresetTest {
     @Test
     fun allSelectablePresets_stayWithinSliderBounds() {
         for (p in KeyboardStylePreset.SELECTABLE_PRESETS) {
-            assertTrue(p.keyHeightDp in 40..62)
-            assertTrue(p.keyFontSizeSp in 13..22)
-            assertTrue(p.keyGapDp in 2..8)
-            assertTrue(p.keyRowGapDp in 2..10)
+            assertTrue(p.keyHeightDp in 40..72)
+            assertTrue(p.keyFontSizeSp in 13..26)
+            assertTrue(p.keyboardWidthPercent in 80..100)
+            assertTrue(p.keyGapDp in 2..12)
+            assertTrue(p.keyRowGapDp in 2..12)
             assertTrue(p.keyCornerRadiusDp in 4..16)
             assertTrue(p.toolbarHeightDp in 36..64)
             assertTrue(p.toolbarIconSizeDp in 14..26)
