@@ -51,13 +51,16 @@ The canonical version lives in root [VERSION](VERSION) and must match `versionNa
 - **Editing, Markup & Security**: Pen, translucent Highlighter, **permanent Redaction Box** (removes pixels and intersecting OCR text from exports), reusable **Drawable Signature Stamp**, **AES-128-CBC** password-locked searchable PDFs (`3 Tr` invisible text layer), and optional **AES-256-GCM** encrypted on-device scan vault.
 - **Smart Export & Cloud Routing**: Auto-suggested filenames (dates, invoice/ref numbers, headings) with category tags, watermark-free export to **PDF, DOCX, TXT, and JPG** with compression presets & live size estimates, and one-tap **Share / Cloud** & **Save As** (SAF) routing.
 
-### In-App Guide, Companion Apps & Credits
+### In-App Guide & Companion Apps
 - **Guide tab (`Guide`)**: Illustrated overview of KeyScribe features, step-by-step how-to walkthroughs, live version info, and companion app details for **Lectio** and **Lectio Web PWA**.
-- **Dynamic Island Inspiration Credit**: Inspired by **[Nochu](https://www.reddit.com/r/SideProject/s/9Qznu84riw)** (`nochu.app`) by **u/Abster2970** on `r/SideProject` (pull-off notch & fling physics), credited inside the Guide tab and Dynamic Island settings.
 - **Offline scanner roadmap**: See [Scanner implementation plan](docs/SCANNER_IMPLEMENTATION_PLAN.md) for the planned translation and offline math pipeline, and [Math Solver design](docs/MATH_SOLVER_DESIGN.md) for solver provider status.
 
 ### Pending / Next Up
 - **Lectio & Lectio Web PWA Data Compatibility (Pending)**: Align KeyScribe's file naming pattern, database schema, and folder structure with **Lectio** and **Lectio Web PWA** so exported/saved items can be read directly as native Lectio data. *(Waiting on exact Lectio schema, naming, and folder specification.)*
+
+## Credits & Attribution
+
+- **Dynamic Island Pull-Off Notch Concept**: Inspired by **Nochu** ([nochu.app](https://nochu.app) · [Original Reddit r/SideProject post](https://www.reddit.com/r/SideProject/s/9Qznu84riw)) created by **u/Abster2970** (`r/SideProject`). Full attribution and the clickable link are also included inside the app on the **Guide** tab and in **Settings → Voice & Mini → Dynamic Island & Auto-Collapse**.
 
 ## Local verification & GitHub CI
 
