@@ -254,8 +254,9 @@ internal fun VoiceLanguagesSubPage(
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurface,
                     )
+                    val tierLabel = if (option.isCoreDefault) "Core" else "Downloadable"
                     Text(
-                        text = if (isActive) "Active · $statusLabel" else statusLabel,
+                        text = if (isActive) "Active · $tierLabel · $statusLabel" else "$tierLabel · $statusLabel",
                         fontFamily = MonoFontFamily,
                         fontSize = 10.sp,
                         color = when (statusObj?.status) {

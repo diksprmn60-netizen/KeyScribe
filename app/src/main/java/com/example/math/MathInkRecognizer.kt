@@ -128,20 +128,11 @@ object MathInkRecognizer {
             languageTag = languageTag,
         )
 
-        val cleanedList = buildList {
-            addAll(structuredCandidates)
-            rawMlCandidates.forEach { raw ->
-                val cleaned = cleanMathCandidate(raw)
-                if (cleaned.isNotBlank()) add(cleaned)
-                // Also offer arithmetic '*' variant if 'x' sits between two digits (e.g. "3x4" -> "3*4")
-                val mulVariant = convertDigitXToMultiply(cleaned)
-                if (mulVariant != cleaned && mulVariant.isNotBlank()) add(mulVariant)
-            }
-            if (layout.hasSuperscript && rawMlCandidates.isNotEmpty()) {
-                val superVariant = applySingleDigitSuperscriptHint(cleanMathCandidate(rawMlCandidates.first()))
-                if (superVariant != null) add(superVariant)
-            }
-        }.distinct().take(5)
+        val cleanedList = cleanAndRankCandidates(
+            rawCandidates = rawMlCandidates,
+            structuredCandidates = structuredCandidates,
+            hasSuperscript = layout.hasSuperscript,
+        )
 
         val note = when {
             layout.hasFractionBar -> "Fraction layout detected"
@@ -161,6 +152,51 @@ object MathInkRecognizer {
     }
 
     /**
+     * Cleans and ranks candidate hypotheses from on-device ink recognition so messy handwriting
+     * variants (e.g. `3x4` vs `3 * 4`, `3t4` vs `3 + 4`, raised exponents) are prioritized for
+     * offline evaluation without hiding alternate interpretations.
+     */
+    fun cleanAndRankCandidates(
+        rawCandidates: List<String>,
+        structuredCandidates: List<String> = emptyList(),
+        hasSuperscript: Boolean = false,
+        maxCandidates: Int = 5,
+    ): List<String> = buildList {
+        structuredCandidates.forEach { raw ->
+            val cleaned = cleanMathCandidate(raw)
+            if (cleaned.isNotBlank()) add(cleaned)
+        }
+        rawCandidates.forEach { raw ->
+            val cleaned = cleanMathCandidate(raw)
+            if (cleaned.isBlank()) return@forEach
+            val mulVariant = convertDigitXToMultiply(cleaned)
+            val looksPureArithmeticMul = mulVariant != cleaned &&
+                '=' !in cleaned &&
+                Regex("""[a-wyzA-WYZ]""").find(cleaned.replace(Regex("""\b(sin|cos|tan|asin|acos|atan|sqrt|cbrt|log|ln|exp|abs|pi)\b"""), "")) == null
+            if (looksPureArithmeticMul) {
+                add(mulVariant)
+                add(cleaned)
+            } else {
+                add(cleaned)
+                if (mulVariant != cleaned && mulVariant.isNotBlank()) add(mulVariant)
+            }
+            val plusVariant = convertDigitTToPlus(cleaned)
+            if (plusVariant != cleaned && plusVariant.isNotBlank()) add(plusVariant)
+        }
+        if (hasSuperscript && rawCandidates.isNotEmpty()) {
+            val superVariant = applySingleDigitSuperscriptHint(cleanMathCandidate(rawCandidates.first()))
+            if (superVariant != null) add(superVariant)
+        }
+    }.distinct().take(maxCandidates)
+
+    /**
+     * Strips trailing `=`, `=?`, `= ?`, `?`, or `≈` commonly written at the end of arithmetic formulas.
+     * Leaves internal `=` untouched so equations like `2x + 3 = 7` remain equations.
+     */
+    fun stripTrailingEqualsOrQuestion(raw: String): String =
+        raw.trim().replace(Regex("""(?:\s*(?:=|≈)\s*\?*|\s*\?+)\s*$"""), "").trim()
+
+    /**
      * Cleans common handwriting recognition mistakes into predictable math syntax.
      */
     fun cleanMathCandidate(raw: String): String {
@@ -170,15 +206,25 @@ object MathInkRecognizer {
             .replace("×", "*")
             .replace("✕", "*")
             .replace("✖", "*")
+            .replace("∗", "*")
             .replace("·", "*")
             .replace("⋅", "*")
             .replace("÷", "/")
+            .replace("∶", "/")
+            .replace("⁄", "/")
             .replace("−", "-")
             .replace("–", "-")
             .replace("—", "-")
+            .replace("~", "-")
+            .replace("[", "(")
+            .replace("{", "(")
+            .replace("]", ")")
+            .replace("}", ")")
             .replace("≤", "<=")
             .replace("≥", ">=")
             .replace("≠", "!=")
+            .replace("³√", "cbrt")
+            .replace("∛", "cbrt")
             .replace("√", "sqrt")
             .replace("π", "pi")
             .replace("∫", "int")
@@ -192,13 +238,16 @@ object MathInkRecognizer {
             .replace("⁷", "^7")
             .replace("⁸", "^8")
             .replace("⁹", "^9")
-            .replace("–", "-")
+            .replace("**", "^")
             .replace("==", "=")
+            .replace("++", "+")
+            .replace("--", "+")
             .replace("+-", "-")
             .replace("-+", "-")
             .replace(Regex("""\s+"""), " ")
             .trim()
-            .trimEnd(',', ';')
+            .trimEnd(',', ';', ':')
+            .let { stripTrailingEqualsOrQuestion(it) }
 
         // Skip letter-to-digit swaps inside known function words like sin, cos, sqrt, log, ln, pi.
         val chars = trimmed.toCharArray()
@@ -209,19 +258,27 @@ object MathInkRecognizer {
             val hasDigitNeighbor = (i > 0 && chars[i - 1].isDigit()) || (i < chars.lastIndex && chars[i + 1].isDigit())
             val isStandaloneMathChar = (i == 0 || prevIsMath) && (i == chars.lastIndex || nextIsMath)
             chars[i] = when (chars[i]) {
-                'O', 'o' -> if (hasDigitNeighbor || (prevIsMath && nextIsMath)) '0' else chars[i]
+                'O' -> if (hasDigitNeighbor || isStandaloneMathChar) '0' else chars[i]
+                'o' -> if (hasDigitNeighbor || (prevIsMath && nextIsMath)) '0' else chars[i]
                 'l', 'I', '|' -> if (hasDigitNeighbor || isStandaloneMathChar) '1' else chars[i]
-                'S' -> if (hasDigitNeighbor) '5' else chars[i]
-                'Z' -> if (hasDigitNeighbor) '2' else chars[i]
-                'B' -> if (hasDigitNeighbor) '8' else chars[i]
+                'S' -> if (hasDigitNeighbor || isStandaloneMathChar) '5' else chars[i]
+                's' -> if (hasDigitNeighbor) '5' else chars[i]
+                'Z' -> if (hasDigitNeighbor || isStandaloneMathChar) '2' else chars[i]
+                'z' -> if (hasDigitNeighbor) '2' else chars[i]
+                'B' -> if (hasDigitNeighbor || isStandaloneMathChar) '8' else chars[i]
+                'b' -> if (hasDigitNeighbor) '6' else chars[i]
+                'g', 'q' -> if (hasDigitNeighbor) '9' else chars[i]
                 'X' -> '*'
                 else -> chars[i]
             }
         }
-        return String(chars).replace(Regex("""\s*([=+\-*/^])\s*""")) { m ->
-            val op = m.groupValues[1]
-            if (op == "^") "^" else " $op "
-        }.replace(Regex("""\s+"""), " ")
+        return String(chars)
+            .replace(Regex("""\b(sqrt|cbrt)\s+(\d+(?:\.\d+)?)""")) { m -> "${m.groupValues[1]}(${m.groupValues[2]})" }
+            .replace(Regex("""\s*([=+\-*/^])\s*""")) { m ->
+                val op = m.groupValues[1]
+                if (op == "^") "^" else " $op "
+            }
+            .replace(Regex("""\s+"""), " ")
             .replace("( ", "(")
             .replace(" )", ")")
             .trim()
@@ -233,8 +290,14 @@ object MathInkRecognizer {
     fun convertDigitXToMultiply(expr: String): String =
         expr.replace(Regex("""(\d)\s*x\s*(\d)""")) { m -> "${m.groupValues[1]} * ${m.groupValues[2]}" }
 
+    /**
+     * Converts messy handwritten `3 t 4` (where `+` is misread as `t`/`T`) to `3 + 4`.
+     */
+    fun convertDigitTToPlus(expr: String): String =
+        expr.replace(Regex("""(\d)\s*[tT]\s*(\d)""")) { m -> "${m.groupValues[1]} + ${m.groupValues[2]}" }
+
     private fun isPartOfMathWord(s: String, idx: Int): Boolean {
-        val known = listOf("sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "log", "ln", "exp", "abs", "pi", "int", "diff", "factor")
+        val known = listOf("sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "log", "ln", "exp", "abs", "pi", "int", "diff", "factor", "expand", "simplify")
         val lower = s.lowercase()
         for (word in known) {
             var pos = lower.indexOf(word)

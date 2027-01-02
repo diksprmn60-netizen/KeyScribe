@@ -36,16 +36,19 @@ ensure_label "hardware" "1D76DB" "Bluetooth HID, Wi-Fi LAN, or physical hardware
 ensure_label "needs-triage" "FBCA04" "Incoming public tester report awaiting triage"
 ensure_label "feedback" "5319E7" "General tester UX and ergonomics feedback"
 
-echo "3/5 Provisioning GitHub Project v2: '${PROJECT_TITLE}'..."
-EXISTING_NUM="$(gh project list --owner "$OWNER" --format json --limit 50 \
-  | python3 -c 'import sys,json; data=json.load(sys.stdin); items=data.get("projects", data); print(next((str(p["number"]) for p in items if p.get("title")=="'"${PROJECT_TITLE}"'"), ""))' 2>/dev/null || true)"
+echo "3/5 Provisioning GitHub Project v2 (#${PROJECT_NUMBER:-2} / '${PROJECT_TITLE}')..."
+EXISTING_NUM="${PROJECT_NUMBER:-2}"
+if ! gh project view "$EXISTING_NUM" --owner "$OWNER" >/dev/null 2>&1; then
+  EXISTING_NUM="$(gh project list --owner "$OWNER" --format json --limit 50 \
+    | python3 -c 'import sys,json; data=json.load(sys.stdin); items=data.get("projects", data); print(next((str(p["number"]) for p in items if p.get("title")=="'"${PROJECT_TITLE}"'"), ""))' 2>/dev/null || true)"
+fi
 
 if [ -z "$EXISTING_NUM" ]; then
   PROJECT_JSON="$(gh project create --owner "$OWNER" --title "${PROJECT_TITLE}" --format json)"
   EXISTING_NUM="$(printf '%s' "$PROJECT_JSON" | python3 -c 'import sys,json; print(json.load(sys.stdin)["number"])')"
   echo "   Created Project #${EXISTING_NUM}"
 else
-  echo "   Found existing Project #${EXISTING_NUM}"
+  echo "   Using existing Project #${EXISTING_NUM}"
 fi
 
 gh project link "$EXISTING_NUM" --owner "$OWNER" --repo "$REPO" >/dev/null || true

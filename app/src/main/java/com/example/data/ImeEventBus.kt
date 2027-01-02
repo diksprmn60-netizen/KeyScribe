@@ -17,6 +17,11 @@ sealed interface ImeBridgeEvent {
         val source: String,
     ) : ImeBridgeEvent
 
+    data class ScanProcessingState(
+        val isProcessing: Boolean,
+        val message: String = "",
+    ) : ImeBridgeEvent
+
     data class ScreenCaptureReady(
         val filePath: String,
         val width: Int,
@@ -81,6 +86,18 @@ object ImeEventBus {
     private val _lastScannedFullText = MutableStateFlow("")
     val lastScannedFullText: StateFlow<String> = _lastScannedFullText.asStateFlow()
 
+    private val _lastScanPageCount = MutableStateFlow(0)
+    val lastScanPageCount: StateFlow<Int> = _lastScanPageCount.asStateFlow()
+
+    private val _lastScanSource = MutableStateFlow("")
+    val lastScanSource: StateFlow<String> = _lastScanSource.asStateFlow()
+
+    private val _isScanProcessing = MutableStateFlow(false)
+    val isScanProcessing: StateFlow<Boolean> = _isScanProcessing.asStateFlow()
+
+    private val _scanStatusMessage = MutableStateFlow("")
+    val scanStatusMessage: StateFlow<String> = _scanStatusMessage.asStateFlow()
+
     private val _latestCapture = MutableStateFlow<ImeBridgeEvent.ScreenCaptureReady?>(null)
     val latestCapture: StateFlow<ImeBridgeEvent.ScreenCaptureReady?> = _latestCapture.asStateFlow()
 
@@ -92,9 +109,17 @@ object ImeEventBus {
     fun emit(event: ImeBridgeEvent) {
         when (event) {
             is ImeBridgeEvent.ScannedTextReady -> {
+                _isScanProcessing.value = false
+                _scanStatusMessage.value = ""
                 _lastScannedFullText.value = event.fullText
                 _lastScannedBlocks.value = event.blocks
+                _lastScanPageCount.value = event.pageCount
+                _lastScanSource.value = event.source
                 pendingEvent.set(event)
+            }
+            is ImeBridgeEvent.ScanProcessingState -> {
+                _isScanProcessing.value = event.isProcessing
+                _scanStatusMessage.value = event.message
             }
             is ImeBridgeEvent.ScreenCaptureReady -> {
                 _latestCapture.value = event
@@ -149,6 +174,10 @@ object ImeEventBus {
     fun clearLastScan() {
         _lastScannedFullText.value = ""
         _lastScannedBlocks.value = emptyList()
+        _lastScanPageCount.value = 0
+        _lastScanSource.value = ""
+        _isScanProcessing.value = false
+        _scanStatusMessage.value = ""
     }
 
     fun clearLatestCapture() {

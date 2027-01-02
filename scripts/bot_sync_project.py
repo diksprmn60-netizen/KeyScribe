@@ -60,6 +60,100 @@ SUBSYSTEM_LABELS: dict[str, str] = {
 
 TRACKING_ISSUE_MARKER = "<!-- keyscribe-bot-live-sync -->"
 TRACKING_ISSUE_TITLE = "[Bot] Live Sync: Latest Fixes, Features & CI Builds"
+SEED_MARKER_PREFIX = "<!-- keyscribe-seed:"
+
+SEED_ROADMAP_ITEMS: list[dict[str, str]] = [
+    {
+        "slug": "ime-quick-macros",
+        "title": "[Feature] Quick Text Snippets & Macros (/sig, dynamic variables, in-keyboard panel)",
+        "subsystem": "IME & Typing",
+        "form_factor": "Phone",
+        "status": "Fixed in CI",
+        "label": "enhancement",
+        "body": "Plain & prefix triggers (`/sig`, `;mail`, `omw`), multi-line expansions up to 1,000 chars, categories, usage tracking, `{{date}}`/`{{time}}`/`{{day}}`/`{{datetime}}`/`{{clipboard}}`, 1-tap Undo, and in-keyboard **Clips | Macros** tab.",
+    },
+    {
+        "slug": "ime-voice-id-en",
+        "title": "[Feature] On-Device Voice Dictation (Indonesian & English + downloadable packs)",
+        "subsystem": "IME & Typing",
+        "form_factor": "Phone",
+        "status": "Fixed in CI",
+        "label": "enhancement",
+        "body": "Built-in offline `id-ID` & `en-US` voice dictation with bilingual spoken commands (`Baris baru`, `Hapus kata`, `Titik`, `Koma`, `Kirim`) and downloadable offline language packs.",
+    },
+    {
+        "slug": "ime-math-solver",
+        "title": "[Feature] Offline Messy-Handwriting Math Solver inside keyboard",
+        "subsystem": "IME & Typing",
+        "form_factor": "Phone",
+        "status": "Fixed in CI",
+        "label": "enhancement",
+        "body": "Local equation ink recognition, glyph normalization, candidate fallback, and direct answer/equation/step insertion.",
+    },
+    {
+        "slug": "ime-trackpad",
+        "title": "[Feature] Swipe-Based Precision Trackpad & Selection Mode",
+        "subsystem": "IME & Typing",
+        "form_factor": "Phone",
+        "status": "Fixed in CI",
+        "label": "enhancement",
+        "body": "Char/Word/Line cursor stepping, selection mode, speed presets, axis locking, and Spacebar scrub.",
+    },
+    {
+        "slug": "scanner-mlkit",
+        "title": "[QA] ML Kit Document Scanner & Photo Picker OCR on real cameras",
+        "subsystem": "Pro Scanner & OCR",
+        "form_factor": "Phone",
+        "status": "Inbox",
+        "label": "testing-matrix",
+        "body": "Verify in-keyboard ML Kit document capture, zero-permission Photo Picker OCR fallback, redaction, and PDF/DOCX export on physical devices.",
+    },
+    {
+        "slug": "clips-smart-history",
+        "title": "[Feature] Smart Clipboard History Manager & Quick Paste Prompter",
+        "subsystem": "Clipboard",
+        "form_factor": "Phone",
+        "status": "Fixed in CI",
+        "label": "enhancement",
+        "body": "Pinned & recent clips, type filters (Link, Email, Phone, Code), inline snippet editor, and privacy suppression in password/incognito fields.",
+    },
+    {
+        "slug": "expr-contextual",
+        "title": "[Feature] Context-Aware Emoji, Emoticon & Sticker Predictions (44 Packs)",
+        "subsystem": "Expression Packs",
+        "form_factor": "Phone",
+        "status": "Fixed in CI",
+        "label": "enhancement",
+        "body": "Live contextual emoji, kaomoji, and Indonesian Nano Banana GIF sticker predictions above QWERTY keys.",
+    },
+    {
+        "slug": "notch-hud",
+        "title": "[QA] Floating Desktop Notch HUD cutout offset & overlay permissions",
+        "subsystem": "Desktop Notch HUD",
+        "form_factor": "Phone",
+        "status": "Inbox",
+        "label": "testing-matrix",
+        "body": "Verify camera-cutout alignment, fling gestures, and `SYSTEM_ALERT_WINDOW` behavior across punch-hole & foldable screens.",
+    },
+    {
+        "slug": "wireless-controller",
+        "title": "[QA] Wireless Bluetooth HID & Wi-Fi LAN Controller (Laptop / Smart TV)",
+        "subsystem": "Wireless Controller",
+        "form_factor": "Laptop / Smart TV",
+        "status": "Inbox",
+        "label": "testing-matrix",
+        "body": "Test Trackpad, Numpad, Smart TV D-Pad, and Dual-Stick Joypad pairing against Windows, macOS, Linux, and Android TV.",
+    },
+    {
+        "slug": "roadmap-encryption-translate",
+        "title": "[Roadmap] Offline EN↔ID Translation & Vault App-Level Encryption (KS-007)",
+        "subsystem": "AI & Auth",
+        "form_factor": "Tablet (>=600dp)",
+        "status": "Inbox",
+        "label": "feedback",
+        "body": "Planned items tracked in `PROGRESS.md`: offline EN↔ID phrase translation and additional Room/Vault encryption.",
+    },
+]
 
 
 def infer_subsystem_from_text(text: str) -> str:
@@ -191,7 +285,37 @@ def find_project_v2(
     project_client: GitHubApiClient,
     owner: str,
     title: str,
+    project_number: int | None = None,
 ) -> dict[str, Any] | None:
+    if project_number and project_number > 0:
+        by_num_query = """
+        query($owner: String!, $number: Int!) {
+          user(login: $owner) {
+            projectV2(number: $number) {
+              id
+              title
+              number
+              fields(first: 30) {
+                nodes {
+                  ... on ProjectV2SingleSelectField {
+                    id
+                    name
+                    options { id name }
+                  }
+                }
+              }
+            }
+          }
+        }
+        """
+        try:
+            data = project_client.graphql(by_num_query, {"owner": owner, "number": project_number})
+            direct = (data.get("user") or {}).get("projectV2")
+            if direct:
+                return direct
+        except Exception as err:
+            print(f"::warning::Direct lookup for Project #{project_number} failed: {err}")
+
     query = """
     query($owner: String!) {
       user(login: $owner) {
@@ -246,8 +370,9 @@ def sync_item_to_project_v2(
     status_candidates: list[str],
     subsystem: str | None = None,
     form_factor: str | None = None,
+    project_number: int | None = None,
 ) -> bool:
-    project = find_project_v2(project_client, owner, project_title)
+    project = find_project_v2(project_client, owner, project_title, project_number=project_number)
     if not project:
         return False
 
@@ -324,6 +449,7 @@ def upsert_tracking_issue(
     repo_slug: str,
     project_title: str,
     ci_note: str,
+    project_number: int | None = None,
 ) -> dict[str, Any] | None:
     owner = repo_slug.split("/", 1)[0]
     version_name, version_code = read_version_info(repo_root)
@@ -368,16 +494,83 @@ def upsert_tracking_issue(
                 content_node_id=issue["node_id"],
                 status_candidates=["Fixed in CI", "Done"],
                 subsystem=latest_sub,
+                project_number=project_number,
             )
-            print(f"Project v2 tracking card sync: {synced}")
+            print(f"Project v2 (#{project_number or '?'}) tracking card sync: {synced}")
         except Exception as err:
-            print(f"::notice::Project v2 sync skipped or partial: {err}")
+            print(f"::warning::Project v2 sync skipped or partial: {err}")
     elif not project_client:
         print(
-            "::notice::Add a PAT as repository secret PROJECT_BOT_TOKEN (with repo + project scopes) "
-            "to also auto-update user-level GitHub Project v2 columns."
+            "::warning::PROJECT_BOT_TOKEN secret is not set. GitHub's default GITHUB_TOKEN cannot write to "
+            f"user-level Project v2 boards (https://github.com/users/{owner}/projects/{project_number or 2}). "
+            "Add a PAT with repo + project scopes as secret PROJECT_BOT_TOKEN to auto-populate the board."
         )
     return issue
+
+
+def seed_project_board(
+    repo_client: GitHubApiClient,
+    project_client: GitHubApiClient | None,
+    repo_slug: str,
+    project_title: str,
+    project_number: int | None = None,
+) -> int:
+    owner = repo_slug.split("/", 1)[0]
+    ensure_label(repo_client, repo_slug, "roadmap-seed", "0E8A16", "Bot-seeded KeyScribe tracker card")
+    existing_issues = repo_client.rest("GET", f"/repos/{repo_slug}/issues?state=all&labels=roadmap-seed&per_page=100") or []
+    by_marker: dict[str, dict[str, Any]] = {}
+    for iss in existing_issues:
+        body = iss.get("body") or ""
+        if SEED_MARKER_PREFIX in body:
+            start = body.find(SEED_MARKER_PREFIX) + len(SEED_MARKER_PREFIX)
+            end = body.find(" -->", start)
+            if end > start:
+                by_marker[body[start:end].strip()] = iss
+
+    synced_count = 0
+    for seed in SEED_ROADMAP_ITEMS:
+        slug = seed["slug"]
+        marker = f"{SEED_MARKER_PREFIX}{slug} -->"
+        sub_label = SUBSYSTEM_LABELS.get(seed["subsystem"], "ime-typing")
+        ensure_label(repo_client, repo_slug, sub_label, "1D76DB", f"Subsystem: {seed['subsystem']}")
+        ensure_label(repo_client, repo_slug, seed["label"], "5319E7", f"Tag: {seed['label']}")
+        body = (
+            f"{marker}\n"
+            f"{seed['body']}\n\n"
+            f"- **Subsystem:** `{seed['subsystem']}`\n"
+            f"- **Primary Form Factor:** `{seed['form_factor']}`\n"
+            f"- **Wiki:** https://github.com/{repo_slug}/wiki/KeyScribe-(Android)\n"
+            f"- **Project Board:** https://github.com/users/{owner}/projects/{project_number or 2}\n"
+        )
+        issue = by_marker.get(slug)
+        if not issue:
+            issue = repo_client.rest(
+                "POST",
+                f"/repos/{repo_slug}/issues",
+                {
+                    "title": seed["title"],
+                    "body": body,
+                    "labels": ["roadmap-seed", sub_label, seed["label"]],
+                },
+            )
+        if project_client and issue and issue.get("node_id"):
+            try:
+                ok = sync_item_to_project_v2(
+                    project_client=project_client,
+                    owner=owner,
+                    project_title=project_title,
+                    content_node_id=issue["node_id"],
+                    status_candidates=[seed["status"], "Done", "Todo"],
+                    subsystem=seed["subsystem"],
+                    form_factor=seed["form_factor"],
+                    project_number=project_number,
+                )
+                if ok:
+                    synced_count += 1
+            except Exception as err:
+                print(f"::warning::Failed syncing seed card '{slug}' to Project #{project_number or 2}: {err}")
+    print(f"Seeded {len(SEED_ROADMAP_ITEMS)} tracker issues ({synced_count} synced into Project #{project_number or 2}).")
+    return synced_count
 
 
 def handle_issue_or_pr_event(
@@ -387,6 +580,7 @@ def handle_issue_or_pr_event(
     project_title: str,
     event_path: Path,
     event_name: str,
+    project_number: int | None = None,
 ) -> None:
     if not event_path.is_file():
         return
@@ -441,9 +635,10 @@ def handle_issue_or_pr_event(
                 status_candidates=status_candidates,
                 subsystem=subsystem,
                 form_factor=form_factor,
+                project_number=project_number,
             )
         except Exception as err:
-            print(f"::notice::Project v2 item sync skipped for #{number}: {err}")
+            print(f"::warning::Project v2 item sync skipped for #{number}: {err}")
 
 
 def handle_ci_fixes_notification(
@@ -453,6 +648,7 @@ def handle_ci_fixes_notification(
     repo_slug: str,
     project_title: str,
     ci_note: str,
+    project_number: int | None = None,
 ) -> None:
     commits = parse_git_commits(repo_root, limit=10)
     refs = extract_referenced_issue_numbers([c["subject"] for c in commits])
@@ -482,6 +678,7 @@ def handle_ci_fixes_notification(
                     project_title=project_title,
                     content_node_id=issue["node_id"],
                     status_candidates=["Fixed in CI", "Done"],
+                    project_number=project_number,
                 )
         except Exception as err:
             print(f"::notice::Could not annotate issue #{num}: {err}")
@@ -489,10 +686,16 @@ def handle_ci_fixes_notification(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Auto-sync KeyScribe Issues & GitHub Project v2.")
-    parser.add_argument("--mode", choices=["push", "ci-success", "event", "dry-run"], default="push")
+    parser.add_argument("--mode", choices=["push", "ci-success", "event", "seed", "dry-run"], default="push")
     parser.add_argument("--repo-root", default=".")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "diksprmn60-netizen/KeyScribe"))
     parser.add_argument("--project-title", default="KeyScribe Public Testing")
+    parser.add_argument(
+        "--project-number",
+        type=int,
+        default=int(os.environ.get("PROJECT_NUMBER", "2") or "2"),
+        help="GitHub user Project v2 number (defaults to 2)",
+    )
     parser.add_argument("--ci-note", default="")
     args = parser.parse_args()
 
@@ -501,6 +704,7 @@ def main() -> int:
         version_name, version_code = read_version_info(repo_root)
         commits = parse_git_commits(repo_root, limit=15)
         print(build_tracking_issue_body(args.repo, version_name, version_code, commits, args.ci_note))
+        print(f"Seed cards configured for Project #{args.project_number}: {len(SEED_ROADMAP_ITEMS)}")
         return 0
 
     gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
@@ -512,7 +716,7 @@ def main() -> int:
     repo_client = GitHubApiClient(gh_token)
     project_client = GitHubApiClient(project_token) if project_token.strip() else None
 
-    if args.mode in ("push", "ci-success"):
+    if args.mode in ("push", "ci-success", "seed"):
         upsert_tracking_issue(
             repo_client=repo_client,
             project_client=project_client,
@@ -520,7 +724,16 @@ def main() -> int:
             repo_slug=args.repo,
             project_title=args.project_title,
             ci_note=args.ci_note,
+            project_number=args.project_number,
         )
+        if args.mode == "seed":
+            seed_project_board(
+                repo_client=repo_client,
+                project_client=project_client,
+                repo_slug=args.repo,
+                project_title=args.project_title,
+                project_number=args.project_number,
+            )
         if args.mode == "ci-success":
             handle_ci_fixes_notification(
                 repo_client=repo_client,
@@ -529,6 +742,7 @@ def main() -> int:
                 repo_slug=args.repo,
                 project_title=args.project_title,
                 ci_note=args.ci_note,
+                project_number=args.project_number,
             )
     elif args.mode == "event":
         event_path = Path(os.environ.get("GITHUB_EVENT_PATH", ""))
@@ -540,6 +754,7 @@ def main() -> int:
             project_title=args.project_title,
             event_path=event_path,
             event_name=event_name,
+            project_number=args.project_number,
         )
 
     return 0

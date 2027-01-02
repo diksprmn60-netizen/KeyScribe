@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.filled.KeyboardCapslock
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.SpaceBar
@@ -115,9 +116,12 @@ fun QwertyKeyboardPanel(
     onWordCommitted: (String) -> Unit = {},
     onAutoCorrected: (original: String, corrected: String) -> Unit = { _, _ -> },
     onShortcutExpanded: (String, String) -> Unit = { _, _ -> },
+    onMacroExpanded: ((trigger: String, originalTyped: String, insertedText: String) -> Unit)? = null,
+    onResolveClipboard: () -> String = { "" },
     onStylusDetected: () -> Unit,
     onOpenTrackpad: () -> Unit,
     onOpenEmoji: (() -> Unit)? = null,
+    onOpenVoice: (() -> Unit)? = null,
     onEnterEditMode: () -> Unit = {},
     isEditMode: Boolean = false,
     onSwipeGesture: (SwipeGestureDirection, SwipeGestureAction) -> Unit = { _, _ -> },
@@ -132,6 +136,8 @@ fun QwertyKeyboardPanel(
             autoCorrectRules = autoCorrectRules,
             onWordCommitted = onWordCommitted,
             onShortcutExpanded = onShortcutExpanded,
+            onMacroExpanded = onMacroExpanded,
+            onResolveClipboard = onResolveClipboard,
             modifier = modifier,
         )
         return
@@ -175,19 +181,41 @@ fun QwertyKeyboardPanel(
 
     fun commitSpaceWithExpansion() {
         tapHaptic(KeyHapticCategory.SPACE)
-        val canExpand = latestSettings.autoExpandShortcuts &&
-            !sessionInfo.isPasswordField &&
-            !sessionInfo.isIncognitoField
-        val (_, activeWord) = if (canExpand || (!sessionInfo.isPasswordField && !sessionInfo.isIncognitoField)) {
+        val isPrivate = sessionInfo.isPasswordField || sessionInfo.isIncognitoField
+        val canExpand = latestSettings.autoExpandShortcuts && !isPrivate
+        val (_, activeWord) = if (!isPrivate) {
             controller.getWordContext()
         } else {
             "" to ""
         }
-        if (canExpand && activeWord.isNotEmpty()) {
-            val match = TextShortcutsRepository.matchExpansion(activeWord, latestShortcuts)
-            if (match != null) {
-                controller.replaceWordBeforeCursor(activeWord.length, "${match.expansion} ")
-                onShortcutExpanded(match.trigger, match.expansion)
+        if (canExpand) {
+            val rawBefore = controller.getTextBeforeCursor(48)
+            val macroToken = TextShortcutsRepository.extractMacroTokenBeforeCursor(rawBefore)
+            val matchedTokenAndShortcut = when {
+                macroToken.isNotEmpty() -> {
+                    TextShortcutsRepository.matchExpansion(macroToken, latestShortcuts)?.let { macroToken to it }
+                }
+                else -> null
+            } ?: activeWord.takeIf { it.isNotEmpty() }?.let { word ->
+                TextShortcutsRepository.matchExpansion(word, latestShortcuts)?.let { word to it }
+            }
+            if (matchedTokenAndShortcut != null) {
+                val (typedToken, match) = matchedTokenAndShortcut
+                val safeClipboard = if (!latestSettings.incognitoMode &&
+                    TextShortcutsRepository.hasDynamicVariables(match.expansion)
+                ) {
+                    onResolveClipboard()
+                } else {
+                    ""
+                }
+                val resolved = TextShortcutsRepository.resolveMacros(
+                    template = match.expansion,
+                    clipboardText = safeClipboard,
+                )
+                val inserted = if (match.appendSpace) "$resolved " else resolved
+                controller.replaceWordBeforeCursor(typedToken.length, inserted)
+                onShortcutExpanded(match.trigger, resolved)
+                onMacroExpanded?.invoke(match.trigger, typedToken, inserted)
                 if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
                 return
             }
@@ -585,10 +613,32 @@ fun QwertyKeyboardPanel(
                         },
                         onLongPressPad = onOpenTrackpad,
                         modifier = Modifier
-                            .weight(if (isSplit) 4.6f else 4.2f)
+                            .weight(if (onOpenVoice != null && !sessionInfo.isPasswordField) (if (isSplit) 3.9f else 3.55f) else (if (isSplit) 4.6f else 4.2f))
                             .height(bottomRowHeight)
                             .testTag("key_spacebar"),
                     )
+
+                    if (!sessionInfo.isPasswordField && onOpenVoice != null) {
+                        val voiceCd = androidx.compose.ui.res.stringResource(com.example.R.string.voice_open_dictation_cd)
+                        SpecialKeyCap(
+                            cornerRadius = cornerRadius,
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .height(bottomRowHeight)
+                                .testTag("key_open_voice"),
+                            onClick = {
+                                tapHaptic(KeyHapticCategory.ACTIONS)
+                                onOpenVoice()
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Mic,
+                                contentDescription = voiceCd,
+                                tint = palette.accentVoice,
+                                modifier = Modifier.size((keyIconSize.value - 1f).coerceAtLeast(14f).dp),
+                            )
+                        }
+                    }
 
                     KeyCap(
                         label = ".",
@@ -1033,6 +1083,7 @@ private fun SpacebarTrackpadKey(
     val stepY = with(density) { (26.dp / sensitivity).toPx().coerceAtLeast(20f) }
     var accX by remember { mutableFloatStateOf(0f) }
     var accY by remember { mutableFloatStateOf(0f) }
+    var axisLock by remember { mutableStateOf(PrecisionAxisLock.NONE) }
 
     Box(
         modifier = modifier
@@ -1058,34 +1109,45 @@ private fun SpacebarTrackpadKey(
                     },
                 )
             }
-            .pointerInput(stepX, stepY) {
+            .pointerInput(stepX, stepY, sensitivity) {
                 detectDragGestures(
                     onDragStart = {
                         accX = 0f
                         accY = 0f
+                        axisLock = PrecisionAxisLock.NONE
                         onScrubChange(true)
                     },
                     onDragEnd = {
                         onScrubChange(false)
                         accX = 0f
                         accY = 0f
+                        axisLock = PrecisionAxisLock.NONE
                     },
                     onDragCancel = {
                         onScrubChange(false)
                         accX = 0f
                         accY = 0f
+                        axisLock = PrecisionAxisLock.NONE
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        accX += dragAmount.x
-                        accY += dragAmount.y
-                        val dxSteps = (accX / stepX).toInt()
-                        val dySteps = (accY / stepY).toInt()
-                        if (dxSteps != 0 || dySteps != 0) {
-                            accX -= dxSteps * stepX
-                            accY -= dySteps * stepY
+                        val res = PrecisionTrackpadMath.accumulateSteps(
+                            rawDeltaX = dragAmount.x,
+                            rawDeltaY = dragAmount.y,
+                            prevAccX = accX,
+                            prevAccY = accY,
+                            stepSizeX = stepX,
+                            stepSizeY = stepY,
+                            userSensitivity = sensitivity,
+                            currentLock = axisLock,
+                            useAcceleration = true,
+                        )
+                        accX = res.remainderX
+                        accY = res.remainderY
+                        axisLock = res.axisLock
+                        if (res.dxSteps != 0 || res.dySteps != 0) {
                             haptics.perform(KeyHapticCategory.TRACKPAD_TICK, latestSettings)
-                            onMoveCursor(dxSteps, dySteps)
+                            onMoveCursor(res.dxSteps, res.dySteps)
                         }
                     },
                 )

@@ -361,6 +361,47 @@ fun SettingsScreen(
                         }
                     }
                 }
+                // In-App Version & Build Identity Card (taps through to Storage & Updates)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.surfaceVariant.copy(alpha = 0.65f))
+                        .border(1.dp, colors.outlineVariant, RoundedCornerShape(16.dp))
+                        .clickable {
+                            activeDeckName = SettingsDeck.STORAGE.name
+                            activeSubPageName = SettingsSubPage.STORAGE_UPDATES_MODELS.name
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("settings_hub_version_card"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "KeyScribe v${com.example.BuildConfig.VERSION_NAME} · Code ${com.example.BuildConfig.VERSION_CODE}",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                        )
+                        Text(
+                            text = "${com.example.BuildConfig.BUILD_TYPE} · ${com.example.BuildConfig.APPLICATION_ID}",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Open version and updates",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
             }
         } else {
@@ -604,7 +645,7 @@ fun SettingsScreen(
                                         onCheckUpdates = triggerCheckUpdates,
                                         updateStatusBanner = updateStatusBanner,
                                         backupBanner = backupBanner,
-                                        onExportBackup = { exportBackupLauncher.launch("keyscribe_backup_v2.json") },
+                                        onExportBackup = { exportBackupLauncher.launch("keyscribe_backup_v${com.example.data.KeyScribeDatabase.CURRENT_SCHEMA_VERSION}.json") },
                                         onOpenSubPage = openSubPage,
                                     )
                                 }
@@ -706,7 +747,7 @@ fun SettingsScreen(
                                         settings = settings,
                                         settingsRepository = settingsRepository,
                                         backupBanner = backupBanner,
-                                        onExportBackup = { exportBackupLauncher.launch("keyscribe_backup_v2.json") },
+                                        onExportBackup = { exportBackupLauncher.launch("keyscribe_backup_v${com.example.data.KeyScribeDatabase.CURRENT_SCHEMA_VERSION}.json") },
                                         scope = scope,
                                     )
                                     SettingsSubPage.STORAGE_UPDATES_MODELS -> StorageUpdatesModelsSubPage(

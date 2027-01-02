@@ -4,11 +4,11 @@ KeyScribe uses **Semantic Versioning (SemVer)** for user-facing releases and And
 
 ## Current baseline
 
-- Product version: `1.2.0`
-- Android release `versionName`: `1.2.0`
-- Android debug `versionName`: `1.2.0-debug` (Gradle `versionNameSuffix`)
-- Android `versionCode`: `3`
-- Release status: active development build (`1.2.0`); pending device QA and release signing.
+- Product version: `1.3.0`
+- Android release `versionName`: `1.3.0`
+- Android debug `versionName`: `1.3.0-debug` (Gradle `versionNameSuffix`)
+- Android `versionCode`: `4`
+- Release status: active development build (`1.3.0`); pending device QA and release signing.
 
 The canonical human-readable version is stored in the root `VERSION` file. It must match `versionName` in `app/build.gradle.kts`.
 
@@ -42,7 +42,7 @@ CI uses an ephemeral debug signing key. A debug APK from a later run may not ins
 - **`-debug`** in the displayed Android version identifies a test build, not a separate stable release.
 - **Build type** (`debug` or `release`) identifies how that installed app was built. CI artifact names and `build-info.txt` provide the exact run and commit for test builds.
 
-The in-app Guide reads `versionName`, `versionCode`, and build type from Android's generated `BuildConfig`; do not maintain a second manually typed app version in UI code.
+The **Settings Hub** version card, **Guide** tab, and **Update Center** read `versionName`, `versionCode`, `buildType`, and `applicationId` directly from Android's generated `BuildConfig`; do not maintain a second manually typed app version in UI code.
 
 ## Android versionCode rules
 

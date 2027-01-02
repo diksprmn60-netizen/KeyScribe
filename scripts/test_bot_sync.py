@@ -11,6 +11,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from bot_sync_project import (  # noqa: E402
+    SEED_ROADMAP_ITEMS,
     build_tracking_issue_body,
     extract_referenced_issue_numbers,
     infer_form_factor_from_text,
@@ -89,11 +90,18 @@ class BotSyncTests(unittest.TestCase):
             )
             names = {p.name for p in written}
             self.assertIn("Home.md", names)
+            self.assertIn("KeyScribe-(Android).md", names)
             self.assertIn("_Sidebar.md", names)
             self.assertIn("Latest-Updates-and-Changelog.md", names)
             content = (out_dir / "Latest-Updates-and-Changelog.md").read_text(encoding="utf-8")
             self.assertIn("Verified by Android CI #99", content)
             self.assertIn("KeyScribe-debug-latest.apk", content)
+            self.assertIn("projects/2", content)
+            android_page = (out_dir / "KeyScribe-(Android).md").read_text(encoding="utf-8")
+            self.assertIn("Live Auto-Synced Build Snapshot", android_page)
+            self.assertIn("Verified by Android CI #99", android_page)
+            self.assertTrue(len(SEED_ROADMAP_ITEMS) >= 8)
+            self.assertTrue(any(item["slug"] == "ime-quick-macros" for item in SEED_ROADMAP_ITEMS))
 
         md = build_latest_updates_markdown(
             repo_slug="diksprmn60-netizen/KeyScribe",

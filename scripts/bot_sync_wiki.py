@@ -44,7 +44,7 @@ FEAT_PATTERN = re.compile(
 
 def read_version_info(repo_root: Path) -> tuple[str, str]:
     version_file = repo_root / "VERSION"
-    version_name = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "1.2.0"
+    version_name = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "1.3.0"
 
     gradle_file = repo_root / "app" / "build.gradle.kts"
     version_code = "?"
@@ -158,6 +158,8 @@ def build_latest_updates_markdown(
         f"- **Product Version (`VERSION`):** `{version_name}` (`{version_name}-debug`)",
         f"- **Android `versionCode`:** `{version_code}`",
         f"- **Latest Debug APK (`debug-latest`):** [Download KeyScribe-debug-latest.apk](https://github.com/{repo_slug}/releases/download/debug-latest/KeyScribe-debug-latest.apk)",
+        f"- **Published Packages:** [GitHub Packages](https://github.com/{repo_slug}/packages)",
+        f"- **Project Board (#2):** [KeyScribe Public Testing](https://github.com/users/{repo_slug.split('/')[0]}/projects/2)",
         f"- **In-App Auto-Updater:** Users receive an automatic update prompt & notification in **Guide** / **Settings -> Storage & Updates** whenever a newer `versionCode` or release tag is published.",
         f"- **Last Bot Sync:** `{now_utc}`",
     ]
@@ -233,6 +235,32 @@ def sync_wiki_directory(
     latest_dest = wiki_target_dir / "Latest-Updates-and-Changelog.md"
     latest_dest.write_text(latest_md, encoding="utf-8")
     written.append(latest_dest)
+
+    android_page = wiki_target_dir / "KeyScribe-(Android).md"
+    if android_page.is_file():
+        marker = "<!-- keyscribe-wiki-auto-snapshot -->"
+        base_text = android_page.read_text(encoding="utf-8")
+        if marker in base_text:
+            base_text = base_text.split(marker, 1)[0].rstrip()
+        snapshot_lines = [
+            "",
+            "",
+            marker,
+            "---",
+            "",
+            "## Live Auto-Synced Build Snapshot",
+            "",
+            f"- **Version:** `{version_name}-debug` (`versionCode {version_code}`)",
+            f"- **Download APK:** [KeyScribe-debug-latest.apk](https://github.com/{repo_slug}/releases/download/debug-latest/KeyScribe-debug-latest.apk)",
+            f"- **Packages:** https://github.com/{repo_slug}/packages",
+            f"- **Project #2:** https://github.com/users/{repo_slug.split('/')[0]}/projects/2",
+        ]
+        if ci_status_note:
+            snapshot_lines.append(f"- **CI Status:** {ci_status_note}")
+        snapshot_lines.append(
+            f"- **Synced:** `{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}`"
+        )
+        android_page.write_text(base_text + "\n".join(snapshot_lines) + "\n", encoding="utf-8")
     return written
 
 
@@ -265,10 +293,11 @@ def push_to_github_wiki(
             check=False,
         )
         if clone_res.returncode != 0:
+            err_msg = (clone_res.stderr or clone_res.stdout or "").strip()
             print(
-                f"::notice::GitHub Wiki repository {repo_slug}.wiki.git is not initialized yet. "
-                f"Open https://github.com/{repo_slug}/wiki and click 'Create the first page' once, "
-                "then future pushes will sync automatically."
+                f"::warning::Failed to clone GitHub Wiki {repo_slug}.wiki.git ({err_msg or 'unknown error'}). "
+                f"Ensure Wiki is enabled in Settings -> General -> Features, at least one page exists at "
+                f"https://github.com/{repo_slug}/wiki, and Actions has Read/Write workflow permissions."
             )
             return 0
 

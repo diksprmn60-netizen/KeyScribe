@@ -12,13 +12,13 @@ Android API 37's SDK package is named `platforms;android-37.0` (the minor API le
 
 Every CI debug package is labelled with multiple identifiers so that a downloaded file can be traced back to its source:
 
-- Android package `versionName`: `1.0.0-debug` (base SemVer plus the Gradle debug suffix).
-- Android `versionCode`: current app version code from `app/build.gradle.kts` (currently `1`).
+- Android package `versionName`: `1.3.0-debug` (base SemVer plus the Gradle debug suffix).
+- Android `versionCode`: current app version code from `app/build.gradle.kts` (currently `4`).
 - APK filename: `KeyScribe-v<SemVer>-debug+ci.<run-number>-<short-commit>.apk`.
 - Artifact name: `KeyScribe-v<SemVer>-debug-ci<run-number>-<short-commit>`.
-- `build-info.txt` inside the artifact records the full Git SHA, branch/ref, CI run URL, UTC build time, build type, and signing-key limitation.
+- `build-info.txt` inside the artifact records the full Git SHA, branch/ref, CI run URL, UTC build time, build type, Firebase config status, and signing-key limitation.
 
-Example filename: `KeyScribe-v1.0.0-debug+ci.123-ab6d9cb.apk`.
+Example filename: `KeyScribe-v1.3.0-debug+ci.123-ab6d9cb.apk`.
 
 The CI run number and Git SHA distinguish builds made from different commits or workflow runs even when the product SemVer has not changed. Use the full SHA and run URL in `build-info.txt` as the authoritative traceability references.
 
@@ -26,7 +26,7 @@ The CI run number and Git SHA distinguish builds made from different commits or 
 
 ## Firebase configuration
 
-`app/google-services.json` is intentionally ignored by Git. For a CI build that needs a real Firebase project, add a repository Actions secret named `GOOGLE_SERVICES_JSON` containing the complete JSON file contents. The workflow writes it only into the ephemeral runner workspace.
+`app/google-services.json` is intentionally ignored by Git. Both `app/build.gradle.kts` and `.github/workflows/android-ci.yml` treat it as optional: when the repository Actions secret `GOOGLE_SERVICES_JSON` is configured, CI writes it into the ephemeral runner workspace; when absent, CI emits a warning and builds an offline-capable debug APK without the Google Services plugin (recorded in `build-info.txt`).
 
 A successful compile without this secret does **not** prove that Firebase AI or App Check will initialize or work at runtime. Firebase-backed features must be tested on a device with a valid project configuration.
 

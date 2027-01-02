@@ -320,8 +320,8 @@ private fun FeaturesSection() {
             icon = Icons.Filled.DocumentScanner,
         ),
         GuideFeatureItem(
-            title = "Google On-Device OCR & Packs",
-            summary = "Supported ML Kit OCR, QR/barcode, and installed recognition packs run locally. Offline translation and a local math solver are planned.",
+            title = "Offline Math & On-Device OCR",
+            summary = "OCR, QR/barcode, handwriting, and messy-handwriting math solving run locally. Offline EN↔ID translation remains planned.",
             icon = Icons.Filled.OfflineBolt,
         ),
         GuideFeatureItem(
@@ -342,6 +342,16 @@ private fun FeaturesSection() {
         GuideFeatureItem(
             title = "Gen Z Dictionary & 44 Packs",
             summary = "Custom shortcuts, auto-correct with Indonesian Gen Z slang, plus 44 emoji, kaomoji & animated Nano Banana GIF packs.",
+            icon = Icons.Filled.Language,
+        ),
+        GuideFeatureItem(
+            title = "Precision Trackpad Mode",
+            summary = "Swipe cursor control with Char/Word/Line modes, Fine/Med/Fast presets, axis lock, quick word selection & live selection count.",
+            icon = Icons.Filled.Tune,
+        ),
+        GuideFeatureItem(
+            title = "Voice Dictation (ID & EN + Packs)",
+            summary = "Direct QWERTY mic key with built-in Indonesian & English spoken commands plus downloadable offline packs for other languages.",
             icon = Icons.Filled.Language,
         ),
         GuideFeatureItem(
@@ -713,7 +723,7 @@ private fun AppVersionCard(
                     color = colors.onSurfaceVariant,
                 )
                 Text(
-                    text = "Build type: ${BuildConfig.BUILD_TYPE}",
+                    text = "Build type: ${BuildConfig.BUILD_TYPE} · Package: ${BuildConfig.APPLICATION_ID}",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                 )

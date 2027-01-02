@@ -200,7 +200,14 @@ internal fun UserDictionarySubPage(
             ) {
                 OutlinedTextField(
                     value = keyDraft,
-                    onValueChange = { keyDraft = it.replace(" ", "").take(20) },
+                    onValueChange = {
+                        val maxKey = if (activeTab == DictionaryTab.SHORTCUTS) {
+                            TextShortcutsRepository.MAX_TRIGGER_LENGTH
+                        } else {
+                            20
+                        }
+                        keyDraft = it.replace(" ", "").take(maxKey)
+                    },
                     label = {
                         Text(
                             stringResource(
@@ -210,7 +217,7 @@ internal fun UserDictionarySubPage(
                         )
                     },
                     placeholder = {
-                        Text(if (activeTab == DictionaryTab.SHORTCUTS) "ygy" else "gskn")
+                        Text(if (activeTab == DictionaryTab.SHORTCUTS) "/sig" else "gskn")
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
@@ -220,7 +227,14 @@ internal fun UserDictionarySubPage(
                 )
                 OutlinedTextField(
                     value = valueDraft,
-                    onValueChange = { valueDraft = it.take(180) },
+                    onValueChange = {
+                        val maxVal = if (activeTab == DictionaryTab.SHORTCUTS) {
+                            TextShortcutsRepository.MAX_EXPANSION_LENGTH
+                        } else {
+                            180
+                        }
+                        valueDraft = it.take(maxVal)
+                    },
                     label = {
                         Text(
                             stringResource(
@@ -232,7 +246,8 @@ internal fun UserDictionarySubPage(
                     placeholder = {
                         Text(if (activeTab == DictionaryTab.SHORTCUTS) "Ya guys ya" else "gaskeun")
                     },
-                    singleLine = true,
+                    singleLine = activeTab != DictionaryTab.SHORTCUTS,
+                    maxLines = if (activeTab == DictionaryTab.SHORTCUTS) 4 else 1,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .weight(0.62f)
@@ -254,7 +269,15 @@ internal fun UserDictionarySubPage(
                         val prev = editingOriginalKey
                         scope.launch {
                             if (activeTab == DictionaryTab.SHORTCUTS) {
-                                shortcutsRepository.upsert(cleanKey, cleanVal, enabled = true, previousTrigger = prev)
+                                val existing = shortcuts.firstOrNull { it.trigger == (prev ?: cleanKey) }
+                                shortcutsRepository.upsert(
+                                    trigger = cleanKey,
+                                    expansion = cleanVal,
+                                    enabled = existing?.enabled ?: true,
+                                    previousTrigger = prev,
+                                    category = existing?.category ?: "General",
+                                    appendSpace = existing?.appendSpace ?: true,
+                                )
                             } else {
                                 shortcutsRepository.upsertAutoCorrect(cleanKey, cleanVal, enabled = true, previousTypo = prev)
                             }

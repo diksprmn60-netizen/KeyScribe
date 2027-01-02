@@ -513,7 +513,7 @@ class OnDeviceMathEngine : MathSolverProvider {
          */
         fun normalizeForEngine(raw: String): String {
             val base = MathInputNormalizer.normalize(raw)
-            return base
+            val cleaned = base
                 .replace("∫", "int")
                 .replace("∞", "inf")
                 .replace("−", "-")
@@ -521,10 +521,15 @@ class OnDeviceMathEngine : MathSolverProvider {
                 .replace("—", "-")
                 .replace("`", "")
                 .replace("′", "'")
+                .replace("==", "=")
+                .replace("**", "^")
+                .replace(Regex("""\b(sqrt|cbrt)\s+(\d+(?:\.\d+)?)""")) { m -> "${m.groupValues[1]}(${m.groupValues[2]})" }
                 .replace(Regex("""sqrt(\d+(?:\.\d+)?)""")) { m -> "sqrt(${m.groupValues[1]})" }
                 .replace(Regex("""sqrt([a-zA-Z])(?![a-zA-Z(])""")) { m -> "sqrt(${m.groupValues[1]})" }
+                .replace(Regex("""cbrt(\d+(?:\.\d+)?)""")) { m -> "cbrt(${m.groupValues[1]})" }
                 .replace(Regex("""\s+"""), " ")
                 .trim()
+            return MathInkRecognizer.stripTrailingEqualsOrQuestion(cleaned)
         }
 
         /**

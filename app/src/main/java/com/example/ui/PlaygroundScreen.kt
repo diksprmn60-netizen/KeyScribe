@@ -112,6 +112,7 @@ fun PlaygroundScreen(
     onShowImePicker: () -> Unit,
     onRequestMic: () -> Unit,
     onRequestScan: () -> Unit,
+    onRequestMlKitDocScan: (String, Int) -> Unit = { _, _ -> onRequestScan() },
     onRequestSmartScan: (ScanMode) -> Unit = { onRequestScan() },
     onRequestCaptureScreen: () -> Unit = {},
     onRequestPickPhoto: () -> Unit,
@@ -120,6 +121,7 @@ fun PlaygroundScreen(
     onToggleFloatingOverlay: () -> Unit = {},
     onSelectVoiceLanguage: (String) -> Unit = {},
     onSelectHandwritingLanguage: (String) -> Unit = {},
+    onSelectOcrScript: (String) -> Unit = {},
     onOpenSettingsTab: () -> Unit,
     requestedKeyboardMode: KeyboardMode?,
     onClearRequestedMode: () -> Unit,
@@ -253,6 +255,33 @@ fun PlaygroundScreen(
                 latestOnEditorValueChange(v.copy(selection = TextRange(newStart, newEnd)))
             }
 
+            override fun moveCursorByWord(directionSteps: Int, extendSelection: Boolean) {
+                val v = latestEditorValue
+                val newEnd = com.example.ime.PrecisionTrackpadMath.moveByWord(v.text, v.selection.end, directionSteps)
+                val newStart = if (extendSelection) v.selection.start else newEnd
+                latestOnEditorValueChange(v.copy(selection = TextRange(newStart, newEnd)))
+            }
+
+            override fun moveCursorToLineEdge(toEnd: Boolean, extendSelection: Boolean) {
+                val v = latestEditorValue
+                val newEnd = com.example.ime.PrecisionTrackpadMath.moveToLineBoundary(v.text, v.selection.end, toEnd)
+                val newStart = if (extendSelection) v.selection.start else newEnd
+                latestOnEditorValueChange(v.copy(selection = TextRange(newStart, newEnd)))
+            }
+
+            override fun selectWordAtCursor() {
+                val v = latestEditorValue
+                val (start, end) = com.example.ime.PrecisionTrackpadMath.findWordBounds(v.text, v.selection.end)
+                if (end > start) {
+                    latestOnEditorValueChange(v.copy(selection = TextRange(start, end)))
+                }
+            }
+
+            override fun getSelectionRange(): Pair<Int, Int> {
+                val v = latestEditorValue
+                return v.selection.start to v.selection.end
+            }
+
             override fun performContextAction(action: EditContextAction) {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val v = latestEditorValue
@@ -313,6 +342,13 @@ fun PlaygroundScreen(
                 return extractWordContext(v.text.substring(0, pos))
             }
 
+            override fun getTextBeforeCursor(maxChars: Int): String {
+                val v = latestEditorValue
+                val pos = v.selection.min.coerceIn(0, v.text.length)
+                val start = (pos - maxChars.coerceIn(1, 200)).coerceAtLeast(0)
+                return v.text.substring(start, pos)
+            }
+
             override fun replaceWordBeforeCursor(deleteCount: Int, replacement: String) {
                 val v = latestEditorValue
                 val pos = v.selection.min.coerceIn(0, v.text.length)
@@ -324,6 +360,8 @@ fun PlaygroundScreen(
             }
 
             override fun requestScanDocument() = onRequestScan()
+            override fun requestMlKitDocScan(scriptPackName: String, pageLimit: Int) =
+                onRequestMlKitDocScan(scriptPackName, pageLimit)
             override fun requestSmartScan(mode: ScanMode) = onRequestSmartScan(mode)
             override fun requestCaptureScreen() = onRequestCaptureScreen()
             override fun requestPickPhotoForOcr() = onRequestPickPhoto()
@@ -335,6 +373,7 @@ fun PlaygroundScreen(
             override fun toggleFloatingOverlay() = onToggleFloatingOverlay()
             override fun onSelectVoiceLanguage(tag: String) = onSelectVoiceLanguage(tag)
             override fun onSelectHandwritingLanguage(tag: String) = onSelectHandwritingLanguage(tag)
+            override fun onSelectOcrScript(scriptPackName: String) = onSelectOcrScript(scriptPackName)
         }
     }
 

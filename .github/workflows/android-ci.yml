@@ -6,6 +6,8 @@ on:
       - main
       - "audit/**"
       - "feature/**"
+    tags:
+      - "v*"
   pull_request:
     branches:
       - main
@@ -14,6 +16,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -38,23 +41,20 @@ jobs:
           set -euo pipefail
           bash scripts/verify-version.sh
 
-      - name: Configure Firebase (fail-fast if missing on push/release)
+      - name: Configure Firebase (optional — matches app/build.gradle.kts)
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           EVENT_NAME: ${{ github.event_name }}
-          REPO_SLUG: ${{ github.repository }}
         run: |
           set -euo pipefail
           if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          elif [ ! -f app/google-services.json ]; then
-            if [ "${EVENT_NAME}" = "pull_request" ]; then
-              echo "::warning::GOOGLE_SERVICES_JSON secret is unavailable on pull_request (expected for fork PRs); building without Firebase Google Services plugin."
-            else
-              echo "ERROR: GOOGLE_SERVICES_JSON secret is missing and app/google-services.json is absent. Terminating CI until configured." >&2
-              echo "Fix: Open https://github.com/${REPO_SLUG}/settings/secrets/actions -> New repository secret -> Name: GOOGLE_SERVICES_JSON -> paste the JSON contents of app/google-services.json." >&2
-              exit 1
-            fi
+            echo "FIREBASE_CONFIG_STATUS=configured (via GOOGLE_SERVICES_JSON secret)" >> "$GITHUB_ENV"
+          elif [ -f app/google-services.json ]; then
+            echo "FIREBASE_CONFIG_STATUS=configured (local workspace file)" >> "$GITHUB_ENV"
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON secret is absent (${EVENT_NAME}); building offline-capable debug APK without Firebase Google Services plugin. Firebase AI Logic & Google Sign-In will stay disabled until configured."
+            echo "FIREBASE_CONFIG_STATUS=absent (built without Firebase Google Services plugin)" >> "$GITHUB_ENV"
           fi
 
       - name: Set up JDK 17
@@ -155,6 +155,7 @@ jobs:
             echo "Version: ${APP_VERSION}-debug"
             echo "Version code: ${VERSION_CODE}"
             echo "Build type: debug"
+            echo "Firebase config: ${FIREBASE_CONFIG_STATUS:-unknown}"
             echo "CI run number: ${BUILD_NUMBER}"
             echo "Git commit: ${GITHUB_SHA}"
             echo "Branch/ref: ${GITHUB_REF}"
@@ -162,7 +163,13 @@ jobs:
             echo "Built at (UTC): $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
             echo "Signing: ephemeral CI debug key; not suitable for release/update continuity"
           } > dist/build-info.txt
+          (
+            cd dist
+            sha256sum "${APK_NAME}" > SHA256SUMS.txt
+          )
           echo "artifact_name=KeyScribe-v${APP_VERSION}-debug-ci${BUILD_NUMBER}-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "apk_file=dist/${APK_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Upload versioned debug APK
         if: success()
@@ -172,11 +179,12 @@ jobs:
           path: |
             dist/*.apk
             dist/build-info.txt
+            dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish Debug APK to GitHub Releases
-        if: success() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')
+      - name: Publish Debug APK & Versioned Release to GitHub Releases
+        if: success() && ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -185,11 +193,18 @@ jobs:
           SRC_APK="$(ls dist/KeyScribe-v*.apk | head -n1)"
           cp "${SRC_APK}" "dist/KeyScribe-debug-latest.apk"
           cp "${SRC_APK}" "dist/KeyScribe-v${APP_VERSION}-debug.apk"
+          (
+            cd dist
+            sha256sum KeyScribe-debug-latest.apk "KeyScribe-v${APP_VERSION}-debug.apk" > SHA256SUMS.txt
+          )
+
+          # Always keep rolling debug-latest prerelease fresh for main/dispatch/tag
           if gh release view "debug-latest" >/dev/null 2>&1; then
             gh release upload "debug-latest" \
               "dist/KeyScribe-debug-latest.apk" \
               "dist/KeyScribe-v${APP_VERSION}-debug.apk" \
               "dist/build-info.txt" \
+              "dist/SHA256SUMS.txt" \
               --clobber
             gh release edit "debug-latest" \
               --title "KeyScribe v${APP_VERSION}-debug (Latest CI)" \
@@ -200,7 +215,86 @@ jobs:
               "dist/KeyScribe-debug-latest.apk" \
               "dist/KeyScribe-v${APP_VERSION}-debug.apk" \
               "dist/build-info.txt" \
+              "dist/SHA256SUMS.txt" \
               --title "KeyScribe v${APP_VERSION}-debug (Latest CI)" \
               --notes-file dist/build-info.txt \
               --prerelease
           fi
+
+          # Also publish a permanent tagged release whenever a v* tag is pushed
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF#refs/tags/}"
+            if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+              gh release upload "${TAG_NAME}" \
+                "dist/KeyScribe-v${APP_VERSION}-debug.apk" \
+                "dist/build-info.txt" \
+                "dist/SHA256SUMS.txt" \
+                --clobber
+            else
+              gh release create "${TAG_NAME}" \
+                "dist/KeyScribe-v${APP_VERSION}-debug.apk" \
+                "dist/build-info.txt" \
+                "dist/SHA256SUMS.txt" \
+                --title "KeyScribe ${TAG_NAME}" \
+                --generate-notes
+            fi
+          fi
+
+      - name: Publish APK Package to GitHub Packages (Maven)
+        if: success() && ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(tr -d '\r\n' < VERSION)"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            PKG_VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            PKG_VERSION="${APP_VERSION}-debug.${GITHUB_RUN_NUMBER}"
+          fi
+          OWNER_LOWER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          REPO_LOWER="$(echo "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]')"
+          GROUP_PATH="com/aistudio/keyscribe"
+          ARTIFACT_ID="keyscribe-android"
+          BASE_URL="https://maven.pkg.github.com/${OWNER_LOWER}/${REPO_LOWER}/${GROUP_PATH}/${ARTIFACT_ID}/${PKG_VERSION}"
+          SRC_APK="$(ls dist/KeyScribe-v*.apk | head -n1)"
+
+          cat > dist/package.pom <<EOF
+          <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>com.aistudio.keyscribe</groupId>
+            <artifactId>${ARTIFACT_ID}</artifactId>
+            <version>${PKG_VERSION}</version>
+            <packaging>apk</packaging>
+            <name>KeyScribe Android APK</name>
+            <description>KeyScribe Kotlin/Compose Android keyboard, quick macros, offline math solver, voice dictation, doc scanner, Notch HUD, and wireless controller.</description>
+            <url>https://github.com/${GITHUB_REPOSITORY}</url>
+          </project>
+          EOF
+
+          curl --fail --silent --show-error -X PUT \
+            -u "${GITHUB_ACTOR}:${GH_TOKEN}" \
+            -H "Content-Type: application/xml" \
+            --data-binary "@dist/package.pom" \
+            "${BASE_URL}/${ARTIFACT_ID}-${PKG_VERSION}.pom"
+
+          curl --fail --silent --show-error -X PUT \
+            -u "${GITHUB_ACTOR}:${GH_TOKEN}" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary "@${SRC_APK}" \
+            "${BASE_URL}/${ARTIFACT_ID}-${PKG_VERSION}.apk"
+
+          curl --fail --silent --show-error -X PUT \
+            -u "${GITHUB_ACTOR}:${GH_TOKEN}" \
+            -H "Content-Type: text/plain" \
+            --data-binary "@dist/build-info.txt" \
+            "${BASE_URL}/${ARTIFACT_ID}-${PKG_VERSION}-build-info.txt"
+
+          curl --fail --silent --show-error -X PUT \
+            -u "${GITHUB_ACTOR}:${GH_TOKEN}" \
+            -H "Content-Type: text/plain" \
+            --data-binary "@dist/SHA256SUMS.txt" \
+            "${BASE_URL}/${ARTIFACT_ID}-${PKG_VERSION}-SHA256SUMS.txt"
+
+          echo "Published GitHub Package: com.aistudio.keyscribe:${ARTIFACT_ID}:${PKG_VERSION}"
+          echo "View at: https://github.com/${GITHUB_REPOSITORY}/packages"

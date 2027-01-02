@@ -98,7 +98,7 @@ class ClipboardVaultRepository(
         dao.insert(
             ClipboardItemEntity(
                 itemType = ClipboardItemType.TEXT.name,
-                title = title.ifBlank { clean.lines().firstOrNull()?.take(36).orEmpty().ifBlank { "Text Snippet" } },
+                title = title.ifBlank { SmartClipboardClassifier.smartTitle(clean) },
                 textContent = clean,
                 mimeType = "text/plain",
                 sizeBytes = clean.toByteArray(Charsets.UTF_8).size.toLong(),
@@ -133,7 +133,7 @@ class ClipboardVaultRepository(
                 dao.insert(
                     ClipboardItemEntity(
                         itemType = ClipboardItemType.TEXT.name,
-                        title = action.cleanText.lines().firstOrNull()?.take(36).orEmpty().ifBlank { "Text Snippet" },
+                        title = SmartClipboardClassifier.smartTitle(action.cleanText),
                         textContent = action.cleanText,
                         mimeType = "text/plain",
                         sizeBytes = action.cleanText.toByteArray(Charsets.UTF_8).size.toLong(),
@@ -429,6 +429,32 @@ class ClipboardVaultRepository(
 
     suspend fun togglePin(item: ClipboardItemEntity) {
         dao.setPinned(item.id, !item.isPinned)
+    }
+
+    suspend fun touchClip(id: Long) {
+        if (id > 0L) {
+            dao.touchTimestamp(id, System.currentTimeMillis())
+        }
+    }
+
+    suspend fun updateTextSnippet(
+        item: ClipboardItemEntity,
+        newText: String,
+        isPinned: Boolean = item.isPinned,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val clean = newText.trim()
+        if (clean.isEmpty()) return@withContext false
+        val updated = item.copy(
+            itemType = ClipboardItemType.TEXT.name,
+            title = SmartClipboardClassifier.smartTitle(clean),
+            textContent = clean,
+            mimeType = "text/plain",
+            sizeBytes = clean.toByteArray(Charsets.UTF_8).size.toLong(),
+            isPinned = isPinned,
+            createdAt = System.currentTimeMillis(),
+        )
+        dao.insert(updated)
+        true
     }
 
     suspend fun delete(item: ClipboardItemEntity, deleteSavedCopy: Boolean = false) = withContext(Dispatchers.IO) {

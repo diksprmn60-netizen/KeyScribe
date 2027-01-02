@@ -397,6 +397,12 @@ internal fun ToolbarAndPacksDeckPanel(
                 checked = settings.showRecentQuickBar,
                 onCheckedChange = { scope.launch { settingsRepository.setShowRecentQuickBar(it) } },
             )
+            ToggleRow(
+                title = stringResource(R.string.contextual_expr_toggle_title),
+                subtitle = stringResource(R.string.contextual_expr_toggle_subtitle),
+                checked = settings.showContextualExpressions,
+                onCheckedChange = { scope.launch { settingsRepository.setShowContextualExpressions(it) } },
+            )
         }
 
         SectionCard(title = stringResource(R.string.settings_subpages_section_title), icon = Icons.Filled.Tune) {
@@ -573,6 +579,12 @@ internal fun ToolbarExpressionPacksSubPage(
                 subtitle = "Show last 10 used emojis, stickers & emoticons above keys",
                 checked = settings.showRecentQuickBar,
                 onCheckedChange = { scope.launch { settingsRepository.setShowRecentQuickBar(it) } },
+            )
+            ToggleRow(
+                title = stringResource(R.string.contextual_expr_toggle_title),
+                subtitle = stringResource(R.string.contextual_expr_toggle_subtitle),
+                checked = settings.showContextualExpressions,
+                onCheckedChange = { scope.launch { settingsRepository.setShowContextualExpressions(it) } },
             )
             ToggleRow(
                 title = "Emoji Key on Bottom Row (Optional)",

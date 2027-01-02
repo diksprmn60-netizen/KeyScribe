@@ -25,10 +25,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,13 +55,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ai.KeyScribeAiRepository
 import com.example.ai.VoiceDictationEngine
 import com.example.ai.VoiceLanguageCatalog
+import com.example.ai.VoiceLanguageManager
+import com.example.ai.VoicePackStatus
 import com.example.data.HistoryRepository
 import com.example.data.HistoryType
 import com.example.data.KeyboardSettings
@@ -78,6 +86,8 @@ fun VoicePanel(
     sessionInfo: InputSessionInfo,
     aiRepository: KeyScribeAiRepository,
     historyRepository: HistoryRepository,
+    autoStart: Boolean = false,
+    onAutoStartConsumed: () -> Unit = {},
     onSwitchToCompactBar: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -93,6 +103,14 @@ fun VoicePanel(
     var lastRawTranscript by remember { mutableStateOf("") }
     var isPolishing by remember { mutableStateOf(false) }
     var polishError by remember { mutableStateOf<String?>(null) }
+    var showDownloadDrawer by remember { mutableStateOf(false) }
+
+    val voiceLangManager = remember(context) { VoiceLanguageManager(context.applicationContext) }
+    val voiceLangStatuses by voiceLangManager.statuses.collectAsState()
+
+    DisposableEffect(voiceLangManager) {
+        onDispose { voiceLangManager.close() }
+    }
 
     val voiceEngine = remember(context) {
         VoiceDictationEngine(
@@ -186,6 +204,25 @@ fun VoicePanel(
     val voiceState by voiceEngine.state.collectAsState()
     val hasMic = controller.hasAudioPermission()
 
+    // Auto-start offline dictation immediately when opened via the dedicated QWERTY mic key.
+    LaunchedEffect(autoStart, hasMic, sessionInfo.isPasswordField) {
+        if (autoStart) {
+            onAutoStartConsumed()
+            if (hasMic && !sessionInfo.isPasswordField && !voiceState.isListening) {
+                voiceEngine.startListening(settings.activeVoiceLanguageTag)
+            }
+        }
+    }
+
+    // Lazily inspect downloadable language availability only when the user opens the drawer.
+    LaunchedEffect(showDownloadDrawer) {
+        if (showDownloadDrawer) {
+            voiceLangManager.checkSelectedLanguages(
+                VoiceLanguageCatalog.ALL.map { it.tag }.toSet()
+            )
+        }
+    }
+
     val pulseTransition = rememberInfiniteTransition(label = "micPulse")
     val pulseScale by pulseTransition.animateFloat(
         initialValue = 1f,
@@ -230,12 +267,17 @@ fun VoicePanel(
                     )
                 }
 
-                // Active multi-language 1-tap pills (shared with prediction, handwriting & math)
-                val activeTags = (settings.activeLanguages + settings.selectedVoiceLanguages)
+                // Core Indonesian & English pills always available + any downloaded/selected languages
+                val activeTags = (VoiceLanguageCatalog.CORE_TAGS + settings.activeLanguages + settings.selectedVoiceLanguages)
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
-                    .distinct()
-                    .ifEmpty { listOf("en-US") }
+                    .distinctBy { com.example.data.shortLanguageCode(it) }
+                    .sortedWith(
+                        compareBy(
+                            { if (VoiceLanguageCatalog.isCoreLanguage(it)) 0 else 1 },
+                            { it },
+                        )
+                    )
                 Row(
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -277,6 +319,33 @@ fun VoicePanel(
                             )
                         }
                     }
+
+                    val moreLangCd = stringResource(R.string.voice_more_langs_cd)
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (showDownloadDrawer) palette.accentMath.copy(alpha = 0.22f) else palette.keySpecial)
+                            .border(
+                                0.75.dp,
+                                if (showDownloadDrawer) palette.accentMath else palette.border,
+                                RoundedCornerShape(8.dp),
+                            )
+                            .clickable { showDownloadDrawer = !showDownloadDrawer }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .semantics { contentDescription = moreLangCd }
+                            .testTag("ime_voice_more_langs_btn"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(if (showDownloadDrawer) R.string.voice_hide_langs else R.string.voice_more_langs),
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (showDownloadDrawer) palette.accentMath else palette.accent,
+                        )
+                    }
                 }
             }
 
@@ -302,6 +371,124 @@ fun VoicePanel(
                         tint = palette.accent,
                         modifier = Modifier.size(18.dp),
                     )
+                }
+            }
+        }
+
+        // Downloadable Offline Voice Packs Drawer (Indonesian & English built-in; others download on demand)
+        AnimatedVisibility(visible = showDownloadDrawer) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.toolbarBackground)
+                    .border(0.75.dp, palette.border.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .testTag("ime_voice_download_drawer"),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.voice_downloadable_header),
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
+                    color = palette.keySubText,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    VoiceLanguageCatalog.downloadableLanguages().forEach { opt ->
+                        val statusObj = voiceLangStatuses[opt.tag]
+                        val status = statusObj?.status ?: VoicePackStatus.UNKNOWN
+                        val isActive = com.example.data.shortLanguageCode(opt.tag) ==
+                            com.example.data.shortLanguageCode(settings.activeVoiceLanguageTag)
+                        val isInstalled = status == VoicePackStatus.INSTALLED_OFFLINE
+                        val badgeText = when (status) {
+                            VoicePackStatus.INSTALLED_OFFLINE -> stringResource(R.string.voice_pack_ready)
+                            VoicePackStatus.DOWNLOADING -> "${statusObj?.progressPercent ?: 0}%"
+                            VoicePackStatus.AVAILABLE_TO_DOWNLOAD -> stringResource(R.string.voice_download_pack)
+                            VoicePackStatus.SYSTEM_MANAGED -> stringResource(R.string.voice_pack_system)
+                            VoicePackStatus.ONLINE_ONLY -> "Online"
+                            VoicePackStatus.UNSUPPORTED -> "N/A"
+                            VoicePackStatus.UNKNOWN -> "…"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    when {
+                                        isActive -> palette.accent.copy(alpha = 0.2f)
+                                        isInstalled -> palette.accentVoice.copy(alpha = 0.14f)
+                                        else -> palette.keySpecial
+                                    }
+                                )
+                                .border(
+                                    0.75.dp,
+                                    when {
+                                        isActive -> palette.accent
+                                        isInstalled -> palette.accentVoice.copy(alpha = 0.55f)
+                                        else -> palette.border.copy(alpha = 0.6f)
+                                    },
+                                    RoundedCornerShape(10.dp),
+                                )
+                                .clickable {
+                                    when (status) {
+                                        VoicePackStatus.AVAILABLE_TO_DOWNLOAD -> {
+                                            voiceLangManager.downloadLanguagePack(opt.tag)
+                                            controller.onSelectVoiceLanguage(opt.tag)
+                                        }
+                                        VoicePackStatus.DOWNLOADING -> Unit
+                                        else -> {
+                                            controller.onSelectVoiceLanguage(opt.tag)
+                                            showDownloadDrawer = false
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("ime_voice_pack_${opt.tag.lowercase().replace('-', '_')}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            when (status) {
+                                VoicePackStatus.DOWNLOADING -> CircularProgressIndicator(
+                                    modifier = Modifier.size(13.dp),
+                                    strokeWidth = 2.dp,
+                                    color = palette.accent,
+                                )
+                                VoicePackStatus.INSTALLED_OFFLINE -> Icon(
+                                    Icons.Filled.CheckCircle,
+                                    contentDescription = "Offline ready",
+                                    tint = palette.accentVoice,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                VoicePackStatus.AVAILABLE_TO_DOWNLOAD -> Icon(
+                                    Icons.Filled.Download,
+                                    contentDescription = "Download ${opt.displayName}",
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                else -> Unit
+                            }
+                            Column {
+                                Text(
+                                    text = opt.nativeName,
+                                    fontFamily = DisplayFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.keyText,
+                                )
+                                Text(
+                                    text = "${opt.tag} · $badgeText",
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 9.sp,
+                                    color = if (isInstalled) palette.accentVoice else palette.keySubText,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -452,19 +639,30 @@ fun VoicePanel(
             )
         }
 
-        // Quick Voice Command Hints / Manual Triggers
+        // Quick Voice Command Hints / Manual Triggers (localized for ID vs EN)
+        val isIndonesian = com.example.data.shortLanguageCode(settings.activeVoiceLanguageTag) == "id"
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            CommandChip("New line") { controller.commitText("\n") }
-            CommandChip("Del word") { controller.deleteLastWord() }
-            CommandChip("Period") { controller.commitText(". ") }
-            CommandChip("Comma") { controller.commitText(", ") }
+            CommandChip(if (isIndonesian) stringResource(R.string.voice_cmd_new_line_id) else "New line") {
+                controller.commitText("\n")
+            }
+            CommandChip(if (isIndonesian) stringResource(R.string.voice_cmd_del_word_id) else "Del word") {
+                controller.deleteLastWord()
+            }
+            CommandChip(if (isIndonesian) stringResource(R.string.voice_cmd_period_id) else "Period") {
+                controller.commitText(". ")
+            }
+            CommandChip(if (isIndonesian) stringResource(R.string.voice_cmd_comma_id) else "Comma") {
+                controller.commitText(", ")
+            }
             CommandChip("?") { controller.commitText("? ") }
-            CommandChip("Send") { controller.performEnterOrAction() }
+            CommandChip(if (isIndonesian) stringResource(R.string.voice_cmd_send_id) else "Send") {
+                controller.performEnterOrAction()
+            }
         }
         Spacer(modifier = Modifier.height(2.dp))
     }

@@ -143,7 +143,7 @@ class UpdateCenterRepository(
                 latestVersion = BuildConfig.VERSION_NAME,
                 status = ToolVersionStatus.INSTALLED,
                 sizeLabel = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                notes = "Main IME service, Trackpad pointer & gestures, Playground",
+                notes = "IME (${BuildConfig.BUILD_TYPE}), Precision Trackpad, Doc Scanner, Offline Math, Voice & Playground",
                 lastCheckedAt = now,
             ),
             ToolVersionEntity(
@@ -154,18 +154,29 @@ class UpdateCenterRepository(
                 latestVersion = "${KeyScribeDatabase.CURRENT_SCHEMA_VERSION}.0.0",
                 status = ToolVersionStatus.INSTALLED,
                 sizeLabel = "SQLite WAL",
-                notes = "History, Clipboard Vault (media + folders), Custom Packs & 44 Expression Packs (Schema v4)",
+                notes = "History, Clipboard Vault (media + folders), Custom Packs & 44 Expression Packs (Schema v${KeyScribeDatabase.CURRENT_SCHEMA_VERSION})",
                 lastCheckedAt = now,
             ),
             ToolVersionEntity(
                 toolKey = "expression_packs_catalog",
                 displayName = "Emoji, Sticker & Emoticon Packs",
                 category = "Data",
-                installedVersion = "1.2.0",
-                latestVersion = "1.2.0",
+                installedVersion = BuildConfig.VERSION_NAME.substringBefore("-"),
+                latestVersion = BuildConfig.VERSION_NAME.substringBefore("-"),
                 status = ToolVersionStatus.INSTALLED,
                 sizeLabel = "44 packs",
-                notes = "13 Emoji, 18 Stickers (incl. Nano Banana ID GIF) & 13 Kaomoji packs",
+                notes = "13 Emoji, 18 Stickers (incl. Nano Banana ID GIF) & 13 Kaomoji packs + contextual bar",
+                lastCheckedAt = now,
+            ),
+            ToolVersionEntity(
+                toolKey = "on_device_math",
+                displayName = "Offline Math Solver Engine",
+                category = "Offline Models",
+                installedVersion = BuildConfig.VERSION_NAME.substringBefore("-"),
+                latestVersion = BuildConfig.VERSION_NAME.substringBefore("-"),
+                status = ToolVersionStatus.INSTALLED,
+                sizeLabel = "Built-in",
+                notes = "Local messy-handwriting normalizer, candidate ranking & arithmetic/algebra solver",
                 lastCheckedAt = now,
             ),
             ToolVersionEntity(
@@ -176,7 +187,7 @@ class UpdateCenterRepository(
                 latestVersion = "19.0.0",
                 status = if (inkDownloaded) ToolVersionStatus.INSTALLED else ToolVersionStatus.NOT_INSTALLED,
                 sizeLabel = "~20 MB",
-                notes = if (inkDownloaded) "Downloaded on device for offline handwriting" else "Tap Download to enable offline ink recognition",
+                notes = if (inkDownloaded) "Downloaded on device for offline handwriting & ink math" else "Tap Download to enable offline ink recognition",
                 lastCheckedAt = now,
             ),
             ToolVersionEntity(
@@ -198,21 +209,21 @@ class UpdateCenterRepository(
                 latestVersion = "16.0.0",
                 status = ToolVersionStatus.INSTALLED,
                 sizeLabel = "Play Services",
-                notes = "Zero-permission edge detection, crop & shadow removal",
+                notes = "Zero-permission edge detection, crop & shadow removal inside keyboard",
                 lastCheckedAt = now,
             ),
             ToolVersionEntity(
                 toolKey = "on_device_speech",
-                displayName = "On-Device Speech Pack",
+                displayName = "On-Device Speech (ID & EN + Packs)",
                 category = "Offline Models",
                 installedVersion = if (onDeviceSpeechAvailable) "System" else "Fallback",
                 latestVersion = "System",
                 status = if (onDeviceSpeechAvailable) ToolVersionStatus.INSTALLED else ToolVersionStatus.NOT_INSTALLED,
                 sizeLabel = "OS Managed",
                 notes = if (onDeviceSpeechAvailable) {
-                    "Android on-device SpeechRecognizer available offline"
+                    "Built-in EN/ID voice commands ready; extra offline language packs downloadable via + Lang"
                 } else {
-                    "Falls back to default SpeechRecognizer service"
+                    "Falls back to default SpeechRecognizer service; download packs via + Lang"
                 },
                 lastCheckedAt = now,
             ),

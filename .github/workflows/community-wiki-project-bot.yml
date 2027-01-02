@@ -25,11 +25,18 @@ on:
     types:
       - completed
   workflow_dispatch:
+    inputs:
+      seed_project:
+        description: "Seed/sync KeyScribe roadmap & QA cards into Project #2"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
   issues: write
   pull-requests: write
+  packages: read
 
 concurrency:
   group: keyscribe-sync-bot-${{ github.event_name }}-${{ github.ref }}
@@ -42,7 +49,7 @@ jobs:
       github.event_name == 'push' ||
       github.event_name == 'release' ||
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+      github.event_name == 'workflow_run'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -51,28 +58,32 @@ jobs:
         with:
           fetch-depth: 30
 
-      - name: Sync GitHub Wiki pages and commit-based changelog
+      - name: Sync GitHub Wiki pages (incl. KeyScribe-(Android)) and changelog
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           CI_NOTE=""
           if [ "${{ github.event_name }}" = "workflow_run" ]; then
-            CI_NOTE="Verified by Android CI Run #${{ github.event.workflow_run.run_number }} (${{ github.event.workflow_run.html_url }})"
+            CI_CONCLUSION="${{ github.event.workflow_run.conclusion }}"
+            CI_BRANCH="${{ github.event.workflow_run.head_branch }}"
+            CI_NOTE="Android CI Run #${{ github.event.workflow_run.run_number }} (${CI_BRANCH}) — ${CI_CONCLUSION} (${{ github.event.workflow_run.html_url }})"
           elif [ "${{ github.event_name }}" = "release" ]; then
             CI_NOTE="Triggered by release ${{ github.event.release.tag_name }}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            CI_NOTE="Manual sync triggered via GitHub Actions"
           fi
           python3 scripts/bot_sync_wiki.py --repo "${{ github.repository }}" --ci-note "${CI_NOTE}"
 
   sync-project-and-issues:
-    name: Auto-triage Issues, PRs & Project Board
+    name: Auto-triage Issues, PRs & Project Board #2
     if: |
       github.event_name == 'push' ||
       github.event_name == 'release' ||
       github.event_name == 'issues' ||
       github.event_name == 'pull_request_target' ||
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+      github.event_name == 'workflow_run'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -81,17 +92,26 @@ jobs:
         with:
           fetch-depth: 30
 
-      - name: Sync Tracking Card, Labels & GitHub Project v2
+      - name: Sync Tracking Card, Labels & GitHub Project v2 (#2)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PROJECT_BOT_TOKEN: ${{ secrets.PROJECT_BOT_TOKEN }}
+          PROJECT_NUMBER: "2"
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "issues" ] || [ "${{ github.event_name }}" = "pull_request_target" ]; then
-            python3 scripts/bot_sync_project.py --mode event --repo "${{ github.repository }}"
+            python3 scripts/bot_sync_project.py --mode event --repo "${{ github.repository }}" --project-number "${PROJECT_NUMBER}"
           elif [ "${{ github.event_name }}" = "workflow_run" ]; then
-            CI_NOTE="Android CI #${{ github.event.workflow_run.run_number }} (${{ github.event.workflow_run.html_url }})"
-            python3 scripts/bot_sync_project.py --mode ci-success --repo "${{ github.repository }}" --ci-note "${CI_NOTE}"
+            CI_CONCLUSION="${{ github.event.workflow_run.conclusion }}"
+            CI_BRANCH="${{ github.event.workflow_run.head_branch }}"
+            CI_NOTE="Android CI #${{ github.event.workflow_run.run_number }} (${CI_BRANCH}) — ${CI_CONCLUSION} (${{ github.event.workflow_run.html_url }})"
+            if [ "${CI_CONCLUSION}" = "success" ] && [ "${CI_BRANCH}" = "main" ]; then
+              python3 scripts/bot_sync_project.py --mode ci-success --repo "${{ github.repository }}" --project-number "${PROJECT_NUMBER}" --ci-note "${CI_NOTE}"
+            else
+              python3 scripts/bot_sync_project.py --mode push --repo "${{ github.repository }}" --project-number "${PROJECT_NUMBER}" --ci-note "${CI_NOTE}"
+            fi
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.seed_project }}" = "true" ]; then
+            python3 scripts/bot_sync_project.py --mode seed --repo "${{ github.repository }}" --project-number "${PROJECT_NUMBER}" --ci-note "Manual seed & sync via GitHub Actions"
           else
-            python3 scripts/bot_sync_project.py --mode push --repo "${{ github.repository }}"
+            python3 scripts/bot_sync_project.py --mode push --repo "${{ github.repository }}" --project-number "${PROJECT_NUMBER}"
           fi

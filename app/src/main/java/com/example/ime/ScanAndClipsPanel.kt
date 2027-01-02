@@ -67,9 +67,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import com.example.ai.DocCleanupMode
 import com.example.ai.DocumentOcrHelper
 import com.example.ai.KeyScribeAiRepository
+import com.example.ai.OcrScriptPack
+import com.example.ai.OfflineOcrModelManager
 import com.example.ai.decodeSampledBitmap
 import com.example.data.ClipboardItemType
 import com.example.data.ClipboardReadResult
@@ -89,6 +99,7 @@ import com.example.ui.theme.LocalKeyboardPalette
 import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -101,6 +112,7 @@ fun ScanPanel(
     canSaveHistory: Boolean,
     onlineAiEnabled: Boolean,
     totalVaultLimitMb: Int = 250,
+    selectedOcrScript: String = OcrScriptPack.LATIN.name,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -108,13 +120,33 @@ fun ScanPanel(
     val scope = rememberCoroutineScope()
     val scannedFullText by ImeEventBus.lastScannedFullText.collectAsState()
     val scannedBlocks by ImeEventBus.lastScannedBlocks.collectAsState()
+    val lastScanPageCount by ImeEventBus.lastScanPageCount.collectAsState()
+    val lastScanSource by ImeEventBus.lastScanSource.collectAsState()
+    val isScanProcessing by ImeEventBus.isScanProcessing.collectAsState()
+    val scanStatusMessage by ImeEventBus.scanStatusMessage.collectAsState()
     val latestCapture by ImeEventBus.latestCapture.collectAsState()
+    val scriptStates by OfflineOcrModelManager.scriptStates.collectAsState()
+
+    val readyScripts = remember(scriptStates) {
+        OcrScriptPack.entries.filter { OfflineOcrModelManager.isScriptReadyLocally(it) }
+    }
+    val activeScriptPack = remember(selectedOcrScript) {
+        OcrScriptPack.fromName(selectedOcrScript)
+    }
 
     var isCleaning by remember { mutableStateOf(false) }
     var isProcessingCapture by remember { mutableStateOf(false) }
     var cleanedPreview by remember { mutableStateOf("") }
     var captureStatus by remember { mutableStateOf<String?>(null) }
     var scanError by remember { mutableStateOf<String?>(null) }
+    var showCopiedAllHint by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showCopiedAllHint) {
+        if (showCopiedAllHint) {
+            delay(1800)
+            showCopiedAllHint = false
+        }
+    }
 
     fun runCleanup(mode: DocCleanupMode) {
         if (!onlineAiEnabled) {
@@ -280,13 +312,16 @@ fun ScanPanel(
         ) {
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1.1f)
                     .heightIn(min = 50.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(palette.accent)
-                    .clickable { controller.requestSmartScan(ScanMode.OCR) }
+                    .clickable {
+                        scanError = null
+                        controller.requestMlKitDocScan(activeScriptPack.name)
+                    }
                     .padding(horizontal = 8.dp)
-                    .testTag("ime_scan_doc_button"),
+                    .testTag("ime_mlkit_doc_scan_button"),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
@@ -295,12 +330,12 @@ fun ScanPanel(
                 ) {
                     Icon(
                         Icons.Filled.DocumentScanner,
-                        contentDescription = "Scan Document",
+                        contentDescription = stringResource(R.string.scan_action_doc_scan),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Scan Doc",
+                        text = stringResource(R.string.scan_action_doc_scan),
                         fontFamily = DisplayFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -311,7 +346,7 @@ fun ScanPanel(
 
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(0.95f)
                     .heightIn(min = 50.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(palette.accentMath.copy(alpha = 0.2f))
@@ -327,12 +362,12 @@ fun ScanPanel(
                 ) {
                     Icon(
                         Icons.Filled.Screenshot,
-                        contentDescription = "Capture Screen",
+                        contentDescription = stringResource(R.string.scan_action_capture),
                         tint = palette.accentMath,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Capture",
+                        text = stringResource(R.string.scan_action_capture),
                         fontFamily = DisplayFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -343,7 +378,7 @@ fun ScanPanel(
 
             Box(
                 modifier = Modifier
-                    .weight(0.85f)
+                    .weight(0.8f)
                     .heightIn(min = 50.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(palette.keySpecial)
@@ -359,12 +394,12 @@ fun ScanPanel(
                 ) {
                     Icon(
                         Icons.Filled.PhotoLibrary,
-                        contentDescription = "Pick Photo",
+                        contentDescription = stringResource(R.string.scan_action_photo),
                         tint = palette.keyText,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Photo",
+                        text = stringResource(R.string.scan_action_photo),
                         fontFamily = DisplayFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -374,7 +409,7 @@ fun ScanPanel(
             }
         }
 
-        // Smart Scan Modes Quick Strip (OCR, Handwriting, QR/Barcode, PDF, Image)
+        // OCR Script selector + Pro Smart Scan Modes Quick Strip
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -382,6 +417,49 @@ fun ScanPanel(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.accent.copy(alpha = 0.14f))
+                    .border(1.dp, palette.accent.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                    .clickable {
+                        if (readyScripts.size > 1) {
+                            val idx = readyScripts.indexOf(activeScriptPack).coerceAtLeast(0)
+                            val next = readyScripts[(idx + 1) % readyScripts.size]
+                            controller.onSelectOcrScript(next.name)
+                        } else {
+                            controller.openSettingsApp()
+                        }
+                    }
+                    .padding(horizontal = 10.dp)
+                    .testTag("ime_ocr_script_chip"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Translate,
+                    contentDescription = stringResource(R.string.scan_script_cd),
+                    tint = palette.accent,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = activeScriptPack.shortChipLabel(),
+                    fontFamily = MonoFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.scan_pro_label),
+                fontFamily = MonoFontFamily,
+                fontSize = 10.sp,
+                color = palette.keySubText,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+
             ScanMode.entries.forEach { mode ->
                 val icon = when (mode) {
                     ScanMode.OCR -> Icons.Filled.DocumentScanner
@@ -527,6 +605,36 @@ fun ScanPanel(
             }
         }
 
+        AnimatedVisibility(visible = isScanProcessing) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.accent.copy(alpha = 0.12f))
+                    .border(1.dp, palette.accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("ime_scan_processing_card"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = palette.accent,
+                )
+                Text(
+                    text = scanStatusMessage.ifBlank { stringResource(R.string.scan_processing_default) },
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.keyText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
         AnimatedVisibility(visible = scanError != null) {
             Text(
                 text = scanError.orEmpty(),
@@ -536,25 +644,124 @@ fun ScanPanel(
             )
         }
 
+        AnimatedVisibility(visible = showCopiedAllHint) {
+            Text(
+                text = stringResource(R.string.scan_copied_all_toast),
+                fontFamily = MonoFontFamily,
+                fontSize = 10.sp,
+                color = palette.accent,
+            )
+        }
+
         if (scannedFullText.isBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 110.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.canvasBg)
-                    .border(1.dp, palette.border.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "Auto edge detection & autofocus capture. Scan OCR, handwriting, QR/barcodes, multi-page PDFs, or images right into any app.",
-                    fontFamily = DisplayFontFamily,
-                    fontSize = 12.sp,
-                    color = palette.keySubText,
-                )
+            if (!isScanProcessing) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 100.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.canvasBg)
+                        .border(1.dp, palette.border.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .padding(14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.scan_empty_hint),
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 12.sp,
+                        color = palette.keySubText,
+                    )
+                }
             }
         } else {
+            val effectiveBlocks = scannedBlocks.ifEmpty { listOf(scannedFullText) }
+            val pageSummaryCount = lastScanPageCount.coerceAtLeast(1)
+            val sourceLabel = lastScanSource.ifBlank { "Document Scan" }
+
+            // Summary header + fast Insert All / Copy All / Clear actions
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.canvasBg)
+                    .border(1.dp, palette.border.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "$sourceLabel · $pageSummaryCount pg · ${effectiveBlocks.size} blk",
+                        fontFamily = MonoFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.keyText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.accent)
+                        .clickable { controller.commitText(scannedFullText) }
+                        .padding(horizontal = 10.dp)
+                        .testTag("ime_scan_insert_all_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ContentPaste,
+                        contentDescription = stringResource(R.string.scan_action_insert_all),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.scan_action_insert_all),
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("KeyScribe Scan", scannedFullText))
+                        showCopiedAllHint = true
+                    },
+                    modifier = Modifier.testTag("ime_scan_copy_all_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ContentCopy,
+                        contentDescription = stringResource(R.string.scan_action_copy_all),
+                        tint = palette.keyText,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        ImeEventBus.clearLastScan()
+                        cleanedPreview = ""
+                        scanError = null
+                        captureStatus = null
+                        showCopiedAllHint = false
+                    },
+                    modifier = Modifier.testTag("ime_scan_clear_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.scan_action_clear),
+                        tint = palette.keySubText,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+
             // Optional Online AI Cleanup Action Row
             Row(
                 modifier = Modifier
@@ -717,4 +924,12 @@ private fun CaptureActionChip(
             color = palette.accent,
         )
     }
+}
+
+private fun OcrScriptPack.shortChipLabel(): String = when (this) {
+    OcrScriptPack.LATIN -> "Latin"
+    OcrScriptPack.CHINESE -> "ZH"
+    OcrScriptPack.JAPANESE -> "JA"
+    OcrScriptPack.KOREAN -> "KO"
+    OcrScriptPack.DEVANAGARI -> "HI"
 }

@@ -314,8 +314,11 @@ private fun KeyScribeAppShell(
     val requestSmartScan: (ScanMode) -> Unit = { mode ->
         SmartScannerActivity.start(context, mode)
     }
+    val requestMlKitDocScan: (String, Int) -> Unit = { scriptPackName, pageLimit ->
+        TrampolineActivity.startDocumentScanner(context, scriptPackName, pageLimit)
+    }
     val requestScan = {
-        requestSmartScan(ScanMode.OCR)
+        TrampolineActivity.startDocumentScanner(context, settings.selectedOcrScript)
     }
     val requestCaptureScreen = {
         TrampolineActivity.start(context, TrampolineActivity.ACTION_CAPTURE_SCREEN)
@@ -430,6 +433,7 @@ private fun KeyScribeAppShell(
                                 onShowImePicker = openImePicker,
                                 onRequestMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                                 onRequestScan = requestScan,
+                                onRequestMlKitDocScan = requestMlKitDocScan,
                                 onRequestSmartScan = requestSmartScan,
                                 onRequestCaptureScreen = requestCaptureScreen,
                                 onRequestPickPhoto = requestPickPhoto,
@@ -445,6 +449,9 @@ private fun KeyScribeAppShell(
                                             com.example.data.shortLanguageCode(tag)
                                         )
                                     }
+                                },
+                                onSelectOcrScript = { scriptName ->
+                                    scope.launch { settingsRepository.setSelectedOcrScript(scriptName) }
                                 },
                                 onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
                                 requestedKeyboardMode = requestedKeyboardMode,

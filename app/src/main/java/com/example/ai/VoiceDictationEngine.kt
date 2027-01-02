@@ -97,6 +97,8 @@ class VoiceDictationEngine(
                         RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                     )
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, activeLanguageTag)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, activeLanguageTag)
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 }
@@ -221,8 +223,8 @@ class VoiceDictationEngine(
                 SpeechRecognizer.ERROR_NO_MATCH -> "No speech detected — tap mic to retry"
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Recognizer busy, try again"
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech heard"
-                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "Language not supported offline — download pack in Settings"
-                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Offline speech pack not installed for $activeLanguageTag"
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "Offline pack unavailable for $activeLanguageTag — tap + Lang to download"
+                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Offline speech pack not installed for $activeLanguageTag — tap + Lang to download"
                 SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "Too many requests — pause briefly"
                 else -> "Speech error ($error)"
             }
@@ -268,15 +270,35 @@ class VoiceDictationEngine(
     }
 
     private fun handleTranscriptOrCommand(text: String) {
-        when (text.lowercase(Locale.ROOT).trimEnd('.', '!', '?')) {
-            "new line", "next line", "enter" -> onVoiceCommand(VoiceCommand.NEW_LINE)
-            "delete last word", "backspace", "undo word" -> onVoiceCommand(VoiceCommand.DELETE_LAST_WORD)
-            "clear line", "delete all" -> onVoiceCommand(VoiceCommand.CLEAR_LINE)
-            "send", "submit" -> onVoiceCommand(VoiceCommand.SEND)
-            "period", "full stop" -> onVoiceCommand(VoiceCommand.PERIOD)
-            "comma" -> onVoiceCommand(VoiceCommand.COMMA)
-            "question mark" -> onVoiceCommand(VoiceCommand.QUESTION_MARK)
-            else -> onFinalResult(text)
+        val cmd = parseVoiceCommand(text)
+        if (cmd != null) {
+            onVoiceCommand(cmd)
+        } else {
+            onFinalResult(text)
+        }
+    }
+
+    companion object {
+        /**
+         * Parses spoken English and Bahasa Indonesia dictation control commands.
+         * Returns `null` when the phrase is ordinary text to be inserted directly.
+         */
+        fun parseVoiceCommand(text: String): VoiceCommand? {
+            val normalized = text
+                .trim()
+                .lowercase(Locale.ROOT)
+                .trimEnd('.', '!', '?')
+                .replace(Regex("""\s+"""), " ")
+            return when (normalized) {
+                "new line", "next line", "enter", "baris baru", "ganti baris" -> VoiceCommand.NEW_LINE
+                "delete last word", "backspace", "undo word", "hapus kata", "hapus kata terakhir" -> VoiceCommand.DELETE_LAST_WORD
+                "clear line", "delete all", "hapus baris", "bersihkan baris" -> VoiceCommand.CLEAR_LINE
+                "send", "submit", "kirim" -> VoiceCommand.SEND
+                "period", "full stop", "titik" -> VoiceCommand.PERIOD
+                "comma", "koma" -> VoiceCommand.COMMA
+                "question mark", "tanda tanya" -> VoiceCommand.QUESTION_MARK
+                else -> null
+            }
         }
     }
 }

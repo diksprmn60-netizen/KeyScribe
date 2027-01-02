@@ -263,6 +263,7 @@ class KeyScribeImeService : InputMethodService() {
             if (!handled) {
                 ic.commitText("\n", 1)
             }
+            refreshWordContext()
         }
 
         override fun moveCursor(dxSteps: Int, dySteps: Int, extendSelection: Boolean) {
@@ -279,6 +280,54 @@ class KeyScribeImeService : InputMethodService() {
                 val keyCode = if (dySteps > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
                 sendDpadKey(ic, keyCode, meta)
             }
+        }
+
+        override fun moveCursorByWord(directionSteps: Int, extendSelection: Boolean) {
+            val ic = currentInputConnection ?: return
+            if (directionSteps == 0) return
+            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+            val text = extracted?.text
+            if (extracted != null && text != null) {
+                val newEnd = PrecisionTrackpadMath.moveByWord(text, extracted.selectionEnd, directionSteps)
+                val newStart = if (extendSelection) extracted.selectionStart else newEnd
+                ic.setSelection(newStart, newEnd)
+                return
+            }
+            val meta = KeyEvent.META_CTRL_ON or (if (extendSelection) KeyEvent.META_SHIFT_ON else 0)
+            val keyCode = if (directionSteps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+            repeat(kotlin.math.abs(directionSteps)) {
+                sendDpadKey(ic, keyCode, meta)
+            }
+        }
+
+        override fun moveCursorToLineEdge(toEnd: Boolean, extendSelection: Boolean) {
+            val ic = currentInputConnection ?: return
+            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+            val text = extracted?.text
+            if (extracted != null && text != null) {
+                val newEnd = PrecisionTrackpadMath.moveToLineBoundary(text, extracted.selectionEnd, toEnd)
+                val newStart = if (extendSelection) extracted.selectionStart else newEnd
+                ic.setSelection(newStart, newEnd)
+                return
+            }
+            val meta = if (extendSelection) KeyEvent.META_SHIFT_ON else 0
+            val keyCode = if (toEnd) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME
+            sendDpadKey(ic, keyCode, meta)
+        }
+
+        override fun selectWordAtCursor() {
+            val ic = currentInputConnection ?: return
+            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
+            val text = extracted.text ?: return
+            val (start, end) = PrecisionTrackpadMath.findWordBounds(text, extracted.selectionEnd)
+            if (end > start) {
+                ic.setSelection(start, end)
+            }
+        }
+
+        override fun getSelectionRange(): Pair<Int, Int>? {
+            val extracted = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0) ?: return null
+            return extracted.selectionStart to extracted.selectionEnd
         }
 
         override fun performTrackpadClick() {
@@ -300,6 +349,9 @@ class KeyScribeImeService : InputMethodService() {
                 EditContextAction.REDO -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) android.R.id.redo else return
             }
             ic.performContextMenuAction(id)
+            if (action != EditContextAction.SELECT_ALL && action != EditContextAction.COPY) {
+                refreshWordContext()
+            }
         }
 
         override fun getSelectedOrSurroundingText(): String {
@@ -314,6 +366,10 @@ class KeyScribeImeService : InputMethodService() {
         override fun getWordContext(): Pair<String, String> {
             val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
             return extractWordContext(before)
+        }
+
+        override fun getTextBeforeCursor(maxChars: Int): String {
+            return currentInputConnection?.getTextBeforeCursor(maxChars.coerceIn(1, 200), 0)?.toString().orEmpty()
         }
 
         override fun replaceWordBeforeCursor(deleteCount: Int, replacement: String) {
@@ -331,7 +387,18 @@ class KeyScribeImeService : InputMethodService() {
         }
 
         override fun requestScanDocument() {
-            SmartScannerActivity.start(this@KeyScribeImeService, ScanMode.OCR)
+            TrampolineActivity.startDocumentScanner(
+                context = this@KeyScribeImeService,
+                scriptPackName = latestSettings.selectedOcrScript,
+            )
+        }
+
+        override fun requestMlKitDocScan(scriptPackName: String, pageLimit: Int) {
+            TrampolineActivity.startDocumentScanner(
+                context = this@KeyScribeImeService,
+                scriptPackName = scriptPackName,
+                pageLimit = pageLimit,
+            )
         }
 
         override fun requestSmartScan(mode: ScanMode) {
@@ -402,6 +469,12 @@ class KeyScribeImeService : InputMethodService() {
         override fun onSelectHandwritingLanguage(tag: String) {
             serviceScope.launch {
                 settingsRepository.setHandwritingLanguage(com.example.data.shortLanguageCode(tag))
+            }
+        }
+
+        override fun onSelectOcrScript(scriptPackName: String) {
+            serviceScope.launch {
+                settingsRepository.setSelectedOcrScript(scriptPackName)
             }
         }
 

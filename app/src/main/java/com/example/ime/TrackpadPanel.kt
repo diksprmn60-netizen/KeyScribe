@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Bluetooth
@@ -34,15 +35,18 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.FirstPage
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.HighlightAlt
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.LastPage
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Wifi
@@ -56,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,11 +82,15 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.KeyboardSettings
 import com.example.data.SettingsRepository
 import com.example.remote.HidReportEncoder
@@ -244,6 +253,15 @@ fun TrackpadPanel(
                 }
             } else {
                 PadActionChip(
+                    label = stringResource(R.string.trackpad_select_word),
+                    icon = Icons.Filled.TextFields,
+                    onClick = {
+                        haptics.perform(KeyHapticCategory.TRACKPAD_CLICK, settings)
+                        controller.selectWordAtCursor()
+                    },
+                    testTag = "trackpad_chip_select_word",
+                )
+                PadActionChip(
                     label = "All",
                     icon = Icons.Filled.SelectAll,
                     onClick = { controller.performContextAction(EditContextAction.SELECT_ALL) },
@@ -389,6 +407,9 @@ fun TrackpadPanel(
                         activeProfile = activeProfile,
                         telemetryHint = telemetryEvent,
                         surfaceHeightDp = if (isFullConsole) 280 else 210,
+                        onSensitivityChange = { value ->
+                            scope.launch { settingsRepo.setTrackpadSensitivity(value) }
+                        },
                         modifier = Modifier.weight(1.1f),
                     )
                     Box(modifier = Modifier.weight(0.95f)) {
@@ -411,7 +432,10 @@ fun TrackpadPanel(
                             settings = settings,
                             activeProfile = activeProfile,
                             telemetryHint = telemetryEvent,
-                            surfaceHeightDp = if (isFullConsole) 280 else 198,
+                            surfaceHeightDp = if (isFullConsole) 260 else 166,
+                            onSensitivityChange = { value ->
+                                scope.launch { settingsRepo.setTrackpadSensitivity(value) }
+                            },
                         )
                         RemoteControllerMode.NUMPAD -> RemoteNumpadPanel(
                             router = router,
@@ -445,6 +469,7 @@ private fun MouseTrackpadSurface(
     activeProfile: RemoteTargetProfile,
     telemetryHint: String,
     surfaceHeightDp: Int,
+    onSensitivityChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
@@ -454,23 +479,51 @@ private fun MouseTrackpadSurface(
     val latestProfile by rememberUpdatedState(activeProfile)
     val scope = rememberCoroutineScope()
 
+    val isLocalIme = activeProfile.transport == RemoteTransportType.LOCAL_IME
+    var stepUnit by remember { mutableStateOf(CursorStepUnit.CHAR) }
+    val latestStepUnit by rememberUpdatedState(stepUnit)
     var selectMode by remember { mutableStateOf(false) }
     var showContextMenu by remember { mutableStateOf(false) }
     var padSize by remember { mutableStateOf(IntSize(400, 200)) }
     var pointerPos by remember { mutableStateOf(Offset(200f, 100f)) }
     var pointerInitialized by remember { mutableStateOf(false) }
-    var activeGestureLabel by remember { mutableStateOf("MOUSE READY · 1F MOVE · 2F SCROLL/MENU") }
+    var activeAxisLock by remember { mutableStateOf(PrecisionAxisLock.NONE) }
+    var selectionBadge by remember { mutableStateOf<String?>(null) }
+    val readyHint = stringResource(R.string.trackpad_ready_hint)
+    val selectHint = stringResource(R.string.trackpad_select_hint)
+    val axisHLabel = stringResource(R.string.trackpad_axis_h)
+    val axisVLabel = stringResource(R.string.trackpad_axis_v)
+    var activeGestureLabel by remember { mutableStateOf(readyHint) }
     var isTouching by remember { mutableStateOf(false) }
     var lastTapTimeMs by remember { mutableLongStateOf(0L) }
     val clickRipple = remember { Animatable(0f) }
+    val trailPoints = remember { mutableStateListOf<Offset>() }
 
     var totalDx by remember { mutableIntStateOf(0) }
     var totalDy by remember { mutableIntStateOf(0) }
     var accX by remember { mutableFloatStateOf(0f) }
     var accY by remember { mutableFloatStateOf(0f) }
 
-    val stepX = with(density) { (12.dp / settings.trackpadSensitivity).toPx().coerceAtLeast(8f) }
+    val baseStepDpX = when (stepUnit) {
+        CursorStepUnit.CHAR -> 11.dp
+        CursorStepUnit.WORD -> 26.dp
+        CursorStepUnit.LINE -> 42.dp
+    }
+    val stepX = with(density) { (baseStepDpX / settings.trackpadSensitivity).toPx().coerceAtLeast(8f) }
     val stepY = with(density) { (22.dp / settings.trackpadSensitivity).toPx().coerceAtLeast(16f) }
+
+    fun refreshSelectionBadge() {
+        if (!isLocalIme) {
+            selectionBadge = null
+            return
+        }
+        val range = controller.getSelectionRange()
+        selectionBadge = if (range != null) {
+            PrecisionTrackpadMath.selectionCountLabel(range.first, range.second)
+        } else {
+            null
+        }
+    }
 
     fun triggerClickRipple() {
         scope.launch {
@@ -482,9 +535,10 @@ private fun MouseTrackpadSurface(
     fun doLeftClick() {
         showContextMenu = false
         haptics.perform(KeyHapticCategory.TRACKPAD_CLICK, latestSettings)
-        activeGestureLabel = "LEFT CLICK"
+        activeGestureLabel = if (isLocalIme) "CURSOR SET" else "LEFT CLICK"
         triggerClickRipple()
         router.clickMouseButton(HidReportEncoder.MOUSE_LEFT)
+        refreshSelectionBadge()
     }
 
     fun doRightClick() {
@@ -494,15 +548,105 @@ private fun MouseTrackpadSurface(
             activeGestureLabel = "HID RIGHT CLICK"
             router.clickMouseButton(HidReportEncoder.MOUSE_RIGHT)
         } else {
-            activeGestureLabel = "RIGHT CLICK · MENU"
+            activeGestureLabel = "QUICK MENU"
             showContextMenu = !showContextMenu
         }
     }
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
+        // Local IME Precision Controls: Step Granularity (Char / Word / Line) + Speed (Fine / Med / Fast)
+        if (isLocalIme) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val unitItems = listOf(
+                    CursorStepUnit.CHAR to stringResource(R.string.trackpad_unit_char),
+                    CursorStepUnit.WORD to stringResource(R.string.trackpad_unit_word),
+                    CursorStepUnit.LINE to stringResource(R.string.trackpad_unit_line),
+                )
+                unitItems.forEach { (unit, label) ->
+                    val selected = stepUnit == unit
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) palette.accent.copy(alpha = 0.22f) else palette.keySpecial)
+                            .border(
+                                1.dp,
+                                if (selected) palette.accent else palette.border.copy(alpha = 0.5f),
+                                RoundedCornerShape(10.dp),
+                            )
+                            .clickable {
+                                haptics.perform(KeyHapticCategory.TRACKPAD_TICK, latestSettings)
+                                stepUnit = unit
+                                activeGestureLabel = "${unit.label.uppercase()} STEP READY"
+                            }
+                            .padding(horizontal = 10.dp)
+                            .testTag("trackpad_unit_${unit.name.lowercase()}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            fontFamily = MonoFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) palette.accent else palette.keyText,
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .size(width = 1.dp, height = 22.dp)
+                        .background(palette.border.copy(alpha = 0.6f)),
+                )
+
+                val speeds = listOf(
+                    0.55f to stringResource(R.string.trackpad_speed_fine),
+                    1.0f to stringResource(R.string.trackpad_speed_normal),
+                    1.6f to stringResource(R.string.trackpad_speed_fast),
+                )
+                speeds.forEach { (value, label) ->
+                    val selected = abs(settings.trackpadSensitivity - value) < 0.22f
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) palette.accentMath.copy(alpha = 0.2f) else palette.toolbarBackground)
+                            .border(
+                                0.75.dp,
+                                if (selected) palette.accentMath else palette.border.copy(alpha = 0.45f),
+                                RoundedCornerShape(10.dp),
+                            )
+                            .clickable {
+                                haptics.perform(KeyHapticCategory.TRACKPAD_TICK, latestSettings)
+                                onSensitivityChange(value)
+                                activeGestureLabel = "SPEED: ${label.uppercase()}"
+                            }
+                            .padding(horizontal = 8.dp)
+                            .testTag("trackpad_speed_${label.lowercase()}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) palette.accentMath else palette.keySubText,
+                        )
+                    }
+                }
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -525,15 +669,18 @@ private fun MouseTrackpadSurface(
                         pointerInitialized = true
                     }
                 }
-                .pointerInput(stepX, stepY, selectMode, settings.trackpadSensitivity, activeProfile) {
+                .pointerInput(stepX, stepY, selectMode, settings.trackpadSensitivity, activeProfile, stepUnit) {
                     awaitEachGesture {
                         val firstDown = awaitFirstDown(requireUnconsumed = false)
                         isTouching = true
+                        trailPoints.clear()
+                        trailPoints.add(pointerPos)
                         var maxPointers = 1
                         var movedDistance = 0f
                         var scrollAccY = 0f
                         var swipeAccX = 0f
                         var doubleTapDrag = false
+                        var lock = PrecisionAxisLock.NONE
                         val now = System.currentTimeMillis()
                         if (now - lastTapTimeMs < 320L) {
                             doubleTapDrag = true
@@ -553,6 +700,7 @@ private fun MouseTrackpadSurface(
                         accY = 0f
                         totalDx = 0
                         totalDy = 0
+                        activeAxisLock = PrecisionAxisLock.NONE
 
                         do {
                             val event = awaitPointerEvent(PointerEventPass.Main)
@@ -610,6 +758,7 @@ private fun MouseTrackpadSurface(
                                         }
                                         haptics.perform(KeyHapticCategory.LONG_PRESS, latestSettings)
                                         swipeAccX = 0f
+                                        refreshSelectionBadge()
                                     }
                                 }
                             } else {
@@ -617,6 +766,8 @@ private fun MouseTrackpadSurface(
                                 val newX = (pointerPos.x + delta.x * gain).coerceIn(10f, (padSize.width - 14f).coerceAtLeast(20f))
                                 val newY = (pointerPos.y + delta.y * gain).coerceIn(10f, (padSize.height - 14f).coerceAtLeast(20f))
                                 pointerPos = Offset(newX, newY)
+                                trailPoints.add(pointerPos)
+                                if (trailPoints.size > 14) trailPoints.removeAt(0)
 
                                 if (remoteActive) {
                                     val rawDx = (delta.x * gain).roundToInt()
@@ -628,25 +779,65 @@ private fun MouseTrackpadSurface(
                                         router.sendMouseDelta(rawDx, rawDy)
                                     }
                                 } else {
-                                    accX += delta.x
-                                    accY += delta.y
-                                    val dx = (accX / stepX).toInt()
-                                    val dy = (accY / stepY).toInt()
-                                    if (dx != 0 || dy != 0) {
-                                        accX -= dx * stepX
-                                        accY -= dy * stepY
-                                        totalDx += dx
-                                        totalDy += dy
+                                    val res = PrecisionTrackpadMath.accumulateSteps(
+                                        rawDeltaX = delta.x,
+                                        rawDeltaY = delta.y,
+                                        prevAccX = accX,
+                                        prevAccY = accY,
+                                        stepSizeX = stepX,
+                                        stepSizeY = stepY,
+                                        userSensitivity = latestSettings.trackpadSensitivity,
+                                        currentLock = lock,
+                                        useAcceleration = true,
+                                    )
+                                    accX = res.remainderX
+                                    accY = res.remainderY
+                                    lock = res.axisLock
+                                    activeAxisLock = lock
+
+                                    if (res.dxSteps != 0 || res.dySteps != 0) {
+                                        totalDx += res.dxSteps
+                                        totalDy += res.dySteps
                                         val extending = selectMode || doubleTapDrag
-                                        activeGestureLabel = if (extending) "SELECTING  Δx=$totalDx Δy=$totalDy" else "POINTER  Δx=$totalDx Δy=$totalDy"
+                                        val unit = latestStepUnit
                                         haptics.perform(KeyHapticCategory.TRACKPAD_TICK, latestSettings)
-                                        controller.moveCursor(dx, dy, extendSelection = extending)
+                                        when (unit) {
+                                            CursorStepUnit.CHAR -> {
+                                                controller.moveCursor(res.dxSteps, res.dySteps, extendSelection = extending)
+                                            }
+                                            CursorStepUnit.WORD -> {
+                                                if (res.dxSteps != 0) {
+                                                    controller.moveCursorByWord(res.dxSteps, extendSelection = extending)
+                                                }
+                                                if (res.dySteps != 0) {
+                                                    controller.moveCursor(0, res.dySteps, extendSelection = extending)
+                                                }
+                                            }
+                                            CursorStepUnit.LINE -> {
+                                                if (res.dxSteps != 0) {
+                                                    controller.moveCursorToLineEdge(toEnd = res.dxSteps > 0, extendSelection = extending)
+                                                }
+                                                if (res.dySteps != 0) {
+                                                    controller.moveCursor(0, res.dySteps, extendSelection = extending)
+                                                }
+                                            }
+                                        }
+                                        refreshSelectionBadge()
+                                        val lockSuffix = when (lock) {
+                                            PrecisionAxisLock.HORIZONTAL -> " · $axisHLabel"
+                                            PrecisionAxisLock.VERTICAL -> " · $axisVLabel"
+                                            PrecisionAxisLock.NONE -> ""
+                                        }
+                                        val modeTag = if (extending) "SELECT" else unit.label.uppercase()
+                                        activeGestureLabel = "$modeTag Δx=$totalDx Δy=$totalDy$lockSuffix"
                                     }
                                 }
                             }
                         } while (true)
 
                         isTouching = false
+                        activeAxisLock = PrecisionAxisLock.NONE
+                        trailPoints.clear()
                         if (doubleTapDrag && latestProfile.transport != RemoteTransportType.LOCAL_IME) {
                             router.setMouseButtonHeld(HidReportEncoder.MOUSE_LEFT, false)
                         }
@@ -657,27 +848,62 @@ private fun MouseTrackpadSurface(
                                 lastTapTimeMs = System.currentTimeMillis()
                                 doLeftClick()
                             }
+                        } else {
+                            refreshSelectionBadge()
                         }
                     }
                 }
                 .testTag("trackpad_surface"),
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val dotSpacing = 26.dp.toPx()
+                val dotSpacing = 24.dp.toPx()
                 val cols = (size.width / dotSpacing).toInt()
                 val rows = (size.height / dotSpacing).toInt()
                 for (c in 1 until cols) {
                     for (r in 1 until rows) {
                         drawCircle(
                             color = palette.canvasGrid,
-                            radius = 1.4.dp.toPx(),
+                            radius = 1.3.dp.toPx(),
                             center = Offset(c * dotSpacing, r * dotSpacing),
                         )
                     }
                 }
 
+                val accent = if (selectMode) palette.accentMath else palette.accent
+
+                // Soft axis-lock precision rail while actively scrubbing
+                if (isTouching && isLocalIme) {
+                    when (activeAxisLock) {
+                        PrecisionAxisLock.HORIZONTAL -> drawLine(
+                            color = accent.copy(alpha = 0.28f),
+                            start = Offset(10.dp.toPx(), pointerPos.y),
+                            end = Offset(size.width - 10.dp.toPx(), pointerPos.y),
+                            strokeWidth = 1.4.dp.toPx(),
+                        )
+                        PrecisionAxisLock.VERTICAL -> drawLine(
+                            color = accent.copy(alpha = 0.28f),
+                            start = Offset(pointerPos.x, 10.dp.toPx()),
+                            end = Offset(pointerPos.x, size.height - 10.dp.toPx()),
+                            strokeWidth = 1.4.dp.toPx(),
+                        )
+                        PrecisionAxisLock.NONE -> Unit
+                    }
+                }
+
+                // Fading swipe trail for tactile precision feedback
+                if (trailPoints.size >= 2) {
+                    for (i in 1 until trailPoints.size) {
+                        val alpha = (i.toFloat() / trailPoints.size) * 0.55f
+                        drawLine(
+                            color = accent.copy(alpha = alpha),
+                            start = trailPoints[i - 1],
+                            end = trailPoints[i],
+                            strokeWidth = (1.5f + (i.toFloat() / trailPoints.size) * 2.5f).dp.toPx(),
+                        )
+                    }
+                }
+
                 if (settings.showMousePointer) {
-                    val accent = if (selectMode) palette.accentMath else palette.accent
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
@@ -685,11 +911,19 @@ private fun MouseTrackpadSurface(
                                 Color.Transparent,
                             ),
                             center = pointerPos,
-                            radius = 36.dp.toPx(),
+                            radius = 34.dp.toPx(),
                         ),
-                        radius = 36.dp.toPx(),
+                        radius = 34.dp.toPx(),
                         center = pointerPos,
                     )
+                    if (isTouching) {
+                        drawCircle(
+                            color = accent.copy(alpha = 0.45f),
+                            radius = 12.dp.toPx(),
+                            center = pointerPos,
+                            style = Stroke(width = 1.2.dp.toPx()),
+                        )
+                    }
                     if (clickRipple.value > 0f) {
                         val r = (1f - clickRipple.value) * 32.dp.toPx() + 6.dp.toPx()
                         drawCircle(
@@ -720,33 +954,40 @@ private fun MouseTrackpadSurface(
                 }
             }
 
-            // Bottom status pill
+            // Bottom status pill (shows live selection count when text is highlighted)
+            val statusText = when {
+                !isLocalIme && !isTouching -> telemetryHint
+                selectionBadge != null -> "$selectionBadge · $activeGestureLabel"
+                else -> activeGestureLabel
+            }
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 10.dp)
+                    .padding(bottom = 8.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(palette.toolbarBackground.copy(alpha = 0.88f))
-                    .border(0.75.dp, palette.border.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .background(palette.toolbarBackground.copy(alpha = 0.9f))
+                    .border(
+                        0.75.dp,
+                        if (selectMode || selectionBadge != null) palette.accentMath.copy(alpha = 0.65f)
+                        else palette.border.copy(alpha = 0.6f),
+                        RoundedCornerShape(10.dp),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("trackpad_status_pill"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    Icons.Filled.Mouse,
+                    imageVector = if (selectMode || selectionBadge != null) Icons.Filled.HighlightAlt else Icons.Filled.Mouse,
                     contentDescription = null,
-                    tint = if (selectMode) palette.accentMath else palette.accent,
+                    tint = if (selectMode || selectionBadge != null) palette.accentMath else palette.accent,
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
-                    text = if (activeProfile.transport != RemoteTransportType.LOCAL_IME && !isTouching) {
-                        telemetryHint
-                    } else {
-                        activeGestureLabel
-                    },
+                    text = statusText,
                     fontFamily = MonoFontFamily,
                     fontSize = 10.sp,
-                    color = if (selectMode) palette.accentMath else palette.keySubText,
+                    color = if (selectMode || selectionBadge != null) palette.accentMath else palette.keySubText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -766,8 +1007,14 @@ private fun MouseTrackpadSurface(
                         .padding(4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    ContextMenuRow("Select Word") {
+                        controller.selectWordAtCursor()
+                        refreshSelectionBadge()
+                        showContextMenu = false
+                    }
                     ContextMenuRow("Paste") {
                         controller.performContextAction(EditContextAction.PASTE)
+                        refreshSelectionBadge()
                         showContextMenu = false
                     }
                     ContextMenuRow("Copy") {
@@ -776,30 +1023,31 @@ private fun MouseTrackpadSurface(
                     }
                     ContextMenuRow("Select All") {
                         controller.performContextAction(EditContextAction.SELECT_ALL)
+                        refreshSelectionBadge()
                         showContextMenu = false
                     }
                     ContextMenuRow("Undo") {
                         controller.performContextAction(EditContextAction.UNDO)
+                        refreshSelectionBadge()
                         showContextMenu = false
                     }
                 }
             }
         }
 
-        // Bottom Mouse Buttons Bar: Left Click | Middle / Select | Right Click
+        // Bottom Controls Bar
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            MouseClickBarButton(
-                label = "Left Click",
-                icon = Icons.Filled.TouchApp,
-                highlighted = false,
-                modifier = Modifier.weight(1.3f),
-                testTag = "trackpad_click_btn",
-            ) { doLeftClick() }
-
-            if (activeProfile.transport != RemoteTransportType.LOCAL_IME) {
+            if (!isLocalIme) {
+                MouseClickBarButton(
+                    label = "Left Click",
+                    icon = Icons.Filled.TouchApp,
+                    highlighted = false,
+                    modifier = Modifier.weight(1.3f),
+                    testTag = "trackpad_click_btn",
+                ) { doLeftClick() }
                 MouseClickBarButton(
                     label = "Middle",
                     icon = Icons.Filled.Mouse,
@@ -818,18 +1066,99 @@ private fun MouseTrackpadSurface(
                     testTag = "trackpad_right_click_btn",
                 ) { doRightClick() }
             } else {
+                val lineStartCd = stringResource(R.string.trackpad_line_start_cd)
+                val lineEndCd = stringResource(R.string.trackpad_line_end_cd)
+                val selectWordCd = stringResource(R.string.trackpad_select_word_cd)
+                val deleteCd = stringResource(R.string.trackpad_delete_cd)
+                MouseIconBarButton(
+                    icon = Icons.Filled.FirstPage,
+                    contentDescription = lineStartCd,
+                    modifier = Modifier.weight(0.65f),
+                    testTag = "trackpad_line_start_btn",
+                ) {
+                    haptics.perform(KeyHapticCategory.TRACKPAD_TICK, latestSettings)
+                    controller.moveCursorToLineEdge(toEnd = false, extendSelection = selectMode)
+                    activeGestureLabel = if (selectMode) "SELECTED TO START" else "LINE START"
+                    refreshSelectionBadge()
+                }
                 MouseClickBarButton(
-                    label = if (selectMode) "Selecting" else "Select",
+                    label = stringResource(if (selectMode) R.string.trackpad_selecting_toggle else R.string.trackpad_select_toggle),
                     icon = Icons.Filled.HighlightAlt,
                     highlighted = selectMode,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1.15f),
                     testTag = "trackpad_select_toggle",
                 ) {
+                    haptics.perform(KeyHapticCategory.TRACKPAD_CLICK, latestSettings)
                     selectMode = !selectMode
-                    activeGestureLabel = if (selectMode) "DRAG TO SELECT TEXT" else "MOUSE READY"
+                    activeGestureLabel = if (selectMode) selectHint else readyHint
+                    refreshSelectionBadge()
+                }
+                MouseClickBarButton(
+                    label = stringResource(R.string.trackpad_select_word),
+                    icon = Icons.Filled.TextFields,
+                    highlighted = false,
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .semantics { contentDescription = selectWordCd },
+                    testTag = "trackpad_select_word_btn",
+                ) {
+                    haptics.perform(KeyHapticCategory.TRACKPAD_CLICK, latestSettings)
+                    controller.selectWordAtCursor()
+                    selectMode = true
+                    activeGestureLabel = "WORD SELECTED"
+                    refreshSelectionBadge()
+                }
+                MouseIconBarButton(
+                    icon = Icons.Filled.LastPage,
+                    contentDescription = lineEndCd,
+                    modifier = Modifier.weight(0.65f),
+                    testTag = "trackpad_line_end_btn",
+                ) {
+                    haptics.perform(KeyHapticCategory.TRACKPAD_TICK, latestSettings)
+                    controller.moveCursorToLineEdge(toEnd = true, extendSelection = selectMode)
+                    activeGestureLabel = if (selectMode) "SELECTED TO END" else "LINE END"
+                    refreshSelectionBadge()
+                }
+                MouseIconBarButton(
+                    icon = Icons.AutoMirrored.Filled.Backspace,
+                    contentDescription = deleteCd,
+                    modifier = Modifier.weight(0.65f),
+                    testTag = "trackpad_backspace_btn",
+                ) {
+                    haptics.perform(KeyHapticCategory.BACKSPACE, latestSettings)
+                    controller.deleteBackward(1)
+                    refreshSelectionBadge()
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MouseIconBarButton(
+    icon: ImageVector,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val palette = LocalKeyboardPalette.current
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.keySpecial)
+            .border(1.dp, palette.border.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = palette.keyText,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

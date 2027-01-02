@@ -57,7 +57,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -67,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.KeyboardSettings
+import com.example.expression.ContextualExpressionResult
 import com.example.expression.ExpressionCategory
 import com.example.expression.ExpressionItem
 import com.example.expression.ExpressionPackRepository
@@ -619,6 +623,181 @@ fun RecentQuickReplyBar(
                         text = "GIF",
                         fontFamily = MonoFontFamily,
                         fontSize = 7.sp,
+                        color = Color(item.accentColorHex),
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(2.dp))
+    }
+}
+
+/**
+ * Context-aware suggestion strip shown directly above the QWERTY keys whenever
+ * the user's current or previous word matches relevant Emojis, Emoticons (kaomoji),
+ * or Stickers (including animated GIF and user-imported custom stickers).
+ */
+@Composable
+fun ContextualExpressionBar(
+    result: ContextualExpressionResult,
+    onItemClick: (ExpressionItem) -> Unit,
+    onOpenAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalKeyboardPalette.current
+    if (result.matches.isEmpty()) return
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(palette.toolbarBackground.copy(alpha = 0.88f))
+            .border(
+                width = 0.5.dp,
+                color = palette.accent.copy(alpha = 0.25f),
+                shape = RoundedCornerShape(0.dp),
+            )
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 3.dp)
+            .testTag("contextual_expression_bar"),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .heightIn(min = 34.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.accent.copy(alpha = 0.16f))
+                .border(0.75.dp, palette.accent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                .clickable(onClick = onOpenAll)
+                .padding(horizontal = 7.dp, vertical = 4.dp)
+                .testTag("contextual_expr_trigger_chip"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = stringResource(R.string.contextual_expr_open_cd),
+                tint = palette.accent,
+                modifier = Modifier.size(13.dp),
+            )
+            if (result.triggerQuery.isNotBlank()) {
+                Text(
+                    text = result.triggerQuery.take(12),
+                    fontFamily = MonoFontFamily,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        result.matches.forEach { match ->
+            val item = match.item
+            val isSticker = item.category == ExpressionCategory.STICKER
+            val isEmoticon = item.category == ExpressionCategory.EMOTICON
+            val bgColor = when {
+                isSticker -> Color(item.bgColorHex)
+                isEmoticon -> palette.accentMath.copy(alpha = 0.12f)
+                else -> palette.keySpecial
+            }
+            val borderColor = when {
+                isSticker -> Color(item.accentColorHex).copy(alpha = if (item.animated) 0.9f else 0.65f)
+                isEmoticon -> palette.accentMath.copy(alpha = 0.45f)
+                else -> palette.border.copy(alpha = 0.45f)
+            }
+            val chipTag = when (item.category) {
+                ExpressionCategory.EMOJI -> "contextual_emoji_chip"
+                ExpressionCategory.STICKER -> "contextual_sticker_chip"
+                ExpressionCategory.EMOTICON -> "contextual_emoticon_chip"
+            }
+
+            Row(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(bgColor)
+                    .border(
+                        width = if (isSticker && item.animated) 1.dp else 0.7.dp,
+                        color = borderColor,
+                        shape = RoundedCornerShape(9.dp),
+                    )
+                    .clickable { onItemClick(item) }
+                    .padding(horizontal = if (isEmoticon) 8.dp else 7.dp, vertical = 4.dp)
+                    .testTag(chipTag),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                when {
+                    item.isCustomMedia -> {
+                        AsyncImage(
+                            model = File(item.customFilePath),
+                            contentDescription = item.label,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(5.dp)),
+                        )
+                    }
+                    item.hasBundledArt -> {
+                        val previewPainter = if (LocalInspectionMode.current) {
+                            painterResource(item.drawableResId)
+                        } else null
+                        AsyncImage(
+                            model = item.drawableResId,
+                            contentDescription = item.label,
+                            placeholder = previewPainter,
+                            error = previewPainter,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(5.dp)),
+                        )
+                    }
+                    isSticker -> {
+                        Text(
+                            text = item.stickerSymbol.ifBlank { item.display },
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = item.display,
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(item.accentColorHex),
+                            maxLines = 1,
+                        )
+                    }
+                    isEmoticon -> {
+                        Text(
+                            text = item.display,
+                            fontFamily = MonoFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.keyText,
+                            maxLines = 1,
+                        )
+                    }
+                    else -> {
+                        Text(
+                            text = item.display,
+                            fontSize = 17.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (isSticker) {
+                    Text(
+                        text = stringResource(
+                            if (item.animated) R.string.contextual_expr_gif_badge
+                            else R.string.contextual_expr_sticker_badge
+                        ),
+                        fontFamily = MonoFontFamily,
+                        fontSize = 7.sp,
+                        fontWeight = FontWeight.Bold,
                         color = Color(item.accentColorHex),
                     )
                 }

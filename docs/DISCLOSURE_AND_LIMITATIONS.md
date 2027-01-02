@@ -1,6 +1,6 @@
 # KeyScribe — Full Disclosure, Provenance & Known Limitations
 
-> **Experimental Testing Release Notice (`v1.2.0-debug`)**  
+> **Experimental Testing Release Notice (`v1.3.0-debug`, `versionCode 4`)**  
 > KeyScribe is an **experimental, pre-release Android test build** published for community testing and feedback on [`diksprmn60-netizen/KeyScribe`](https://github.com/diksprmn60-netizen/KeyScribe). It is **not** a Google Play production release and has **not** completed physical-device QA across all hardware configurations.
 
 ---
@@ -29,9 +29,9 @@ Transparency matters for open testing. Here is exactly how this project and its 
 Because KeyScribe is built inside a cloud build container without direct ADB or live emulator access:
 
 ### Verified Automated Checks
-- **Gradle Debug Compilation (`assembleDebug`)**: Passes cleanly for `com.aistudio.keyscribe.kvnqtx` (`v1.2.0-debug`, `versionCode 3`).
-- **Version Integrity (`scripts/verify-version.sh`)**: Confirms root `VERSION` matches `app/build.gradle.kts`.
-- **Unit & Robolectric JVM Tests (`:app:testDebugUnitTest`)**: **141 unit & Robolectric (SDK 35) tests passing** covering predictions, directional swipe gestures, user dictionary, clipboard quota/privacy policy, PDF security/export, Desktop Notch HUD state/telemetry formatting, and HID/LAN remote packet encoding.
+- **Gradle Debug Compilation (`assembleDebug`)**: Passes cleanly for `com.aistudio.keyscribe.kvnqtx` (`v1.3.0-debug`, `versionCode 4`, `133 MB`).
+- **Version Integrity (`scripts/verify-version.sh`)**: Confirms root `VERSION` (`1.3.0`) matches `app/build.gradle.kts`.
+- **Unit & Robolectric JVM Tests (`:app:testDebugUnitTest`)**: **179 unit & Robolectric (SDK 35) tests across 41 suites passing** covering offline math solving, precision trackpad math, bilingual ID/EN voice dictation, doc scanner bridge, contextual expressions, predictions, swipe gestures, user dictionary, clipboard quota/privacy policy, PDF security/export, Desktop Notch HUD, and HID/LAN remote packet encoding.
 
 ### Unverified on Real Hardware (Needs Community Testers)
 - **Live IME Lifecycle (`InputMethodService`)**: Cursor positioning, host-app inset negotiation (WhatsApp, Chrome, Notion, Termux, password fields), and keyboard resize ergonomics on real touchscreens.
@@ -56,9 +56,9 @@ Because KeyScribe is built inside a cloud build container without direct ADB or 
 4. **Encryption-at-Rest Scope**
    - Exported PDFs support **AES-128-CBC** password encryption, and the Scan Vault supports optional **AES-256-GCM** encrypted storage.
    - However, general **Room SQLite tables and Clipboard Vault files** are protected by Android's app sandbox (`allowBackup="false"`) and are **not** individually application-layer encrypted yet (tracked as `KS-007` in `docs/AUDIT_REMEDIATION_REGISTER.md`).
-5. **Scanner Math Solver & Offline Translation Status**
-   - Offline Latin print OCR, Play Services regional OCR packs, Digital Ink handwriting models, QR/barcode scanning, redaction, signature stamping, and searchable PDFs are implemented.
-   - **Offline EN↔ID translation** and an **integrated CAS Math Solver** remain architectural contracts / roadmap items (`docs/MATH_SOLVER_DESIGN.md`, `docs/SCANNER_IMPLEMENTATION_PLAN.md`) rather than bundled offline solvers.
+5. **Offline Math Solver & Offline Translation Status**
+   - Offline Latin print OCR, Play Services regional OCR packs, Digital Ink handwriting models, **offline messy-handwriting math solving** (`OnDeviceMathEngine` + `MathSolverImePanel`), QR/barcode scanning, redaction, signature stamping, and searchable PDFs are implemented.
+   - **Offline EN↔ID translation** remains a roadmap item (`docs/SCANNER_IMPLEMENTATION_PLAN.md`).
 6. **Optional Cloud AI Data Flow**
    - KeyScribe defaults to **Offline** mode. If a user enables **Firebase AI Logic** or inputs a personal **BYOK Gemini API key**, prompts and selected image/text snippets are transmitted directly from the Android client to Google Gemini endpoints. Never paste sensitive passwords or secrets into online AI actions.
 7. **System Permissions Sensitivity**

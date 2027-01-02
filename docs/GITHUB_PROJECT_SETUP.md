@@ -31,7 +31,7 @@ Open **Repository -> Settings -> General -> Features**:
 ### 2. Recommended Pinned Welcome Discussion Post
 Create and pin a Welcome announcement in **Discussions -> Announcements**:
 
-> **Title:** Welcome Public Testers — KeyScribe v1.2.0-debug (Read Limitations & Test Matrix First!)
+> **Title:** Welcome Public Testers — KeyScribe v1.3.0-debug (Read Limitations & Test Matrix First!)
 >
 > Thanks for testing KeyScribe! KeyScribe is an experimental AI-assisted Kotlin/Compose Android IME, Desktop Notch HUD, Bluetooth HID / Wi-Fi LAN Wireless Controller, and offline-first Pro Scanner.
 >

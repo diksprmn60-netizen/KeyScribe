@@ -32,6 +32,7 @@ data class VoiceLanguageOption(
     val tag: String,
     val displayName: String,
     val nativeName: String,
+    val isCoreDefault: Boolean = false,
 )
 
 data class VoiceLanguageStatus(
@@ -43,14 +44,17 @@ data class VoiceLanguageStatus(
 
 /**
  * Curated selective voice language catalog. Never bulk-downloads packs —
- * checks availability lazily via Android 13+ checkRecognitionSupport() and
- * downloads only the exact language pack a user explicitly requests.
+ * Indonesian (id-ID) and English (en-US) are enabled by default for immediate
+ * on-device dictation, while all other languages download individually on demand
+ * via Android 13+ checkRecognitionSupport() / triggerModelDownload().
  */
 object VoiceLanguageCatalog {
+    val CORE_TAGS: Set<String> = setOf("id-ID", "en-US")
+
     val ALL: List<VoiceLanguageOption> = listOf(
-        VoiceLanguageOption("en-US", "English (US)", "English"),
+        VoiceLanguageOption("en-US", "English (US)", "English", isCoreDefault = true),
+        VoiceLanguageOption("id-ID", "Indonesian", "Bahasa Indonesia", isCoreDefault = true),
         VoiceLanguageOption("en-GB", "English (UK)", "English"),
-        VoiceLanguageOption("id-ID", "Indonesian", "Bahasa Indonesia"),
         VoiceLanguageOption("es-ES", "Spanish", "Español"),
         VoiceLanguageOption("fr-FR", "French", "Français"),
         VoiceLanguageOption("de-DE", "German", "Deutsch"),
@@ -61,6 +65,15 @@ object VoiceLanguageCatalog {
         VoiceLanguageOption("pt-BR", "Portuguese (Brazil)", "Português"),
         VoiceLanguageOption("hi-IN", "Hindi", "हिन्दी"),
     )
+
+    fun isCoreLanguage(tag: String): Boolean {
+        val norm = tag.replace('_', '-').lowercase()
+        return CORE_TAGS.any { it.lowercase() == norm }
+    }
+
+    fun coreLanguages(): List<VoiceLanguageOption> = ALL.filter { it.isCoreDefault }
+
+    fun downloadableLanguages(): List<VoiceLanguageOption> = ALL.filter { !it.isCoreDefault }
 
     fun labelFor(tag: String): String =
         ALL.firstOrNull { it.tag.equals(tag, ignoreCase = true) }?.displayName ?: tag

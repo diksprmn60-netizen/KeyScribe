@@ -140,6 +140,8 @@ fun T9KeyboardPanel(
     autoCorrectRules: List<AutoCorrectRule> = emptyList(),
     onWordCommitted: (String) -> Unit = {},
     onShortcutExpanded: (String, String) -> Unit = { _, _ -> },
+    onMacroExpanded: ((trigger: String, originalTyped: String, insertedText: String) -> Unit)? = null,
+    onResolveClipboard: () -> String = { "" },
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
@@ -184,19 +186,39 @@ fun T9KeyboardPanel(
     fun commitSpaceWithExpansion() {
         tapHaptic(KeyHapticCategory.SPACE)
         flushPendingComposing()
-        val canExpand = latestSettings.autoExpandShortcuts &&
-            !sessionInfo.isPasswordField &&
-            !sessionInfo.isIncognitoField
-        val (_, activeWord) = if (!sessionInfo.isPasswordField && !sessionInfo.isIncognitoField) {
+        val isPrivate = sessionInfo.isPasswordField || sessionInfo.isIncognitoField
+        val canExpand = latestSettings.autoExpandShortcuts && !isPrivate
+        val (_, activeWord) = if (!isPrivate) {
             controller.getWordContext()
         } else {
             "" to ""
         }
-        if (canExpand && activeWord.isNotEmpty()) {
-            val match = TextShortcutsRepository.matchExpansion(activeWord, latestShortcuts)
-            if (match != null) {
-                controller.replaceWordBeforeCursor(activeWord.length, "${match.expansion} ")
-                onShortcutExpanded(match.trigger, match.expansion)
+        if (canExpand) {
+            val macroToken = TextShortcutsRepository.extractMacroTokenBeforeCursor(
+                controller.getTextBeforeCursor(48)
+            )
+            val matchedTokenAndShortcut = macroToken.takeIf { it.isNotEmpty() }?.let { tok ->
+                TextShortcutsRepository.matchExpansion(tok, latestShortcuts)?.let { tok to it }
+            } ?: activeWord.takeIf { it.isNotEmpty() }?.let { word ->
+                TextShortcutsRepository.matchExpansion(word, latestShortcuts)?.let { word to it }
+            }
+            if (matchedTokenAndShortcut != null) {
+                val (typedToken, match) = matchedTokenAndShortcut
+                val safeClipboard = if (!latestSettings.incognitoMode &&
+                    TextShortcutsRepository.hasDynamicVariables(match.expansion)
+                ) {
+                    onResolveClipboard()
+                } else {
+                    ""
+                }
+                val resolved = TextShortcutsRepository.resolveMacros(
+                    template = match.expansion,
+                    clipboardText = safeClipboard,
+                )
+                val inserted = if (match.appendSpace) "$resolved " else resolved
+                controller.replaceWordBeforeCursor(typedToken.length, inserted)
+                onShortcutExpanded(match.trigger, resolved)
+                onMacroExpanded?.invoke(match.trigger, typedToken, inserted)
                 return
             }
         }

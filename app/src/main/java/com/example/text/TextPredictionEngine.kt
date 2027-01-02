@@ -349,6 +349,7 @@ class TextPredictionEngine(private val context: Context) {
             autocorrectEnabled: Boolean = true,
             maxResults: Int = 4,
             customAutoCorrectRules: List<AutoCorrectRule> = emptyList(),
+            rawTokenBeforeCursor: String = "",
         ): List<SuggestionCandidate> {
             val out = mutableListOf<SuggestionCandidate>()
             val seen = mutableSetOf<String>()
@@ -358,6 +359,33 @@ class TextPredictionEngine(private val context: Context) {
                 if (out.size < maxResults && seen.add(key)) {
                     out.add(candidate)
                 }
+            }
+
+            val macroToken = rawTokenBeforeCursor.trim()
+            if (macroToken.isNotEmpty() && TextShortcutsRepository.hasPrefixSymbol(macroToken)) {
+                val exactMacro = TextShortcutsRepository.matchExpansion(macroToken, shortcuts)
+                if (exactMacro != null) {
+                    push(
+                        SuggestionCandidate(
+                            text = exactMacro.expansion,
+                            kind = SuggestionKind.SHORTCUT,
+                            replaceLength = macroToken.length,
+                            badge = exactMacro.trigger,
+                            isBestFix = true,
+                        )
+                    )
+                }
+                TextShortcutsRepository.prefixMatches(macroToken, shortcuts, limit = maxResults).forEach { m ->
+                    push(
+                        SuggestionCandidate(
+                            text = m.expansion,
+                            kind = SuggestionKind.SHORTCUT,
+                            replaceLength = macroToken.length,
+                            badge = m.trigger,
+                        )
+                    )
+                }
+                if (out.isNotEmpty()) return out
             }
 
             if (currentWord.isNotEmpty()) {

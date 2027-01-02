@@ -4,7 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Tell us what feels great, confusing, or rough while using KeyScribe `v1.2.0-debug`.
+        Tell us what feels great, confusing, or rough while using KeyScribe `v1.3.0-debug`.
   - type: textarea
     id: feedback
     attributes:

@@ -166,6 +166,7 @@ fun KeyScribeKeyboardRoot(
     )
     var showPacksDialog by remember { mutableStateOf(false) }
     val recentQuickReplies by effectiveExpressionRepo.recentAll.collectAsState(initial = emptyList())
+    val expressionPackStates by effectiveExpressionRepo.packStates.collectAsState(initial = emptyList())
     LaunchedEffect(effectiveExpressionRepo) {
         effectiveExpressionRepo.ensureStarterPacksSeeded()
     }
@@ -176,6 +177,7 @@ fun KeyScribeKeyboardRoot(
     var floatOffsetY by remember { mutableFloatStateOf(0f) }
     var toastBanner by remember { mutableStateOf<String?>(null) }
     var lastAutoCorrection by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var lastMacroUndo by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var isEditMode by remember { mutableStateOf(false) }
     var selectedEditPart by remember { mutableStateOf(EditModePart.KEYBOARD) }
     var pinchReadout by remember { mutableStateOf<String?>(null) }
@@ -212,6 +214,7 @@ fun KeyScribeKeyboardRoot(
         isPasswordField = sessionInfo.isPasswordField,
     )
     val handwritingRecognizer = remember { HandwritingRecognizer() }
+    var autoStartVoice by remember { mutableStateOf(false) }
 
     fun quickPasteClipboard() {
         val snap = clipPrompter.refresh()
@@ -286,13 +289,22 @@ fun KeyScribeKeyboardRoot(
             is ImeBridgeEvent.ScannedTextReady -> {
                 activeMode = KeyboardMode.SCAN
                 manualSurface = KeyboardSurfaceMode.FULL
-                toastBanner = "Scanned ${event.pageCount} page(s) · ${event.blocks.size} blocks"
+                toastBanner = "Scanned ${event.pageCount} page(s) · Tap Insert All or a block"
                 if (canSaveHistory && event.fullText.isNotBlank()) {
                     historyRepository.save(
                         type = HistoryType.SCAN_OCR,
                         title = event.source,
                         content = event.fullText,
                     )
+                }
+            }
+            is ImeBridgeEvent.ScanProcessingState -> {
+                if (event.isProcessing) {
+                    activeMode = KeyboardMode.SCAN
+                    manualSurface = KeyboardSurfaceMode.FULL
+                    if (event.message.isNotBlank()) {
+                        toastBanner = event.message
+                    }
                 }
             }
             is ImeBridgeEvent.ScreenCaptureReady -> {
@@ -403,6 +415,7 @@ fun KeyScribeKeyboardRoot(
                 if (isPinnedOpen) manualSurface = KeyboardSurfaceMode.FULL
             },
             onQuickVoice = {
+                autoStartVoice = true
                 activeMode = KeyboardMode.VOICE
                 manualSurface = KeyboardSurfaceMode.FULL
             },
@@ -996,10 +1009,15 @@ fun KeyScribeKeyboardRoot(
                     wrapStrip(strip, stripIdx) {
         // Persistent Multi-Language Text Prediction & Smart Autocorrect Strip
             val isPrivateField = sessionInfo.isPasswordField || sessionInfo.isIncognitoField
+            val rawMacroToken = if (isPrivateField) {
+                ""
+            } else {
+                TextShortcutsRepository.extractMacroTokenBeforeCursor(controller.getTextBeforeCursor(48))
+            }
             val suggestions = if (isPrivateField) {
                 emptyList()
             } else {
-                remember(wordContext, shortcuts, autoCorrectRules, learnedWords, settings.activeLanguages, settings.autocorrectEnabled) {
+                remember(wordContext, rawMacroToken, shortcuts, autoCorrectRules, learnedWords, settings.activeLanguages, settings.autocorrectEnabled) {
                     TextPredictionEngine.suggest(
                         currentWord = wordContext.second,
                         previousWord = wordContext.first,
@@ -1009,6 +1027,7 @@ fun KeyScribeKeyboardRoot(
                         autocorrectEnabled = settings.autocorrectEnabled,
                         maxResults = 4,
                         customAutoCorrectRules = autoCorrectRules,
+                        rawTokenBeforeCursor = rawMacroToken,
                     )
                 }
             }
@@ -1028,13 +1047,25 @@ fun KeyScribeKeyboardRoot(
             } else {
                 null
             }
+            val undoPillPair = when {
+                isPrivateField -> null
+                lastMacroUndo != null -> lastMacroUndo!!.first to lastMacroUndo!!.third
+                else -> lastAutoCorrection
+            }
             SuggestionPredictionBar(
                 suggestions = if (typedWordFallback != null) listOf(typedWordFallback) else suggestions,
                 barHeight = barHeight,
                 activeLanguageBadge = activeLangBadge,
-                undoCorrection = if (!isPrivateField) lastAutoCorrection else null,
+                undoCorrection = undoPillPair,
                 emptyLabel = if (isPrivateField) "Suggestions paused" else "Type to predict",
                 onUndoCorrection = {
+                    val macroUndo = lastMacroUndo
+                    if (macroUndo != null) {
+                        haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                        controller.replaceWordBeforeCursor(macroUndo.third.length, macroUndo.second)
+                        lastMacroUndo = null
+                        return@SuggestionPredictionBar
+                    }
                     val (original, corrected) = lastAutoCorrection ?: return@SuggestionPredictionBar
                     haptics.perform(KeyHapticCategory.ACTIONS, settings)
                     controller.replaceWordBeforeCursor(corrected.length + 1, "$original ")
@@ -1044,11 +1075,36 @@ fun KeyScribeKeyboardRoot(
                     if (isPrivateField) return@SuggestionPredictionBar
                     haptics.perform(KeyHapticCategory.ACTIONS, settings)
                     lastAutoCorrection = null
-                    controller.replaceWordBeforeCursor(candidate.replaceLength, "${candidate.text} ")
+                    lastMacroUndo = null
                     if (candidate.kind == SuggestionKind.SHORTCUT && candidate.badge.isNotBlank()) {
-                        toastBanner = "${candidate.badge} → ${candidate.text}"
-                    } else if (canSaveHistory) {
-                        scope.launch { effectivePredictionEngine.recordWord(candidate.text) }
+                        val matchedShortcut = shortcuts.firstOrNull { it.trigger == candidate.badge }
+                        val safeClip = if (!settings.incognitoMode &&
+                            TextShortcutsRepository.hasDynamicVariables(candidate.text)
+                        ) {
+                            clipPrompter.refresh()?.text.orEmpty()
+                        } else {
+                            ""
+                        }
+                        val resolved = TextShortcutsRepository.resolveMacros(
+                            template = candidate.text,
+                            clipboardText = safeClip,
+                        )
+                        val shouldAppendSpace = matchedShortcut?.appendSpace ?: true
+                        val inserted = if (shouldAppendSpace) "$resolved " else resolved
+                        val originalTyped = if (rawMacroToken.isNotEmpty() && candidate.replaceLength == rawMacroToken.length) {
+                            rawMacroToken
+                        } else {
+                            wordContext.second.ifEmpty { candidate.badge }
+                        }
+                        controller.replaceWordBeforeCursor(candidate.replaceLength, inserted)
+                        lastMacroUndo = Triple(candidate.badge, originalTyped, inserted)
+                        scope.launch { effectiveShortcutsRepo.recordUsed(candidate.badge) }
+                        toastBanner = "${candidate.badge} → ${resolved.replace("\n", " ")}"
+                    } else {
+                        controller.replaceWordBeforeCursor(candidate.replaceLength, "${candidate.text} ")
+                        if (canSaveHistory) {
+                            scope.launch { effectivePredictionEngine.recordWord(candidate.text) }
+                        }
                     }
                 },
             )
@@ -1060,30 +1116,115 @@ fun KeyScribeKeyboardRoot(
                             .fillMaxWidth()
                             .offset(x = settings.keyboardHorizontalOffsetDp.dp),
                     ) {
-        // Optional Last-10 Quick Reply strip above QWERTY keys
-        if (settings.showRecentQuickBar && activeMode == KeyboardMode.QWERTY && !sessionInfo.isPasswordField) {
-            RecentQuickReplyBar(
-                recentItems = recentQuickReplies,
-                onItemClick = { item ->
-                    haptics.perform(KeyHapticCategory.EXPRESSION, settings)
-                    scope.launch {
-                        effectiveExpressionRepo.recordUsed(item)
-                        if (item.category == ExpressionCategory.STICKER || item.isCustomMedia) {
-                            runCatching {
-                                val file = effectiveExpressionRepo.resolveStickerFile(item)
-                                val ok = controller.commitSticker(item, file)
-                                toastBanner = if (ok) "Sent ${item.label}" else "Copied ${item.label}"
-                            }
-                        } else {
-                            controller.commitText(item.display)
+        // Context-aware Emoji, Emoticon & Sticker predictions above QWERTY keys (with Recent 10 fallback)
+        val isExprPrivate = sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode
+        val enabledExprCategories = remember(settings.enabledExpressionTabs) {
+            settings.enabledExpressionTabs.mapNotNull { tabName ->
+                com.example.expression.ExpressionCategory.entries.find { it.name == tabName }
+            }.toSet()
+        }
+        val expressionPoolData = remember(expressionPackStates) {
+            val installedIds = mutableSetOf<String>()
+            val hiddenPackIds = mutableSetOf<String>()
+            val pooled = mutableListOf<com.example.expression.ExpressionItem>()
+            val seenIds = mutableSetOf<String>()
+            expressionPackStates.forEach { state ->
+                if (state.isHidden) {
+                    hiddenPackIds.add(state.pack.id)
+                } else {
+                    state.pack.items.forEach { item ->
+                        if (seenIds.add(item.id)) pooled.add(item)
+                        if (state.isDownloaded || state.pack.isStarter || state.pack.isCustom) {
+                            installedIds.add(item.id)
                         }
                     }
+                }
+            }
+            com.example.expression.ExpressionPackCatalog.ALL_PACKS.forEach { pack ->
+                if (pack.id !in hiddenPackIds) {
+                    pack.items.forEach { item ->
+                        if (seenIds.add(item.id)) pooled.add(item)
+                        if (pack.isStarter) installedIds.add(item.id)
+                    }
+                }
+            }
+            pooled to installedIds
+        }
+        val recentExprIds = remember(recentQuickReplies) {
+            recentQuickReplies.mapTo(mutableSetOf()) { it.id }
+        }
+        val contextualExprResult = if (
+            activeMode == KeyboardMode.QWERTY &&
+            settings.showContextualExpressions &&
+            !isExprPrivate
+        ) {
+            remember(wordContext, expressionPoolData, recentExprIds, enabledExprCategories) {
+                com.example.expression.ContextualExpressionPredictor.predict(
+                    currentWord = wordContext.second,
+                    previousWord = wordContext.first,
+                    availableItems = expressionPoolData.first,
+                    installedItemIds = expressionPoolData.second,
+                    recentItemIds = recentExprIds,
+                    enabledCategories = enabledExprCategories,
+                    maxResults = 8,
+                )
+            }
+        } else {
+            com.example.expression.ContextualExpressionResult("", emptyList())
+        }
+
+        val handleExpressionBarClick: (com.example.expression.ExpressionItem, Boolean) -> Unit =
+            { item, isContextual ->
+                haptics.perform(KeyHapticCategory.EXPRESSION, settings)
+                scope.launch {
+                    if (canSaveHistory) {
+                        effectiveExpressionRepo.recordUsed(item)
+                    }
+                    if (item.category == ExpressionCategory.STICKER || item.isCustomMedia) {
+                        runCatching {
+                            val file = effectiveExpressionRepo.resolveStickerFile(item)
+                            val ok = controller.commitSticker(item, file)
+                            toastBanner = if (ok) "Sent ${item.label}" else "Copied ${item.label}"
+                        }
+                    } else {
+                        val prefixSpace = if (isContextual && wordContext.second.isNotEmpty()) " " else ""
+                        controller.commitText("$prefixSpace${item.display}")
+                    }
+                }
+            }
+
+        if (activeMode == KeyboardMode.QWERTY && !sessionInfo.isPasswordField) {
+            val showContextual = settings.showContextualExpressions && !isExprPrivate && !contextualExprResult.isEmpty
+            val showRecents = settings.showRecentQuickBar && recentQuickReplies.isNotEmpty()
+            AnimatedContent(
+                targetState = when {
+                    showContextual -> "ctx"
+                    showRecents -> "recent"
+                    else -> "none"
                 },
-                onOpenAll = {
-                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                    activeMode = KeyboardMode.EMOJI
-                },
-            )
+                transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(80)) },
+                label = "expressionQuickStrip",
+            ) { stripMode ->
+                when (stripMode) {
+                    "ctx" -> ContextualExpressionBar(
+                        result = contextualExprResult,
+                        onItemClick = { item -> handleExpressionBarClick(item, true) },
+                        onOpenAll = {
+                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                            activeMode = KeyboardMode.EMOJI
+                        },
+                    )
+                    "recent" -> RecentQuickReplyBar(
+                        recentItems = recentQuickReplies,
+                        onItemClick = { item -> handleExpressionBarClick(item, false) },
+                        onOpenAll = {
+                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                            activeMode = KeyboardMode.EMOJI
+                        },
+                    )
+                    else -> Unit
+                }
+            }
         }
 
         // Active Panel
@@ -1114,16 +1255,30 @@ fun KeyScribeKeyboardRoot(
                     learnedWords = learnedWords,
                     onWordCommitted = { word ->
                         lastAutoCorrection = null
+                        lastMacroUndo = null
                         if (canSaveHistory) {
                             scope.launch { effectivePredictionEngine.recordWord(word) }
                         }
                     },
                     onAutoCorrected = { original, corrected ->
+                        lastMacroUndo = null
                         lastAutoCorrection = original to corrected
                     },
                     onShortcutExpanded = { trigger, expanded ->
                         lastAutoCorrection = null
-                        toastBanner = "$trigger → $expanded"
+                        toastBanner = "$trigger → ${expanded.replace("\n", " ")}"
+                        scope.launch { effectiveShortcutsRepo.recordUsed(trigger) }
+                    },
+                    onMacroExpanded = { trigger, originalTyped, insertedText ->
+                        lastAutoCorrection = null
+                        lastMacroUndo = Triple(trigger, originalTyped, insertedText)
+                    },
+                    onResolveClipboard = {
+                        if (sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode) {
+                            ""
+                        } else {
+                            clipPrompter.refresh()?.text.orEmpty()
+                        }
                     },
                     onStylusDetected = {
                         if (!sessionInfo.isPasswordField) {
@@ -1132,6 +1287,12 @@ fun KeyScribeKeyboardRoot(
                     },
                     onOpenTrackpad = { activeMode = KeyboardMode.TRACKPAD },
                     onOpenEmoji = { activeMode = KeyboardMode.EMOJI },
+                    onOpenVoice = {
+                        if (!sessionInfo.isPasswordField) {
+                            autoStartVoice = true
+                            activeMode = KeyboardMode.VOICE
+                        }
+                    },
                     onEnterEditMode = {
                         if (!sessionInfo.isPasswordField) {
                             isEditMode = true
@@ -1164,11 +1325,11 @@ fun KeyScribeKeyboardRoot(
                             }
                             SwipeGestureAction.CURSOR_WORD_LEFT -> {
                                 haptics.perform(KeyHapticCategory.TRACKPAD_TICK, settings)
-                                controller.moveCursor(-5, 0, extendSelection = false)
+                                controller.moveCursorByWord(-1, extendSelection = false)
                             }
                             SwipeGestureAction.CURSOR_WORD_RIGHT -> {
                                 haptics.perform(KeyHapticCategory.TRACKPAD_TICK, settings)
-                                controller.moveCursor(5, 0, extendSelection = false)
+                                controller.moveCursorByWord(1, extendSelection = false)
                             }
                             SwipeGestureAction.QUICK_PASTE -> if (!isPrivate) {
                                 quickPasteClipboard()
@@ -1179,6 +1340,7 @@ fun KeyScribeKeyboardRoot(
                             }
                             SwipeGestureAction.OPEN_VOICE -> if (!isPrivate) {
                                 haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                autoStartVoice = true
                                 activeMode = KeyboardMode.VOICE
                             }
                             SwipeGestureAction.OPEN_MATH -> if (!isPrivate) {
@@ -1240,6 +1402,8 @@ fun KeyScribeKeyboardRoot(
                     sessionInfo = sessionInfo,
                     aiRepository = aiRepository,
                     historyRepository = historyRepository,
+                    autoStart = autoStartVoice,
+                    onAutoStartConsumed = { autoStartVoice = false },
                     onSwitchToCompactBar = { manualSurface = KeyboardSurfaceMode.COMPACT_BAR },
                 )
                 KeyboardMode.SCAN -> ScanPanel(
@@ -1250,18 +1414,20 @@ fun KeyScribeKeyboardRoot(
                     canSaveHistory = canSaveHistory,
                     onlineAiEnabled = settings.onlineAiEnabled,
                     totalVaultLimitMb = settings.totalVaultLimitMb,
+                    selectedOcrScript = settings.selectedOcrScript,
                 )
                 KeyboardMode.HISTORY -> ClipsHistoryPanel(
                     controller = controller,
                     clipboardVault = clipboardVault,
                     historyRepository = historyRepository,
                     clipboardHistoryEnabled = settings.clipboardHistoryEnabled,
+                    canSaveHistory = canSaveHistory,
                     onToggleClipboardHistory = { enabled ->
                         if (onToggleClipboardHistory != null) {
                             onToggleClipboardHistory(enabled)
                         } else {
                             scope.launch {
-                                com.example.data.SettingsRepository(context).setClipboardHistoryEnabled(enabled)
+                                fallbackSettingsRepo.setClipboardHistoryEnabled(enabled)
                             }
                         }
                     },
@@ -1272,6 +1438,19 @@ fun KeyScribeKeyboardRoot(
                     showNoteAction = settings.showClipboardNoteAction,
                     autoSaveDownloadsToFolders = settings.autoSaveDownloadsToFolders,
                     totalVaultLimitMb = settings.totalVaultLimitMb,
+                    shortcuts = shortcuts,
+                    shortcutsRepository = effectiveShortcutsRepo,
+                    isPrivateField = sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode,
+                    onResolveClipboard = {
+                        if (sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode) {
+                            ""
+                        } else {
+                            clipPrompter.refresh()?.text.orEmpty()
+                        }
+                    },
+                    onMacroInserted = { trigger, resolved ->
+                        toastBanner = "$trigger → ${resolved.replace("\n", " ")}"
+                    },
                 )
             }
         }

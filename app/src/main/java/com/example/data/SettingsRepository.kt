@@ -93,7 +93,7 @@ data class KeyboardSettings(
     val showMousePointer: Boolean = true,
     val voiceEngineMode: VoiceEngineMode = VoiceEngineMode.ON_DEVICE_ANDROID,
     val handwritingLanguageTag: String = "id",
-    val selectedVoiceLanguages: Set<String> = setOf("en-US"),
+    val selectedVoiceLanguages: Set<String> = setOf("en-US", "id-ID"),
     val activeVoiceLanguageTag: String = "en-US",
     val incognitoMode: Boolean = false,
     val onlineAiEnabled: Boolean = false, // Offline-first by default; Online AI strictly optional!
@@ -113,6 +113,7 @@ data class KeyboardSettings(
     val enabledExpressionTabs: Set<String> = DEFAULT_EXPRESSION_TABS,
     val showEmojiKeyOnQwerty: Boolean = false,
     val showRecentQuickBar: Boolean = true,
+    val showContextualExpressions: Boolean = true,
     val showToolbarCapture: Boolean = true,
     val showToolbarCompactBar: Boolean = true,
     val showToolbarOverlay: Boolean = true,
@@ -238,6 +239,7 @@ class SettingsRepository(private val context: Context) {
         val ENABLED_EXPRESSION_TABS = stringSetPreferencesKey("enabled_expression_tabs")
         val SHOW_EMOJI_KEY_QWERTY = booleanPreferencesKey("show_emoji_key_qwerty")
         val SHOW_RECENT_QUICK_BAR = booleanPreferencesKey("show_recent_quick_bar")
+        val SHOW_CONTEXTUAL_EXPRESSIONS = booleanPreferencesKey("show_contextual_expressions")
         val SHOW_TOOLBAR_CAPTURE = booleanPreferencesKey("show_toolbar_capture")
         val SHOW_TOOLBAR_COMPACT = booleanPreferencesKey("show_toolbar_compact_bar")
         val SHOW_TOOLBAR_OVERLAY = booleanPreferencesKey("show_toolbar_overlay")
@@ -283,7 +285,7 @@ class SettingsRepository(private val context: Context) {
         .map { prefs ->
             val selectedLangs = prefs[Keys.SELECTED_VOICE_LANGS]
                 ?.takeIf { it.isNotEmpty() }
-                ?: setOf("en-US")
+                ?: setOf("en-US", "id-ID")
             val activeLang = prefs[Keys.ACTIVE_VOICE_LANG]
                 ?.takeIf { it.isNotBlank() && it in selectedLangs }
                 ?: selectedLangs.first()
@@ -371,6 +373,7 @@ class SettingsRepository(private val context: Context) {
                     ?: DEFAULT_EXPRESSION_TABS,
                 showEmojiKeyOnQwerty = prefs[Keys.SHOW_EMOJI_KEY_QWERTY] ?: false,
                 showRecentQuickBar = prefs[Keys.SHOW_RECENT_QUICK_BAR] ?: true,
+                showContextualExpressions = prefs[Keys.SHOW_CONTEXTUAL_EXPRESSIONS] ?: true,
                 showToolbarCapture = prefs[Keys.SHOW_TOOLBAR_CAPTURE] ?: true,
                 showToolbarCompactBar = prefs[Keys.SHOW_TOOLBAR_COMPACT] ?: true,
                 showToolbarOverlay = prefs[Keys.SHOW_TOOLBAR_OVERLAY] ?: true,
@@ -894,6 +897,10 @@ class SettingsRepository(private val context: Context) {
         context.keyScribeDataStore.edit { it[Keys.SHOW_RECENT_QUICK_BAR] = enabled }
     }
 
+    suspend fun setShowContextualExpressions(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.SHOW_CONTEXTUAL_EXPRESSIONS] = enabled }
+    }
+
     suspend fun setShowToolbarCapture(enabled: Boolean) {
         context.keyScribeDataStore.edit { it[Keys.SHOW_TOOLBAR_CAPTURE] = enabled }
     }
@@ -965,6 +972,7 @@ class SettingsRepository(private val context: Context) {
             it[Keys.ENABLED_EXPRESSION_TABS] = DEFAULT_EXPRESSION_TABS
             it[Keys.SHOW_EMOJI_KEY_QWERTY] = false
             it[Keys.SHOW_RECENT_QUICK_BAR] = true
+            it[Keys.SHOW_CONTEXTUAL_EXPRESSIONS] = true
             it[Keys.SHOW_TOOLBAR_CAPTURE] = true
             it[Keys.SHOW_TOOLBAR_COMPACT] = true
             it[Keys.SHOW_TOOLBAR_OVERLAY] = true

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Functions
+import androidx.compose.material.icons.filled.OfflineBolt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,10 +57,14 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ai.HandwritingRecognizer
 import com.example.ai.InkModelState
 import com.example.ai.InkPoint
@@ -87,9 +92,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val QUICK_MATH_SYMBOLS = listOf(
-    "x", "y", "+", "-", "*", "/", "=", "(", ")", "^", "²", "√", "π", ".",
+    "x", "y", "+", "-", "*", "/", "=", "(", ")", "^", "²", "√", "π", ".", ",",
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
-    "d/dx(", "int(", "factor(",
+    "%", "!", "sin(", "cos(", "log(", "cbrt(", "d/dx(", "int(", "factor(",
 )
 
 private data class MathDisplaySolution(
@@ -170,6 +175,38 @@ fun MathSolverImePanel(
         }
     }
 
+    suspend fun trySolveCandidate(rawExpr: String): Pair<MathDisplaySolution, String>? {
+        val cleaned = rawExpr.trim()
+        if (cleaned.isEmpty()) return null
+        val displayEq = MathInkRecognizer.stripTrailingEqualsOrQuestion(cleaned).ifBlank { cleaned }
+        val activeLangCode = com.example.data.shortLanguageCode(settings.handwritingLanguageTag)
+        val normalized = com.example.data.normalizeDecimalForMath(cleaned, activeLangCode)
+        val op: MathOperation = OnDeviceMathEngine.detectOperation(normalized)
+        val result: MathSolveResult = router.solve(
+            MathSolveRequest(
+                operation = op,
+                expression = normalized,
+            )
+        )
+        val warnings = buildList {
+            if (normalized != cleaned) {
+                add("Decimal comma normalized (${activeLangCode.uppercase()}): $normalized")
+            }
+            addAll(result.warnings)
+        }
+        val display = MathDisplaySolution(
+            equation = displayEq,
+            answer = result.plainText,
+            latex = result.latex.orEmpty(),
+            operationLabel = OnDeviceMathEngine.operationLabel(op),
+            steps = result.steps,
+            warnings = warnings,
+            isExact = result.isExact,
+            sourceLabel = "On-Device",
+        )
+        return display to cleaned
+    }
+
     suspend fun solveOnDevice(rawExpr: String, saveToHistory: Boolean) {
         val cleaned = rawExpr.trim()
         if (cleaned.isEmpty()) {
@@ -177,37 +214,15 @@ fun MathSolverImePanel(
             mathError = null
             return
         }
-        val activeLangCode = com.example.data.shortLanguageCode(settings.handwritingLanguageTag)
-        val normalized = com.example.data.normalizeDecimalForMath(cleaned, activeLangCode)
         isSolving = true
         mathError = null
         try {
-            val op: MathOperation = OnDeviceMathEngine.detectOperation(normalized)
-            val result: MathSolveResult = router.solve(
-                MathSolveRequest(
-                    operation = op,
-                    expression = normalized,
-                )
-            )
-            val warnings = buildList {
-                if (normalized != cleaned) {
-                    add("Decimal comma normalized (${activeLangCode.uppercase()}): $normalized")
+            val solved = trySolveCandidate(cleaned)
+            if (solved != null) {
+                solution = solved.first
+                if (saveToHistory) {
+                    publishToMiniAndHistory(solved.first)
                 }
-                addAll(result.warnings)
-            }
-            val display = MathDisplaySolution(
-                equation = cleaned,
-                answer = result.plainText,
-                latex = result.latex.orEmpty(),
-                operationLabel = OnDeviceMathEngine.operationLabel(op),
-                steps = result.steps,
-                warnings = warnings,
-                isExact = result.isExact,
-                sourceLabel = "On-Device",
-            )
-            solution = display
-            if (saveToHistory) {
-                publishToMiniAndHistory(display)
             }
         } catch (e: CancellationException) {
             throw e
@@ -217,6 +232,42 @@ fun MathSolverImePanel(
         } catch (e: Exception) {
             solution = null
             mathError = e.localizedMessage ?: "Invalid math expression."
+        } finally {
+            isSolving = false
+        }
+    }
+
+    /**
+     * Evaluates ranked messy-handwriting candidates strictly offline and picks the first
+     * solvable candidate, falling back to showing the primary candidate error if none parse.
+     */
+    suspend fun solveBestCandidateOffline(candidateList: List<String>, fallbackPrimary: String) {
+        if (candidateList.isEmpty() && fallbackPrimary.isBlank()) return
+        val ordered = (candidateList + listOf(fallbackPrimary)).filter { it.isNotBlank() }.distinct()
+        isSolving = true
+        mathError = null
+        try {
+            var bestError: String? = null
+            for (cand in ordered) {
+                try {
+                    val solved = trySolveCandidate(cand)
+                    if (solved != null) {
+                        expressionText = solved.second
+                        solution = solved.first
+                        mathError = null
+                        return
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: MathSolverException) {
+                    if (bestError == null) bestError = e.message
+                } catch (e: Exception) {
+                    if (bestError == null) bestError = e.localizedMessage
+                }
+            }
+            expressionText = fallbackPrimary
+            solution = null
+            mathError = bestError ?: "Could not evaluate expression."
         } finally {
             isSolving = false
         }
@@ -244,9 +295,7 @@ fun MathSolverImePanel(
             modelMissing = recog.modelMissing
             recognizeNote = recog.statusNote
             if (recog.primaryExpression.isNotBlank()) {
-                expressionText = recog.primaryExpression
-                mathError = null
-                solveOnDevice(recog.primaryExpression, saveToHistory = false)
+                solveBestCandidateOffline(recog.candidates, recog.primaryExpression)
             }
         } catch (e: CancellationException) {
             throw e
@@ -351,6 +400,30 @@ fun MathSolverImePanel(
                 tint = palette.accentMath,
                 modifier = Modifier.size(16.dp),
             )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.accentMath.copy(alpha = 0.14f))
+                    .border(0.75.dp, palette.accentMath.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .testTag("math_offline_badge"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.OfflineBolt,
+                    contentDescription = stringResource(R.string.math_offline_badge),
+                    tint = palette.accentMath,
+                    modifier = Modifier.size(12.dp),
+                )
+                Text(
+                    text = stringResource(R.string.math_offline_badge),
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accentMath,
+                )
+            }
             val activeMathLangs = settings.activeLanguages
                 .map { com.example.data.shortLanguageCode(it) }
                 .distinct()
@@ -412,6 +485,7 @@ fun MathSolverImePanel(
                 candidates.isNotEmpty() -> {
                     candidates.forEachIndexed { idx, cand ->
                         val selected = cand == expressionText
+                        val candCd = stringResource(R.string.math_candidate_cd, cand)
                         Box(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
@@ -430,6 +504,7 @@ fun MathSolverImePanel(
                                     scope.launch { solveOnDevice(cand, saveToHistory = false) }
                                 }
                                 .padding(horizontal = 10.dp)
+                                .semantics { contentDescription = candCd }
                                 .testTag("math_candidate_$idx"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -480,10 +555,31 @@ fun MathSolverImePanel(
                             )
                         }
                     }
+                    val typeCd = stringResource(R.string.math_type_formula_cd)
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.accentMath.copy(alpha = 0.18f))
+                            .border(1.dp, palette.accentMath.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                            .clickable { showQuickKeys = true }
+                            .padding(horizontal = 10.dp)
+                            .semantics { contentDescription = typeCd }
+                            .testTag("math_type_formula_btn"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.math_type_formula),
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accentMath,
+                        )
+                    }
                 }
                 else -> {
                     Text(
-                        text = recognizeNote.ifBlank { "On-Device Math · Write equations, fractions, x², √" },
+                        text = recognizeNote.ifBlank { stringResource(R.string.math_offline_hint) },
                         fontFamily = MonoFontFamily,
                         fontSize = 11.sp,
                         color = palette.keySubText,
@@ -795,19 +891,19 @@ fun MathSolverImePanel(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        MathInsertPill("Insert Ans", highlight = true, testTag = "math_insert_ans_btn") {
+                        MathInsertPill(stringResource(R.string.math_insert_ans), highlight = true, testTag = "math_insert_ans_btn") {
                             controller.commitText(sol.answer)
                             publishToMiniAndHistory(sol)
                         }
-                        MathInsertPill("Eq = Ans", testTag = "math_insert_full_btn") {
+                        MathInsertPill(stringResource(R.string.math_insert_eq_ans), testTag = "math_insert_full_btn") {
                             controller.commitText("${sol.equation} = ${sol.answer}")
                             publishToMiniAndHistory(sol)
                         }
-                        MathInsertPill("Insert Eq", testTag = "math_insert_eq_btn") {
+                        MathInsertPill(stringResource(R.string.math_insert_eq), testTag = "math_insert_eq_btn") {
                             controller.commitText(sol.equation)
                         }
                         if (sol.steps.isNotEmpty()) {
-                            MathInsertPill("Insert Steps", testTag = "math_insert_steps_btn") {
+                            MathInsertPill(stringResource(R.string.math_insert_steps), testTag = "math_insert_steps_btn") {
                                 val full = buildString {
                                     appendLine(sol.equation)
                                     sol.steps.forEachIndexed { i, s -> appendLine("${i + 1}. $s") }
@@ -940,7 +1036,7 @@ fun MathSolverImePanel(
                         )
                     }
                     Text(
-                        text = if (isSolving) "Solving…" else "Solve",
+                        text = if (isSolving) stringResource(R.string.math_solving) else stringResource(R.string.math_solve_offline),
                         fontFamily = DisplayFontFamily,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,

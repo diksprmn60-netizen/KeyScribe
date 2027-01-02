@@ -21,20 +21,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.NoteAlt
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
@@ -44,6 +52,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,21 +66,28 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.R
+import com.example.data.ClipManagerFilter
 import com.example.data.ClipboardItemEntity
 import com.example.data.ClipboardItemType
 import com.example.data.ClipboardReadResult
 import com.example.data.ClipboardVaultRepository
 import com.example.data.HistoryRepository
+import com.example.data.SmartClipboardClassifier
+import com.example.data.SmartSnippetKind
 import com.example.data.formatFileSize
 import com.example.media.DirectMediaDownloader
 import com.example.media.MediaDownloadState
 import com.example.media.NoteAppExporter
+import com.example.text.TextShortcut
+import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.LocalKeyboardPalette
 import com.example.ui.theme.MonoFontFamily
@@ -80,11 +96,12 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /**
- * Gboard-style multi-clip manager:
- * - Prominent ON/OFF auto-save history toggle
- * - Separate Pinned and Recent sections in a compact 2-column snippet grid
- * - Live search filter, Clear Unpinned confirmation, and single-item Delete with Undo
- * - Full offline media/file vault compatibility (+ Image, + File, Get Link, Save to Note)
+ * Smart in-keyboard clipboard history manager:
+ * - Auto-syncs recent copied text snippets (respecting ON/OFF toggle, incognito, & OS sensitive flags)
+ * - Classifies text into Link, Email, Phone, Code, and Text with dynamic smart filter pills
+ * - Supports quick re-insertion (auto-promoting used clips), inline preview, add/edit snippets,
+ *   pinning, search, Clear Unpinned confirmation, and Delete with Undo
+ * - Full offline media/file vault compatibility (+ Img, + File, Get Link, Save to Note)
  */
 @Composable
 fun ClipsHistoryPanel(
@@ -92,12 +109,18 @@ fun ClipsHistoryPanel(
     clipboardVault: ClipboardVaultRepository,
     historyRepository: HistoryRepository,
     clipboardHistoryEnabled: Boolean = true,
+    canSaveHistory: Boolean = true,
     onToggleClipboardHistory: (Boolean) -> Unit = {},
     onClipPasted: () -> Unit = {},
     showDownloaderAction: Boolean = true,
     showNoteAction: Boolean = true,
     autoSaveDownloadsToFolders: Boolean = false,
     totalVaultLimitMb: Int = 250,
+    shortcuts: List<TextShortcut> = emptyList(),
+    shortcutsRepository: TextShortcutsRepository? = null,
+    isPrivateField: Boolean = false,
+    onResolveClipboard: () -> String = { "" },
+    onMacroInserted: (trigger: String, resolved: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -108,24 +131,74 @@ fun ClipsHistoryPanel(
     val downloader = remember(context, clipboardVault) { DirectMediaDownloader(context, clipboardVault) }
     val downloadState by downloader.state.collectAsState()
     var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var showMacrosTab by remember { mutableStateOf(false) }
 
-    var filterType by remember { mutableStateOf<ClipboardItemType?>(null) }
+    var activeFilter by remember { mutableStateOf(ClipManagerFilter.ALL) }
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var confirmClearOpen by remember { mutableStateOf(false) }
     var recentlyDeleted by remember { mutableStateOf<ClipboardItemEntity?>(null) }
     var pasteNotice by remember { mutableStateOf<String?>(null) }
 
-    val filteredClips = remember(clipItems, filterType, searchQuery) {
-        val byType = if (filterType == null) clipItems else clipItems.filter { it.itemType == filterType?.name }
-        val q = searchQuery.trim()
-        if (q.isEmpty()) byType
-        else byType.filter {
-            it.title.contains(q, ignoreCase = true) || it.textContent.contains(q, ignoreCase = true)
+    var composerOpen by remember { mutableStateOf(false) }
+    var editingClip by remember { mutableStateOf<ClipboardItemEntity?>(null) }
+    var draftSnippetText by remember { mutableStateOf("") }
+    var draftSnippetPinned by remember { mutableStateOf(false) }
+    var previewClip by remember { mutableStateOf<ClipboardItemEntity?>(null) }
+
+    // Auto-sync the latest non-sensitive copied clip whenever the panel opens
+    LaunchedEffect(clipboardHistoryEnabled, canSaveHistory) {
+        if (!clipboardHistoryEnabled || !canSaveHistory) return@LaunchedEffect
+        val result = clipboardVault.captureFromSystemClipboardDetailed()
+        if (result is ClipboardReadResult.Text) {
+            clipboardVault.saveTextAuto(
+                rawText = result.value,
+                historyEnabled = true,
+                isSensitive = false,
+            )
         }
+    }
+
+    val availableFilters = remember(clipItems) {
+        SmartClipboardClassifier.availableFilters(clipItems)
+    }
+    LaunchedEffect(availableFilters) {
+        if (activeFilter !in availableFilters) {
+            activeFilter = ClipManagerFilter.ALL
+        }
+    }
+
+    val filteredClips = remember(clipItems, activeFilter, searchQuery) {
+        clipItems.filter { SmartClipboardClassifier.matchesFilter(it, activeFilter, searchQuery) }
     }
     val pinnedClips = remember(filteredClips) { filteredClips.filter { it.isPinned } }
     val recentClips = remember(filteredClips) { filteredClips.filter { !it.isPinned } }
+    val totalPinnedCount = remember(clipItems) { clipItems.count { it.isPinned } }
+
+    fun openNewSnippetComposer() {
+        editingClip = null
+        draftSnippetText = ""
+        draftSnippetPinned = false
+        previewClip = null
+        composerOpen = true
+    }
+
+    fun openEditSnippetComposer(item: ClipboardItemEntity) {
+        editingClip = item
+        draftSnippetText = item.textContent
+        draftSnippetPinned = item.isPinned
+        previewClip = null
+        composerOpen = true
+    }
+
+    fun pasteClip(item: ClipboardItemEntity) {
+        val ok = controller.commitRichContent(item)
+        if (!item.isPinned) {
+            scope.launch { clipboardVault.touchClip(item.id) }
+        }
+        onClipPasted()
+        pasteNotice = if (ok) "Pasted ${item.title}" else "Copied ${item.title} to clipboard"
+    }
 
     fun downloadFromSystemClipboard() {
         val cb = clipboardVault.captureFromSystemClipboardDetailed()
@@ -168,7 +241,54 @@ fun ClipsHistoryPanel(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        // Gboard-style Header: History ON/OFF toggle + Search + Clear Unpinned
+        if (shortcutsRepository != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.canvasBg)
+                    .border(0.75.dp, palette.border.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(false to stringResource(R.string.macros_tab_clips), true to stringResource(R.string.macros_tab_macros))
+                    .forEach { (isMacros, label) ->
+                        val selected = showMacrosTab == isMacros
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 38.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (selected) palette.accent else palette.canvasBg)
+                                .clickable { showMacrosTab = isMacros }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag(if (isMacros) "panel_tab_macros" else "panel_tab_clips"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else palette.keySubText,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+            }
+        }
+        if (showMacrosTab && shortcutsRepository != null) {
+            MacrosQuickPanel(
+                controller = controller,
+                shortcuts = shortcuts,
+                shortcutsRepository = shortcutsRepository,
+                isPrivateField = isPrivateField,
+                onResolveClipboard = onResolveClipboard,
+                onMacroInserted = onMacroInserted,
+            )
+            return@Column
+        }
+        // Header: Auto-save ON/OFF toggle + summary count + Add Snippet + Search + Clear
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -178,21 +298,48 @@ fun ClipsHistoryPanel(
                 .border(0.75.dp, palette.border.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                 .padding(start = 10.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = if (clipboardHistoryEnabled) "Clipboard ON" else "Clipboard OFF",
-                fontFamily = DisplayFontFamily,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (clipboardHistoryEnabled) palette.accent else palette.keySubText,
-            )
+            Column {
+                Text(
+                    text = if (clipboardHistoryEnabled) "Clipboard ON" else "Clipboard OFF",
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (clipboardHistoryEnabled) palette.accent else palette.keySubText,
+                )
+                Text(
+                    text = "${clipItems.size} · $totalPinnedCount pin",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 9.sp,
+                    color = palette.keySubText,
+                )
+            }
             Switch(
                 checked = clipboardHistoryEnabled,
                 onCheckedChange = onToggleClipboardHistory,
-                modifier = Modifier.testTag("clips_history_toggle"),
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .testTag("clips_history_toggle"),
             )
             Spacer(modifier = Modifier.weight(1f))
+            IconButton(
+                onClick = {
+                    if (composerOpen && editingClip == null) {
+                        composerOpen = false
+                    } else {
+                        openNewSnippetComposer()
+                    }
+                },
+                modifier = Modifier.testTag("clips_add_snippet_btn"),
+            ) {
+                Icon(
+                    imageVector = if (composerOpen && editingClip == null) Icons.Filled.Close else Icons.Filled.Add,
+                    contentDescription = stringResource(R.string.clips_new_snippet_cd),
+                    tint = if (composerOpen) palette.accent else palette.keyText,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
             IconButton(
                 onClick = {
                     searchOpen = !searchOpen
@@ -222,12 +369,137 @@ fun ClipsHistoryPanel(
             }
         }
 
+        // Inline Add / Edit Reusable Snippet Composer
+        AnimatedVisibility(visible = composerOpen) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.keySpecial)
+                    .border(1.dp, palette.accent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BasicTextField(
+                    value = draftSnippetText,
+                    onValueChange = { draftSnippetText = it },
+                    maxLines = 3,
+                    textStyle = TextStyle(
+                        fontFamily = MonoFontFamily,
+                        fontSize = 12.sp,
+                        color = palette.keyText,
+                    ),
+                    cursorBrush = SolidColor(palette.accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 36.dp)
+                        .testTag("clips_snippet_input"),
+                    decorationBox = { inner ->
+                        if (draftSnippetText.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.clips_snippet_placeholder),
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 11.sp,
+                                color = palette.keySubText,
+                            )
+                        }
+                        inner()
+                    },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (draftSnippetPinned) palette.accentMath.copy(alpha = 0.22f)
+                                else palette.canvasBg
+                            )
+                            .border(
+                                0.75.dp,
+                                if (draftSnippetPinned) palette.accentMath else palette.border.copy(alpha = 0.5f),
+                                RoundedCornerShape(8.dp),
+                            )
+                            .clickable { draftSnippetPinned = !draftSnippetPinned }
+                            .padding(horizontal = 8.dp)
+                            .testTag("clips_snippet_pin_toggle"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (draftSnippetPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = stringResource(R.string.clips_pin_snippet),
+                            tint = if (draftSnippetPinned) palette.accentMath else palette.keySubText,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.clips_pin_snippet),
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            color = if (draftSnippetPinned) palette.accentMath else palette.keySubText,
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(
+                        onClick = {
+                            composerOpen = false
+                            editingClip = null
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text("Cancel", fontSize = 11.sp, color = palette.keySubText)
+                    }
+                    val canSaveDraft = draftSnippetText.isNotBlank()
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (canSaveDraft) palette.accent else palette.canvasBg)
+                            .clickable(enabled = canSaveDraft) {
+                                val target = editingClip
+                                val textToSave = draftSnippetText
+                                val pinState = draftSnippetPinned
+                                composerOpen = false
+                                editingClip = null
+                                scope.launch {
+                                    if (target != null) {
+                                        val ok = clipboardVault.updateTextSnippet(target, textToSave, pinState)
+                                        if (ok) pasteNotice = context.getString(R.string.clips_updated_notice)
+                                    } else {
+                                        clipboardVault.saveText(textToSave, pinned = pinState)
+                                        pasteNotice = context.getString(R.string.clips_saved_notice)
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 12.dp)
+                            .testTag("clips_snippet_save_btn"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (editingClip != null) R.string.clips_update_snippet
+                                else R.string.clips_save_snippet
+                            ),
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (canSaveDraft) MaterialTheme.colorScheme.onPrimary else palette.keySubText,
+                        )
+                    }
+                }
+            }
+        }
+
         // Inline search bar
         AnimatedVisibility(visible = searchOpen) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(palette.keySpecial)
                     .border(1.dp, palette.accent.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
@@ -252,9 +524,9 @@ fun ClipsHistoryPanel(
                     decorationBox = { inner ->
                         if (searchQuery.isEmpty()) {
                             Text(
-                                text = "Filter saved clips…",
+                                text = "Search text, links, emails, code…",
                                 fontFamily = MonoFontFamily,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 color = palette.keySubText,
                             )
                         }
@@ -296,6 +568,7 @@ fun ClipsHistoryPanel(
                 TextButton(
                     onClick = {
                         confirmClearOpen = false
+                        previewClip = null
                         scope.launch {
                             clipboardVault.clearUnpinned()
                             pasteNotice = "Cleared unpinned clips"
@@ -310,7 +583,110 @@ fun ClipsHistoryPanel(
             }
         }
 
-        // Quick Capture & Type Filter Row
+        // Inline Full Snippet Preview Strip
+        AnimatedVisibility(visible = previewClip != null) {
+            previewClip?.let { item ->
+                val kind = SmartClipboardClassifier.classify(item.textContent)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.canvasBg)
+                        .border(1.dp, palette.accent.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("clips_preview_card"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "${kind.label} · ${item.textContent.length} chars · ${SmartClipboardClassifier.formatRelativeAge(item.createdAt)}",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accent,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = { previewClip = null },
+                            modifier = Modifier.testTag("clips_preview_close_btn"),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close preview", tint = palette.keySubText, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Text(
+                        text = item.textContent,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = palette.keyText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 76.dp)
+                            .verticalScroll(rememberScrollState()),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(palette.accent)
+                                .clickable {
+                                    pasteClip(item)
+                                    previewClip = null
+                                }
+                                .padding(horizontal = 12.dp)
+                                .testTag("clips_preview_insert_btn"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Filled.ContentPaste, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                            Text(
+                                text = stringResource(R.string.clips_insert_btn),
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val ok = clipboardVault.copyItemToSystemClipboard(item)
+                                if (ok) pasteNotice = context.getString(R.string.clips_copied_notice)
+                            },
+                            modifier = Modifier.testTag("clips_preview_copy_btn"),
+                        ) {
+                            Icon(
+                                Icons.Filled.ContentCopy,
+                                contentDescription = stringResource(R.string.clips_copy_cd),
+                                tint = palette.keyText,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { openEditSnippetComposer(item) },
+                            modifier = Modifier.testTag("clips_preview_edit_btn"),
+                        ) {
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = stringResource(R.string.clips_edit_cd),
+                                tint = palette.accentMath,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Quick Capture & Dynamic Smart Type Filter Row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -350,11 +726,15 @@ fun ClipsHistoryPanel(
                 }
             }
             Spacer(modifier = Modifier.width(2.dp))
-            ClipTypeFilterPill("All", filterType == null) { filterType = null }
-            ClipTypeFilterPill("Text", filterType == ClipboardItemType.TEXT) { filterType = ClipboardItemType.TEXT }
-            ClipTypeFilterPill("Img", filterType == ClipboardItemType.IMAGE) { filterType = ClipboardItemType.IMAGE }
-            ClipTypeFilterPill("Vid", filterType == ClipboardItemType.VIDEO) { filterType = ClipboardItemType.VIDEO }
-            ClipTypeFilterPill("File", filterType == ClipboardItemType.FILE) { filterType = ClipboardItemType.FILE }
+            availableFilters.forEach { filter ->
+                ClipTypeFilterPill(
+                    label = filter.label,
+                    selected = activeFilter == filter,
+                    testTag = "clip_filter_${filter.name.lowercase()}",
+                ) {
+                    activeFilter = filter
+                }
+            }
         }
 
         // Download / Undo / Status Notices
@@ -418,11 +798,11 @@ fun ClipsHistoryPanel(
         }
 
         // Empty or Paused states
-        if (filteredClips.isEmpty() && historyEntries.isEmpty()) {
+        if (filteredClips.isEmpty() && (activeFilter != ClipManagerFilter.ALL || historyEntries.isEmpty())) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 128.dp)
+                    .heightIn(min = 118.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(palette.canvasBg)
                     .border(1.dp, palette.border.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
@@ -435,8 +815,10 @@ fun ClipsHistoryPanel(
                         "Clipboard history is turned off. New copies won't be saved."
                     } else if (searchQuery.isNotBlank()) {
                         "No clips match \"$searchQuery\""
+                    } else if (activeFilter != ClipManagerFilter.ALL) {
+                        "No ${activeFilter.label.lowercase()} clips saved yet."
                     } else {
-                        "Copied text auto-saves here. Tap any clip to paste or pin favorites."
+                        "Copied text auto-saves here. Tap any clip to paste or + to add a reusable snippet."
                     },
                     fontFamily = DisplayFontFamily,
                     fontSize = 12.sp,
@@ -497,13 +879,11 @@ fun ClipsHistoryPanel(
                         ClipsGridRow(
                             pair = pair,
                             showNoteAction = showNoteAction,
-                            onPaste = { item ->
-                                val ok = controller.commitRichContent(item)
-                                onClipPasted()
-                                pasteNotice = if (ok) "Pasted ${item.title}" else "Copied ${item.title} to clipboard"
-                            },
+                            onPaste = ::pasteClip,
+                            onPreview = { item -> previewClip = item },
                             onTogglePin = { item -> scope.launch { clipboardVault.togglePin(item) } },
                             onDelete = { item ->
+                                if (previewClip?.id == item.id) previewClip = null
                                 recentlyDeleted = item
                                 scope.launch { clipboardVault.delete(item) }
                             },
@@ -522,13 +902,11 @@ fun ClipsHistoryPanel(
                         ClipsGridRow(
                             pair = pair,
                             showNoteAction = showNoteAction,
-                            onPaste = { item ->
-                                val ok = controller.commitRichContent(item)
-                                onClipPasted()
-                                pasteNotice = if (ok) "Pasted ${item.title}" else "Copied ${item.title} to clipboard"
-                            },
+                            onPaste = ::pasteClip,
+                            onPreview = { item -> previewClip = item },
                             onTogglePin = { item -> scope.launch { clipboardVault.togglePin(item) } },
                             onDelete = { item ->
+                                if (previewClip?.id == item.id) previewClip = null
                                 recentlyDeleted = item
                                 scope.launch { clipboardVault.delete(item) }
                             },
@@ -539,7 +917,7 @@ fun ClipsHistoryPanel(
                     }
                 }
 
-                if (filterType == null && searchQuery.isBlank() && historyEntries.isNotEmpty()) {
+                if (activeFilter == ClipManagerFilter.ALL && searchQuery.isBlank() && historyEntries.isNotEmpty()) {
                     item(key = "history_header") {
                         ClipsSectionLabel("SCAN & AI HISTORY", accent = false)
                     }
@@ -602,6 +980,7 @@ private fun ClipsGridRow(
     pair: List<ClipboardItemEntity>,
     showNoteAction: Boolean,
     onPaste: (ClipboardItemEntity) -> Unit,
+    onPreview: (ClipboardItemEntity) -> Unit,
     onTogglePin: (ClipboardItemEntity) -> Unit,
     onDelete: (ClipboardItemEntity) -> Unit,
     onSaveNote: (ClipboardItemEntity) -> Unit,
@@ -615,6 +994,7 @@ private fun ClipsGridRow(
                 item = item,
                 showNoteAction = showNoteAction,
                 onPaste = { onPaste(item) },
+                onPreview = { onPreview(item) },
                 onTogglePin = { onTogglePin(item) },
                 onDelete = { onDelete(item) },
                 onSaveNote = { onSaveNote(item) },
@@ -632,6 +1012,7 @@ private fun GboardClipTile(
     item: ClipboardItemEntity,
     showNoteAction: Boolean,
     onPaste: () -> Unit,
+    onPreview: () -> Unit,
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     onSaveNote: () -> Unit,
@@ -639,6 +1020,13 @@ private fun GboardClipTile(
 ) {
     val palette = LocalKeyboardPalette.current
     val type = ClipboardItemType.entries.find { it.name == item.itemType } ?: ClipboardItemType.TEXT
+    val snippetKind = remember(item.textContent, type) {
+        if (type == ClipboardItemType.TEXT) SmartClipboardClassifier.classify(item.textContent)
+        else SmartSnippetKind.TEXT
+    }
+    val ageLabel = remember(item.createdAt) {
+        SmartClipboardClassifier.formatRelativeAge(item.createdAt)
+    }
 
     Column(
         modifier = modifier
@@ -652,11 +1040,65 @@ private fun GboardClipTile(
             .clickable(onClick = onPaste)
             .testTag("clip_tile_${item.id}"),
     ) {
+        // Smart badge + relative age header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 8.dp, top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (type == ClipboardItemType.TEXT && snippetKind != SmartSnippetKind.TEXT) {
+                val badgeIcon = when (snippetKind) {
+                    SmartSnippetKind.LINK -> Icons.Filled.Link
+                    SmartSnippetKind.EMAIL -> Icons.Filled.Email
+                    SmartSnippetKind.PHONE -> Icons.Filled.Phone
+                    SmartSnippetKind.CODE -> Icons.Filled.Code
+                    SmartSnippetKind.TEXT -> null
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(palette.accent.copy(alpha = 0.14f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (badgeIcon != null) {
+                        Icon(badgeIcon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(10.dp))
+                    }
+                    Text(
+                        text = snippetKind.label,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent,
+                        maxLines = 1,
+                    )
+                }
+            } else if (type != ClipboardItemType.TEXT) {
+                Text(
+                    text = type.label,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = ageLabel,
+                fontFamily = MonoFontFamily,
+                fontSize = 8.sp,
+                color = palette.keySubText.copy(alpha = 0.8f),
+            )
+        }
+
         // Snippet preview body
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+                .padding(start = 8.dp, end = 8.dp, top = 3.dp, bottom = 1.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -688,7 +1130,7 @@ private fun GboardClipTile(
                 } else {
                     "${item.title}\n${formatFileSize(item.sizeBytes)}"
                 },
-                fontFamily = DisplayFontFamily,
+                fontFamily = if (snippetKind == SmartSnippetKind.CODE) MonoFontFamily else DisplayFontFamily,
                 fontSize = 11.sp,
                 lineHeight = 14.sp,
                 color = palette.keyText,
@@ -704,6 +1146,19 @@ private fun GboardClipTile(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (type == ClipboardItemType.TEXT) {
+                IconButton(
+                    onClick = onPreview,
+                    modifier = Modifier.testTag("clip_preview_${item.id}"),
+                ) {
+                    Icon(
+                        Icons.Filled.Visibility,
+                        contentDescription = stringResource(R.string.clips_preview_cd),
+                        tint = palette.keySubText,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
             if (type == ClipboardItemType.TEXT && showNoteAction) {
                 IconButton(onClick = onSaveNote) {
                     Icon(
@@ -785,6 +1240,7 @@ private fun ClipActionChip(
 private fun ClipTypeFilterPill(
     label: String,
     selected: Boolean,
+    testTag: String,
     onClick: () -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
@@ -794,7 +1250,8 @@ private fun ClipTypeFilterPill(
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) palette.accentMath.copy(alpha = 0.2f) else palette.canvasBg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 10.dp)
+            .testTag(testTag),
         contentAlignment = Alignment.Center,
     ) {
         Text(

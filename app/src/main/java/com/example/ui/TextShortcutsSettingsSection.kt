@@ -1,7 +1,10 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,14 +14,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,15 +53,20 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.KeyboardSettings
 import com.example.data.SettingsRepository
+import com.example.text.MacroCategories
 import com.example.text.TextShortcut
 import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.launch
 
+private const val SETTINGS_FILTER_ALL = "All"
+private const val SETTINGS_FILTER_TOP = "Top Used"
+
 /**
- * Settings section for Offline Text Prediction Bar and customizable Smart Text Abbreviations
- * (e.g., type "omg" -> "Oh my goodness", "addr" -> full saved address).
+ * Settings section for Offline Text Prediction Bar and Quick Text Snippets / Macros
+ * (plain abbreviations like "omg" -> "Oh my goodness" and rich multi-line/dynamic
+ * templates like "/sig" with {{date}}, {{time}}, {{day}}, and {{clipboard}}).
  */
 @Composable
 fun TextShortcutsSettingsSection(
@@ -69,7 +82,60 @@ fun TextShortcutsSettingsSection(
 
     var triggerDraft by remember { mutableStateOf("") }
     var expansionDraft by remember { mutableStateOf("") }
+    var categoryDraft by remember { mutableStateOf(MacroCategories.REPLIES) }
+    var appendSpaceDraft by remember { mutableStateOf(true) }
+    var editingOriginalTrigger by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf(SETTINGS_FILTER_ALL) }
     var feedbackMsg by remember { mutableStateOf<String?>(null) }
+
+    val availableFilters = remember(shortcuts) {
+        val present = shortcuts.map { it.category }.toSet()
+        listOf(SETTINGS_FILTER_ALL, SETTINGS_FILTER_TOP) + MacroCategories.ALL.filter { it in present }
+    }
+
+    val filteredShortcuts = remember(shortcuts, searchQuery, selectedFilter) {
+        val q = searchQuery.trim().lowercase()
+        val matched = shortcuts.filter { s ->
+            val okFilter = when (selectedFilter) {
+                SETTINGS_FILTER_ALL -> true
+                SETTINGS_FILTER_TOP -> s.usageCount > 0
+                else -> s.category.equals(selectedFilter, ignoreCase = true)
+            }
+            val okQuery = q.isEmpty() ||
+                s.trigger.contains(q) ||
+                s.expansion.lowercase().contains(q) ||
+                s.category.lowercase().contains(q)
+            okFilter && okQuery
+        }
+        if (selectedFilter == SETTINGS_FILTER_TOP) {
+            matched.sortedWith(compareByDescending<TextShortcut> { it.usageCount }.thenByDescending { it.lastUsedAt })
+        } else {
+            matched
+        }
+    }
+
+    val hasLivePreview = remember(expansionDraft) {
+        TextShortcutsRepository.hasDynamicVariables(expansionDraft)
+    }
+    val previewOutput = remember(expansionDraft) {
+        if (hasLivePreview) {
+            TextShortcutsRepository.resolveMacros(
+                template = expansionDraft,
+                clipboardText = "[clipboard text]",
+            )
+        } else {
+            ""
+        }
+    }
+
+    fun clearDraft() {
+        triggerDraft = ""
+        expansionDraft = ""
+        categoryDraft = MacroCategories.REPLIES
+        appendSpaceDraft = true
+        editingOriginalTrigger = null
+    }
 
     SectionCard(
         title = stringResource(R.string.shortcuts_section_title),
@@ -88,7 +154,28 @@ fun TextShortcutsSettingsSection(
             onCheckedChange = { scope.launch { settingsRepository.setAutoExpandShortcuts(it) } },
         )
 
-        // Add or edit shortcut form
+        FilledTonalButton(
+            onClick = {
+                scope.launch {
+                    val added = shortcutsRepository.addStarterMacroPack()
+                    feedbackMsg = if (added > 0) {
+                        "Added $added reply & work macro templates."
+                    } else {
+                        "All starter macro templates are already saved."
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("macro_add_starter_pack"),
+        ) {
+            Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.size(8.dp))
+            Text(stringResource(R.string.macros_templates_btn), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        // Add or edit macro form
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -99,63 +186,196 @@ fun TextShortcutsSettingsSection(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Add or update shortcut",
+                text = if (editingOriginalTrigger != null) {
+                    "Editing macro \"$editingOriginalTrigger\""
+                } else {
+                    "Add or update macro"
+                },
                 fontFamily = DisplayFontFamily,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.onSurface,
             )
+
+            OutlinedTextField(
+                value = triggerDraft,
+                onValueChange = {
+                    triggerDraft = it.replace(" ", "").take(TextShortcutsRepository.MAX_TRIGGER_LENGTH)
+                },
+                label = { Text("Shortcut trigger (e.g. /sig, ;addr, omw)") },
+                placeholder = { Text("/sig") },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shortcut_trigger_input"),
+            )
+
+            OutlinedTextField(
+                value = expansionDraft,
+                onValueChange = {
+                    expansionDraft = it.take(TextShortcutsRepository.MAX_EXPANSION_LENGTH)
+                },
+                label = { Text("Full message (${expansionDraft.length}/${TextShortcutsRepository.MAX_EXPANSION_LENGTH})") },
+                placeholder = { Text("Best regards,\nYour Name\n{{date}}") },
+                minLines = 2,
+                maxLines = 5,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shortcut_expansion_input"),
+            )
+
+            // Dynamic variable inserter chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextShortcutsRepository.MACRO_PLACEHOLDERS.forEach { ph ->
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.primaryContainer)
+                            .clickable {
+                                expansionDraft = (expansionDraft + ph.token)
+                                    .take(TextShortcutsRepository.MAX_EXPANSION_LENGTH)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("macro_var_${ph.label.lowercase().replace(" ", "_").replace("&", "and")}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "+ ${ph.token}",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.primary,
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = hasLivePreview) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surfaceVariant.copy(alpha = 0.55f))
+                        .border(0.75.dp, colors.primary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.macros_preview_label),
+                        fontFamily = MonoFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primary,
+                    )
+                    Text(
+                        text = previewOutput,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurface,
+                    )
+                }
+            }
+
+            // Category selector chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MacroCategories.ALL.forEach { cat ->
+                    val selected = categoryDraft == cat
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) colors.primary else colors.surfaceVariant)
+                            .clickable { categoryDraft = cat }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("macro_cat_${cat.lowercase()}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = cat,
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            ToggleRow(
+                title = stringResource(R.string.macros_append_space_title),
+                subtitle = stringResource(R.string.macros_append_space_subtitle),
+                checked = appendSpaceDraft,
+                onCheckedChange = { appendSpaceDraft = it },
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
-                    value = triggerDraft,
-                    onValueChange = { triggerDraft = it.replace(" ", "").take(16) },
-                    label = { Text("Trigger") },
-                    placeholder = { Text("addr") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
+                Button(
+                    onClick = {
+                        val cleanT = TextShortcutsRepository.normalizeTrigger(triggerDraft)
+                        val cleanE = expansionDraft.trim()
+                        if (cleanT.isEmpty() || cleanE.isEmpty()) {
+                            feedbackMsg = "Enter both a shortcut trigger and a message."
+                            return@Button
+                        }
+                        val prev = editingOriginalTrigger
+                        val cat = categoryDraft
+                        val sp = appendSpaceDraft
+                        scope.launch {
+                            shortcutsRepository.upsert(
+                                trigger = cleanT,
+                                expansion = cleanE,
+                                enabled = true,
+                                previousTrigger = prev,
+                                category = cat,
+                                appendSpace = sp,
+                            )
+                            feedbackMsg = "Saved \"$cleanT\" (${cat})"
+                            clearDraft()
+                        }
+                    },
                     modifier = Modifier
-                        .weight(0.36f)
-                        .testTag("shortcut_trigger_input"),
-                )
-                OutlinedTextField(
-                    value = expansionDraft,
-                    onValueChange = { expansionDraft = it.take(180) },
-                    label = { Text("Full phrase") },
-                    placeholder = { Text("123 Main St...") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(0.64f)
-                        .testTag("shortcut_expansion_input"),
-                )
-            }
-            Button(
-                onClick = {
-                    val cleanT = TextShortcutsRepository.normalizeTrigger(triggerDraft)
-                    val cleanE = expansionDraft.trim()
-                    if (cleanT.isEmpty() || cleanE.isEmpty()) {
-                        feedbackMsg = "Enter both a short trigger and a full phrase."
-                        return@Button
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("shortcut_save_button"),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = stringResource(
+                            if (editingOriginalTrigger != null) R.string.macros_update_btn
+                            else R.string.macros_save_btn
+                        ),
+                        fontSize = 12.sp,
+                    )
+                }
+                if (editingOriginalTrigger != null) {
+                    OutlinedButton(
+                        onClick = { clearDraft() },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("shortcut_cancel_edit_button"),
+                    ) {
+                        Text(stringResource(R.string.macros_cancel_btn), fontSize = 12.sp)
                     }
-                    scope.launch {
-                        shortcutsRepository.upsert(cleanT, cleanE, enabled = true)
-                        feedbackMsg = "Saved \"$cleanT\" → \"$cleanE\""
-                        triggerDraft = ""
-                        expansionDraft = ""
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("shortcut_save_button"),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.size(6.dp))
-                Text("Save Shortcut", fontSize = 12.sp)
+                }
             }
+
             feedbackMsg?.let {
                 Text(
                     text = it,
@@ -166,37 +386,99 @@ fun TextShortcutsSettingsSection(
             }
         }
 
-        // Saved shortcuts list
+        // Search & category filter bar
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text(stringResource(R.string.macros_search_hint)) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("shortcut_search_input"),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            availableFilters.forEach { filter ->
+                val selected = selectedFilter == filter
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) colors.primary else colors.surfaceVariant)
+                        .clickable { selectedFilter = filter }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .testTag("shortcut_filter_${filter.lowercase().replace(" ", "_")}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = filter,
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        // Saved macros list
         Text(
-            text = "Saved shortcuts (${shortcuts.size})",
+            text = "Saved macros (${filteredShortcuts.size}/${shortcuts.size})",
             style = MaterialTheme.typography.titleSmall,
             color = colors.onSurface,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            shortcuts.forEach { shortcut ->
-                ShortcutRow(
-                    shortcut = shortcut,
-                    onToggle = { enabled ->
-                        scope.launch { shortcutsRepository.setEnabled(shortcut.trigger, enabled) }
-                    },
-                    onEdit = {
-                        triggerDraft = shortcut.trigger
-                        expansionDraft = shortcut.expansion
-                        feedbackMsg = "Editing \"${shortcut.trigger}\" above."
-                    },
-                    onDelete = {
-                        scope.launch {
-                            shortcutsRepository.delete(shortcut.trigger)
-                            feedbackMsg = "Removed \"${shortcut.trigger}\""
-                        }
-                    },
-                )
+        if (filteredShortcuts.isEmpty()) {
+            Text(
+                text = stringResource(R.string.macros_empty_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                filteredShortcuts.forEach { shortcut ->
+                    ShortcutRow(
+                        shortcut = shortcut,
+                        onToggle = { enabled ->
+                            scope.launch { shortcutsRepository.setEnabled(shortcut.trigger, enabled) }
+                        },
+                        onEdit = {
+                            triggerDraft = shortcut.trigger
+                            expansionDraft = shortcut.expansion
+                            categoryDraft = shortcut.category
+                            appendSpaceDraft = shortcut.appendSpace
+                            editingOriginalTrigger = shortcut.trigger
+                            feedbackMsg = "Editing \"${shortcut.trigger}\" above."
+                        },
+                        onDelete = {
+                            if (editingOriginalTrigger == shortcut.trigger) clearDraft()
+                            scope.launch {
+                                shortcutsRepository.delete(shortcut.trigger)
+                                feedbackMsg = "Removed \"${shortcut.trigger}\""
+                            }
+                        },
+                    )
+                }
             }
         }
 
         OutlinedButton(
             onClick = {
                 scope.launch {
+                    clearDraft()
                     shortcutsRepository.resetDefaults()
                     feedbackMsg = "Restored starter EN & ID shortcuts."
                 }
@@ -221,40 +503,74 @@ private fun ShortcutRow(
     onDelete: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val isDynamic = TextShortcutsRepository.hasDynamicVariables(shortcut.expansion)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(colors.background)
             .border(0.75.dp, colors.outlineVariant, RoundedCornerShape(12.dp))
-            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(7.dp))
-                .background(
-                    if (shortcut.enabled) colors.primaryContainer else colors.surfaceVariant
-                )
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(
+                            if (shortcut.enabled) colors.primaryContainer else colors.surfaceVariant
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = shortcut.trigger,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (shortcut.enabled) colors.primary else colors.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = shortcut.category,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 9.sp,
+                    color = colors.onSurfaceVariant,
+                )
+                if (isDynamic) {
+                    Text(
+                        text = stringResource(R.string.macros_dynamic_badge),
+                        fontFamily = MonoFontFamily,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.tertiary,
+                    )
+                }
+                if (shortcut.usageCount > 0) {
+                    Text(
+                        text = "${shortcut.usageCount}×",
+                        fontFamily = MonoFontFamily,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primary,
+                    )
+                }
+            }
             Text(
-                text = shortcut.trigger,
-                fontFamily = MonoFontFamily,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (shortcut.enabled) colors.primary else colors.onSurfaceVariant,
+                text = shortcut.expansion.replace("\n", " ↵ "),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (shortcut.enabled) colors.onSurface else colors.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            text = shortcut.expansion,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (shortcut.enabled) colors.onSurface else colors.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
         Switch(
             checked = shortcut.enabled,
             onCheckedChange = onToggle,
@@ -262,7 +578,7 @@ private fun ShortcutRow(
         IconButton(onClick = onEdit, modifier = Modifier.testTag("shortcut_edit_${shortcut.trigger}")) {
             Icon(
                 Icons.Filled.Edit,
-                contentDescription = "Edit ${shortcut.trigger}",
+                contentDescription = stringResource(R.string.macros_edit_cd, shortcut.trigger),
                 tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
@@ -270,10 +586,11 @@ private fun ShortcutRow(
         IconButton(onClick = onDelete, modifier = Modifier.testTag("shortcut_delete_${shortcut.trigger}")) {
             Icon(
                 Icons.Filled.DeleteOutline,
-                contentDescription = "Delete ${shortcut.trigger}",
+                contentDescription = stringResource(R.string.macros_delete_cd, shortcut.trigger),
                 tint = colors.error,
                 modifier = Modifier.size(18.dp),
             )
         }
     }
 }
+

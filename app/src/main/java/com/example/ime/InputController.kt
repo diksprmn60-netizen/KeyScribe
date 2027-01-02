@@ -53,17 +53,28 @@ interface InputController {
     fun clearCurrentLine()
     fun performEnterOrAction()
     fun moveCursor(dxSteps: Int, dySteps: Int, extendSelection: Boolean)
+    fun moveCursorByWord(directionSteps: Int, extendSelection: Boolean) {
+        moveCursor(directionSteps * 5, 0, extendSelection)
+    }
+    fun moveCursorToLineEdge(toEnd: Boolean, extendSelection: Boolean) {
+        moveCursor(if (toEnd) 40 else -40, 0, extendSelection)
+    }
+    fun selectWordAtCursor() = Unit
+    fun getSelectionRange(): Pair<Int, Int>? = null
     fun performTrackpadClick() = Unit
     fun performContextAction(action: EditContextAction)
     fun getSelectedOrSurroundingText(): String
     /** Returns (previousCompletedWord, currentActiveWord) immediately before the cursor. */
     fun getWordContext(): Pair<String, String> = "" to ""
+    /** Returns raw text immediately before the cursor (used for prefix macro triggers like /sig). */
+    fun getTextBeforeCursor(maxChars: Int = 48): String = ""
     /** Atomically replaces the active word immediately before the cursor. */
     fun replaceWordBeforeCursor(deleteCount: Int, replacement: String) {
         if (deleteCount > 0) deleteBackward(deleteCount)
         commitText(replacement)
     }
     fun requestScanDocument()
+    fun requestMlKitDocScan(scriptPackName: String = "LATIN", pageLimit: Int = 5) = requestScanDocument()
     fun requestSmartScan(mode: ScanMode = ScanMode.OCR) = requestScanDocument()
     fun requestCaptureScreen() = Unit
     fun requestPickPhotoForOcr()
@@ -76,5 +87,6 @@ interface InputController {
     fun requestOverlayPermission() = Unit
     fun onSelectVoiceLanguage(tag: String) = Unit
     fun onSelectHandwritingLanguage(tag: String) = Unit
+    fun onSelectOcrScript(scriptPackName: String) = Unit
     fun onSurfaceModeChanged(mode: KeyboardSurfaceMode) = Unit
 }

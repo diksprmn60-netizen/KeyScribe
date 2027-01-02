@@ -4,15 +4,36 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 
 ## [Unreleased]
 
+### Pending
+- **Offline EN↔ID translation**: planned local translation pack integration.
+- **Room / Vault app-level encryption (`KS-007`)**: threat-model and key-management migration design.
+- **Lectio & Lectio Web PWA compatibility**: align file naming, database schema, and folder structure once the Lectio specification is supplied.
+- **Physical device & Smart TV QA matrix**: validate Bluetooth HID, Wi-Fi LAN receiver, CameraX OCR, and Notch camera-cutout overlays on physical devices via GitHub Discussions & Issue compatibility reports.
+
+## [1.3.0] - 2027-01-01
+
 ### Added
+- **Offline Messy-Handwriting Math Solver**: enhanced `MathInputNormalizer`, `MathInkRecognizer` (ranked candidates, bracket/operator/lookalike normalization, double-operator collapse), `OnDeviceMathEngine`, and `MathSolverImePanel` with **Offline** badge, ranked offline solving, quick math symbols, and **Type** fallback when ink packs are missing.
+- **Swipe-Based Precision Trackpad Mode**: added `PrecisionTrackpadMath` (velocity acceleration, soft axis lock, remainder-preserving accumulator, word/line boundary helpers), `InputController` word/line/selection APIs, `TrackpadPanel` **Char / Word / Line** granularity + **Fine / Med / Fast** presets, axis-lock rail, live selection count pill, and upgraded Spacebar trackpad.
+- **On-Device Voice Dictation (ID & EN Built-In + Downloadable Packs)**: added direct QWERTY mic key (`key_open_voice`) with auto-start listening, core `id-ID` / `en-US` tier with Indonesian & English spoken commands (`baris baru`, `hapus kata`, `hapus baris`, `kirim`, `titik`, `koma`, `tanda tanya`), and expandable **`+ Lang`** downloadable offline packs drawer in `VoicePanel`.
+- **ML Kit Document Scanner Inside Keyboard**: integrated direct keyboard-launched document scanning (`TrampolineActivity` + `DocumentOcrHelper`) with Photo Picker fallback and `ImeEventBus` text block insertion.
+- **Context-Aware Emoji, Emoticon & Sticker Predictions**: added live contextual expression suggestion strip above QWERTY keys (`ContextualExpressionPredictor`) with privacy suppression and recent fallback.
+- **Smart Clipboard History Manager**: refined in-keyboard saved snippet browsing, pinning, search, and quick re-insertion flow.
+- **Settings Hub Version Card & Orderly Docs**: added live clickable `BuildConfig` version card on the Settings Hub (with `versionName`, `versionCode`, `buildType`, `applicationId`), updated `UpdateCenterRepository` with `on_device_math`, and added root `IMPLEMENTATION_PLAN.md` and `PROGRESS.md`.
 - **Floating Desktop Notch HUD Overlay (`NotchHudPanels`)**: upgraded Dynamic Island notch and mini window chrome with `Actions`, `Toggles` (8 live switches synced to `SettingsRepository`), and `Status` telemetry tabs (`Offline`/`Firebase AI`/`BYOK Key`, input device state, clipboard/incognito badge, and active layout/style).
 - **Wireless Multi-Mode External Controller (`com.example.remote`)**: phone & tablet remote studio turning Android devices into an external **Trackpad / Mouse**, **Numpad**, **Smart TV D-Pad + Media Keys**, **Dual-Stick Gamepad (Joypad)**, or **Compact Keyboard** via **Bluetooth HID** (`BluetoothHidDevice` composite descriptor) and **Wi-Fi LAN** (`NsdManager` + UDP/TCP + copyable Python companion receiver), with unified phone switcher, tablet split view (`>= 600.dp`), `RemoteConsoleActivity`, and `Work Laptop` / `Living Room TV` presets.
 - **Phone & Tablet Showcase Renders & Animated Feature GIFs**: added `phone_notch_keyboard.jpg`, `tablet_remote_studio.jpg`, `tablet_scanner_decks.jpg`, and Nano Banana + FFmpeg stitched GIFs (`demo_desktop_notch.gif`, `demo_wireless_controller.gif`, `demo_scanner_packs.gif`) in `src/assets/images/`.
 - **Full Disclosure & Public Testing Community Pack**: added `docs/DISCLOSURE_AND_LIMITATIONS.md`, GitHub Issue & Discussion forms (`.github/ISSUE_TEMPLATE/`, `.github/DISCUSSION_TEMPLATE/`), complete GitHub Wiki Markdown source (`docs/wiki/`), `docs/GITHUB_PROJECT_SETUP.md`, and `scripts/setup-github-community.sh`.
 
-### Pending
-- **Lectio & Lectio Web PWA compatibility**: align file naming, database schema, and folder structure once the Lectio specification is supplied.
-- **Physical device & Smart TV QA matrix**: validate Bluetooth HID, Wi-Fi LAN receiver, CameraX OCR, and Notch camera-cutout overlays on physical devices via GitHub Discussions & Issue compatibility reports.
+### Fixed
+- Rewired `SwipeGestureAction.CURSOR_WORD_LEFT` and `CURSOR_WORD_RIGHT` in `KeyScribeKeyboardRoot` from fixed `±5` character jumps to `controller.moveCursorByWord(±1)`.
+- Unified voice `autoStartVoice = true` across QWERTY mic button, swipe gesture `OPEN_VOICE`, and Notch `onQuickVoice`.
+- Reused `fallbackSettingsRepo` in `ClipsHistoryPanel` instead of creating a duplicate `SettingsRepository` instance.
+- Added `refreshWordContext()` after `performEnterOrAction()` and mutating `performContextAction` (`CUT`/`PASTE`/`UNDO`/`REDO`) in `KeyScribeImeService`.
+- Aligned `.github/workflows/android-ci.yml` Firebase configuration step with `app/build.gradle.kts`'s optional `google-services.json` guard and recorded Firebase status in `build-info.txt`.
+- Removed stale hardcoded `"1.2.0"` and `"Schema v4"` strings in `UpdateCenterRepository`, fixed stale backup export filename (`v2` → `Schema v4`), and removed outdated Math Solver roadmap claims in `README.md`, `GuideScreen.kt`, and `docs/DISCLOSURE_AND_LIMITATIONS.md`.
+- Bumped application version to `1.3.0` (`versionCode = 4`, debug `1.3.0-debug`) with `applicationId` preserved as `com.aistudio.keyscribe.kvnqtx`.
+
 
 ## [1.2.0] - 2027-01-01
 

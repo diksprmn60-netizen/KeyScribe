@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.example.ai.DocumentOcrHelper
+import com.example.ai.OcrScriptPack
 import com.example.data.ClipboardItemType
 import com.example.data.ClipboardVaultRepository
 import com.example.data.ImeBridgeEvent
@@ -69,8 +70,9 @@ class TrampolineActivity : ComponentActivity() {
         if (result.resultCode == RESULT_OK) {
             val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
             val pageUris = scanResult?.pages?.map { it.imageUri }.orEmpty()
-            processUrisAndFinish(pageUris, source = "Document Scanner")
+            processUrisAndFinish(pageUris, source = "ML Kit Document Scanner")
         } else {
+            ImeEventBus.emit(ImeBridgeEvent.ScanProcessingState(false))
             finish()
         }
     }
@@ -82,9 +84,10 @@ class TrampolineActivity : ComponentActivity() {
             if (intent?.action == ACTION_PICK_CLIPBOARD_IMAGE) {
                 importClipboardUriAndFinish(uri, ClipboardItemType.IMAGE)
             } else {
-                processUrisAndFinish(listOf(uri), source = "Photo Picker")
+                processUrisAndFinish(listOf(uri), source = "Photo Picker OCR")
             }
         } else {
+            ImeEventBus.emit(ImeBridgeEvent.ScanProcessingState(false))
             finish()
         }
     }
@@ -164,20 +167,35 @@ class TrampolineActivity : ComponentActivity() {
     }
 
     private fun launchDocumentScanner() {
-        val options = GmsDocumentScannerOptions.Builder()
-            .setGalleryImportAllowed(true)
-            .setPageLimit(5)
-            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-            .build()
+        val pageLimit = intent?.getIntExtra(EXTRA_PAGE_LIMIT, DEFAULT_PAGE_LIMIT) ?: DEFAULT_PAGE_LIMIT
+        val options = buildDocumentScannerOptions(pageLimit = pageLimit)
+
+        ImeEventBus.emit(
+            ImeBridgeEvent.ScanProcessingState(
+                isProcessing = true,
+                message = "Opening ML Kit Document Scanner…",
+            )
+        )
 
         GmsDocumentScanning.getClient(options)
             .getStartScanIntent(this)
             .addOnSuccessListener { intentSender ->
-                scannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+                runCatching {
+                    scannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+                }.onFailure { err ->
+                    Log.e(TAG, "Failed launching ML Kit Document Scanner intent sender", err)
+                    ImeEventBus.emit(ImeBridgeEvent.ScanProcessingState(false))
+                    ImeEventBus.emit(
+                        ImeBridgeEvent.BridgeError("Could not launch Document Scanner. Opening Photo Picker.")
+                    )
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                }
             }
             .addOnFailureListener { e ->
                 Log.e(TAG, "ML Kit Document Scanner unavailable; falling back to Photo Picker", e)
+                ImeEventBus.emit(ImeBridgeEvent.ScanProcessingState(false))
                 ImeEventBus.emit(
                     ImeBridgeEvent.BridgeError(
                         "Document Scanner needs Google Play Services. Opening Photo Picker instead."
@@ -205,22 +223,42 @@ class TrampolineActivity : ComponentActivity() {
 
     private fun processUrisAndFinish(uris: List<Uri>, source: String) {
         if (uris.isEmpty()) {
+            ImeEventBus.emit(ImeBridgeEvent.ScanProcessingState(false))
             finish()
             return
         }
+        val scriptPack = OcrScriptPack.fromName(intent?.getStringExtra(EXTRA_OCR_SCRIPT))
+        ImeEventBus.emit(
+            ImeBridgeEvent.ScanProcessingState(
+                isProcessing = true,
+                message = "Extracting text from ${uris.size} page(s)…",
+            )
+        )
         lifecycleScope.launch {
             try {
-                val ocr = DocumentOcrHelper.recognizeFromUris(this@TrampolineActivity, uris)
-                ImeEventBus.emit(
-                    ImeBridgeEvent.ScannedTextReady(
-                        fullText = ocr.fullText,
-                        blocks = ocr.blocks,
-                        pageCount = uris.size,
-                        source = source,
-                    )
+                val ocr = DocumentOcrHelper.recognizeFromUris(
+                    context = this@TrampolineActivity,
+                    uris = uris,
+                    scriptPack = scriptPack,
                 )
+                if (ocr.fullText.isBlank()) {
+                    ImeEventBus.emit(ImeBridgeEvent.ScanProcessingState(false))
+                    ImeEventBus.emit(
+                        ImeBridgeEvent.BridgeError("No readable text detected in the scanned document.")
+                    )
+                } else {
+                    ImeEventBus.emit(
+                        ImeBridgeEvent.ScannedTextReady(
+                            fullText = ocr.fullText,
+                            blocks = ocr.blocks,
+                            pageCount = uris.size,
+                            source = source,
+                        )
+                    )
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "OCR processing failed", e)
+                ImeEventBus.emit(ImeBridgeEvent.ScanProcessingState(false))
                 ImeEventBus.emit(
                     ImeBridgeEvent.BridgeError(e.localizedMessage ?: "Failed to read text from image.")
                 )
@@ -239,9 +277,42 @@ class TrampolineActivity : ComponentActivity() {
         const val ACTION_PICK_CLIPBOARD_IMAGE = "com.example.action.PICK_CLIPBOARD_IMAGE"
         const val ACTION_PICK_CLIPBOARD_FILE = "com.example.action.PICK_CLIPBOARD_FILE"
 
+        const val EXTRA_OCR_SCRIPT = "extra_ocr_script"
+        const val EXTRA_PAGE_LIMIT = "extra_page_limit"
+        const val DEFAULT_PAGE_LIMIT = 5
+        const val MIN_PAGE_LIMIT = 1
+        const val MAX_PAGE_LIMIT = 20
+
+        fun buildDocumentScannerOptions(
+            pageLimit: Int = DEFAULT_PAGE_LIMIT,
+            allowGalleryImport: Boolean = true,
+        ): GmsDocumentScannerOptions {
+            val safeLimit = pageLimit.coerceIn(MIN_PAGE_LIMIT, MAX_PAGE_LIMIT)
+            return GmsDocumentScannerOptions.Builder()
+                .setGalleryImportAllowed(allowGalleryImport)
+                .setPageLimit(safeLimit)
+                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                .build()
+        }
+
         fun start(context: Context, action: String) {
             val intent = Intent(context, TrampolineActivity::class.java).apply {
                 this.action = action
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            }
+            context.startActivity(intent)
+        }
+
+        fun startDocumentScanner(
+            context: Context,
+            scriptPackName: String = OcrScriptPack.LATIN.name,
+            pageLimit: Int = DEFAULT_PAGE_LIMIT,
+        ) {
+            val intent = Intent(context, TrampolineActivity::class.java).apply {
+                action = ACTION_SCAN_DOCUMENT
+                putExtra(EXTRA_OCR_SCRIPT, scriptPackName)
+                putExtra(EXTRA_PAGE_LIMIT, pageLimit.coerceIn(MIN_PAGE_LIMIT, MAX_PAGE_LIMIT))
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
             context.startActivity(intent)
