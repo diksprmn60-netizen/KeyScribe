@@ -1,7 +1,7 @@
 package com.example.ime
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,14 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -70,12 +65,12 @@ import com.example.ai.InkModelState
 import com.example.ai.InkPoint
 import com.example.ai.InkStrokeData
 import com.example.ai.KeyScribeAiRepository
-import com.example.ai.buildPreviewPath
 import com.example.data.HistoryRepository
 import com.example.data.HistoryType
 import com.example.data.ImeEventBus
 import com.example.data.KeyboardSettings
 import com.example.data.MiniWindowTool
+import com.example.data.SettingsRepository
 import com.example.math.MathInkRecognizer
 import com.example.math.MathOperation
 import com.example.math.MathSolveRequest
@@ -83,6 +78,7 @@ import com.example.math.MathSolveResult
 import com.example.math.MathSolverException
 import com.example.math.MessyMathSolverEngine
 import com.example.math.OnDeviceMathEngine
+import com.example.math.ScribbleEraseDetector
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.LocalKeyboardPalette
 import com.example.ui.theme.MonoFontFamily
@@ -129,14 +125,24 @@ fun MathSolverImePanel(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val settingsRepo = remember(context) { SettingsRepository(context) }
+    val haptics = rememberKeyboardHapticController()
     val modelState by handwritingRecognizer.modelState.collectAsState()
     val router = remember { OnDeviceMathEngine.createDefaultRouter(timeoutMs = 3_000L) }
 
     val strokes = remember { mutableStateListOf<InkStrokeData>() }
     val activePoints = remember { mutableStateListOf<InkPoint>() }
+    val undoSnapshots = remember { mutableStateListOf<List<InkStrokeData>>() }
+    var strokeRevision by remember { mutableIntStateOf(0) }
     var canvasWidth by remember { mutableFloatStateOf(400f) }
-    var canvasHeight by remember { mutableFloatStateOf(160f) }
+    var canvasHeight by remember { mutableFloatStateOf(180f) }
+    var liveCanvasHeightDp by remember(settings.mathCanvasHeightDp) {
+        mutableIntStateOf(settings.mathCanvasHeightDp.coerceIn(120, 360))
+    }
+    var isExpandedPad by remember { mutableStateOf(false) }
+    var scribbleNotice by remember { mutableStateOf<String?>(null) }
 
     var expressionText by remember { mutableStateOf("") }
     var candidates by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -149,6 +155,80 @@ fun MathSolverImePanel(
     var mathError by remember { mutableStateOf<String?>(null) }
     var showSteps by remember { mutableStateOf(false) }
     var showQuickKeys by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = isExpandedPad) {
+        isExpandedPad = false
+    }
+
+    fun pushUndoSnapshot() {
+        undoSnapshots.add(strokes.toList())
+        if (undoSnapshots.size > 24) {
+            undoSnapshots.removeAt(0)
+        }
+    }
+
+    fun clearCanvas() {
+        strokes.clear()
+        activePoints.clear()
+        undoSnapshots.clear()
+        candidates = emptyList()
+        expressionText = ""
+        solution = null
+        mathError = null
+        recognizeNote = ""
+        modelMissing = false
+        scribbleNotice = null
+        showSteps = false
+        strokeRevision++
+    }
+
+    fun handleStrokeCompleted(completed: InkStrokeData) {
+        val erase = ScribbleEraseDetector.detect(completed, strokes.toList())
+        if (erase.isScribble) {
+            pushUndoSnapshot()
+            for (idx in erase.hitIndices.sortedDescending()) {
+                if (idx in strokes.indices) {
+                    strokes.removeAt(idx)
+                }
+            }
+            haptics.perform(KeyHapticCategory.BACKSPACE, settings)
+            val count = erase.hitIndices.size
+            scribbleNotice = "Erased $count stroke${if (count == 1) "" else "s"} · Tap Undo to restore"
+            if (strokes.isEmpty()) {
+                expressionText = ""
+                candidates = emptyList()
+                solution = null
+                mathError = null
+                showSteps = false
+            }
+            strokeRevision++
+        } else {
+            pushUndoSnapshot()
+            scribbleNotice = null
+            strokes.add(completed)
+            strokeRevision++
+        }
+    }
+
+    fun handleUndo() {
+        scribbleNotice = null
+        if (undoSnapshots.isNotEmpty()) {
+            val prev = undoSnapshots.removeAt(undoSnapshots.lastIndex)
+            strokes.clear()
+            strokes.addAll(prev)
+            if (strokes.isEmpty()) {
+                expressionText = ""
+                candidates = emptyList()
+                solution = null
+                mathError = null
+                showSteps = false
+            }
+            strokeRevision++
+        } else if (strokes.isNotEmpty()) {
+            strokes.removeAt(strokes.lastIndex)
+            strokeRevision++
+        }
+    }
 
     fun publishToMiniAndHistory(sol: MathDisplaySolution) {
         ImeEventBus.updateMiniWindow {
@@ -220,6 +300,7 @@ fun MathSolverImePanel(
             val solved = trySolveCandidate(cleaned)
             if (solved != null) {
                 solution = solved.first
+                showSteps = solved.first.steps.size >= 3
                 if (saveToHistory) {
                     publishToMiniAndHistory(solved.first)
                 }
@@ -254,6 +335,7 @@ fun MathSolverImePanel(
                     if (solved != null) {
                         expressionText = solved.second
                         solution = solved.first
+                        showSteps = solved.first.steps.size >= 3
                         mathError = null
                         return
                     }
@@ -274,7 +356,7 @@ fun MathSolverImePanel(
     }
 
     // Automatically recognize strokes on-device (debounced) without triggering hidden downloads.
-    LaunchedEffect(strokes.size, settings.handwritingLanguageTag) {
+    LaunchedEffect(strokeRevision, settings.handwritingLanguageTag) {
         if (strokes.isEmpty()) {
             candidates = emptyList()
             recognizeNote = ""
@@ -454,6 +536,33 @@ fun MathSolverImePanel(
                         color = if (isSelected) palette.accentMath else palette.keySubText,
                     )
                 }
+            }
+            val autoClear = settings.mathAutoClearOnInsert
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (autoClear) palette.accent.copy(alpha = 0.22f) else palette.keySpecial)
+                    .border(
+                        0.75.dp,
+                        if (autoClear) palette.accent else palette.border,
+                        RoundedCornerShape(8.dp),
+                    )
+                    .clickable {
+                        scope.launch { settingsRepo.setMathAutoClearOnInsert(!autoClear) }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .testTag("math_auto_clear_toggle"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (autoClear) "Auto-Clear ON" else "Auto-Clear",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = if (autoClear) FontWeight.Bold else FontWeight.Medium,
+                    color = if (autoClear) palette.accent else palette.keySubText,
+                )
             }
             when {
                 isRecognizing -> {
@@ -683,99 +792,34 @@ fun MathSolverImePanel(
             }
         }
 
-        // Dot-Grid Math Canvas
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(if (solution != null) 118.dp else 142.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(palette.canvasBg)
-                .border(
-                    width = 1.dp,
-                    color = palette.accentMath.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(16.dp),
-                )
-                .onSizeChanged {
-                    canvasWidth = it.width.toFloat().coerceAtLeast(100f)
-                    canvasHeight = it.height.toFloat().coerceAtLeast(100f)
-                }
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull() ?: continue
-                            val isStylus = change.type == PointerType.Stylus
-                            val now = System.currentTimeMillis()
-                            when (event.type) {
-                                PointerEventType.Press -> {
-                                    change.consume()
-                                    activePoints.clear()
-                                    activePoints.add(InkPoint(change.position.x, change.position.y, now, isStylus))
-                                }
-                                PointerEventType.Move -> {
-                                    if (change.pressed) {
-                                        change.consume()
-                                        activePoints.add(InkPoint(change.position.x, change.position.y, now, isStylus))
-                                    }
-                                }
-                                PointerEventType.Release -> {
-                                    change.consume()
-                                    if (activePoints.isNotEmpty()) {
-                                        strokes.add(InkStrokeData(activePoints.toList()))
-                                        activePoints.clear()
-                                    }
-                                }
-                                else -> Unit
-                            }
-                        }
-                    }
-                }
-                .testTag("math_ink_canvas"),
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val spacing = 22.dp.toPx()
-                val cols = (size.width / spacing).toInt()
-                val rows = (size.height / spacing).toInt()
-                for (c in 1 until cols) {
-                    for (r in 1 until rows) {
-                        drawCircle(
-                            color = palette.canvasGrid,
-                            radius = 1.3.dp.toPx(),
-                            center = Offset(c * spacing, r * spacing),
-                        )
-                    }
-                }
-                val baseLineY = size.height * 0.68f
-                drawLine(
-                    color = palette.accentMath.copy(alpha = 0.22f),
-                    start = Offset(14.dp.toPx(), baseLineY),
-                    end = Offset(size.width - 14.dp.toPx(), baseLineY),
-                    strokeWidth = 1.dp.toPx(),
-                )
-
-                val drawStyle = Stroke(
-                    width = 3.8.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                )
-                for (stroke in strokes) {
-                    drawPath(buildPreviewPath(stroke.points), palette.accentMath, style = drawStyle)
-                }
-                if (activePoints.isNotEmpty()) {
-                    drawPath(buildPreviewPath(activePoints), palette.accentMath, style = drawStyle)
-                }
-            }
-
-            if (strokes.isEmpty() && activePoints.isEmpty()) {
-                Text(
-                    text = "e.g.  2x² + 5x - 3 = 0   •   (3/4) + (1/2)",
-                    fontFamily = MonoFontFamily,
-                    fontSize = 12.sp,
-                    color = palette.keySubText.copy(alpha = 0.42f),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+        // Resizable Dot-Grid Math Canvas (with scribble-to-erase & in-place expand mode)
+        val effectiveHeightDp = if (isExpandedPad) {
+            maxOf(liveCanvasHeightDp, 320).dp
+        } else {
+            liveCanvasHeightDp.dp
         }
+        MathInkCanvasSection(
+            strokes = strokes,
+            activePoints = activePoints,
+            canvasHeightDp = effectiveHeightDp,
+            isExpanded = isExpandedPad,
+            scribbleNotice = scribbleNotice,
+            showResizeHandle = !isExpandedPad,
+            liveHeightDpLabel = liveCanvasHeightDp,
+            onSizeChanged = { w, h ->
+                canvasWidth = w
+                canvasHeight = h
+            },
+            onStrokeCompleted = ::handleStrokeCompleted,
+            onToggleExpand = { isExpandedPad = !isExpandedPad },
+            onDismissNotice = { scribbleNotice = null },
+            onHeightDragDeltaDp = { delta ->
+                liveCanvasHeightDp = (liveCanvasHeightDp + delta).coerceIn(120, 360)
+            },
+            onHeightDragEnd = {
+                scope.launch { settingsRepo.setMathCanvasHeightDp(liveCanvasHeightDp) }
+            },
+        )
 
         // Error / Domain Restriction Banner
         AnimatedVisibility(visible = mathError != null) {
@@ -870,7 +914,7 @@ fun MathSolverImePanel(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 80.dp)
+                                .heightIn(max = 108.dp)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
@@ -894,13 +938,16 @@ fun MathSolverImePanel(
                         MathInsertPill(stringResource(R.string.math_insert_ans), highlight = true, testTag = "math_insert_ans_btn") {
                             controller.commitText(sol.answer)
                             publishToMiniAndHistory(sol)
+                            if (settings.mathAutoClearOnInsert) clearCanvas()
                         }
                         MathInsertPill(stringResource(R.string.math_insert_eq_ans), testTag = "math_insert_full_btn") {
                             controller.commitText("${sol.equation} = ${sol.answer}")
                             publishToMiniAndHistory(sol)
+                            if (settings.mathAutoClearOnInsert) clearCanvas()
                         }
                         MathInsertPill(stringResource(R.string.math_insert_eq), testTag = "math_insert_eq_btn") {
                             controller.commitText(sol.equation)
+                            if (settings.mathAutoClearOnInsert) clearCanvas()
                         }
                         if (sol.steps.isNotEmpty()) {
                             MathInsertPill(stringResource(R.string.math_insert_steps), testTag = "math_insert_steps_btn") {
@@ -911,6 +958,7 @@ fun MathSolverImePanel(
                                 }
                                 controller.commitText(full)
                                 publishToMiniAndHistory(sol)
+                                if (settings.mathAutoClearOnInsert) clearCanvas()
                             }
                         }
                     }
@@ -925,9 +973,7 @@ fun MathSolverImePanel(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             IconButton(
-                onClick = {
-                    if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex)
-                },
+                onClick = ::handleUndo,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(palette.keySpecial)
@@ -935,23 +981,14 @@ fun MathSolverImePanel(
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.Undo,
-                    contentDescription = "Undo stroke",
+                    contentDescription = "Undo stroke or scribble erase",
                     tint = palette.keyText,
                     modifier = Modifier.size(18.dp),
                 )
             }
 
             IconButton(
-                onClick = {
-                    strokes.clear()
-                    activePoints.clear()
-                    candidates = emptyList()
-                    expressionText = ""
-                    solution = null
-                    mathError = null
-                    recognizeNote = ""
-                    modelMissing = false
-                },
+                onClick = ::clearCanvas,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(palette.keySpecial)

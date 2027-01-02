@@ -44,7 +44,7 @@ FEAT_PATTERN = re.compile(
 
 def read_version_info(repo_root: Path) -> tuple[str, str]:
     version_file = repo_root / "VERSION"
-    version_name = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "1.3.0"
+    version_name = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "1.4.0"
 
     gradle_file = repo_root / "app" / "build.gradle.kts"
     version_code = "?"

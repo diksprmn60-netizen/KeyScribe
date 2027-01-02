@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentPasteGo
+import androidx.compose.material.icons.filled.DashboardCustomize
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -41,11 +43,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.abs
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,11 +109,16 @@ internal fun EditModeHeaderBar(
     pinchReadout: String?,
     actions: KeyboardLayoutEditActions,
     onSelectPart: (EditModePart) -> Unit,
+    onOpenStudio: () -> Unit = {},
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
+    val density = LocalDensity.current
     val compact = isLandscape
+    val latestHeightDp by rememberUpdatedState(settings.keyHeightDp)
+    val latestIsLandscape by rememberUpdatedState(isLandscape)
+    var dragAccumPx by remember { mutableFloatStateOf(0f) }
 
     Column(
         modifier = modifier
@@ -116,6 +129,57 @@ internal fun EditModeHeaderBar(
             .testTag("edit_mode_header"),
         verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
     ) {
+        // Top-edge drag up/down resize grab handle
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (compact) 22.dp else 26.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(palette.accent.copy(alpha = 0.14f))
+                .pointerInput(actions) {
+                    detectDragGestures(
+                        onDragStart = { dragAccumPx = 0f },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            dragAccumPx += dragAmount.y
+                            val stepPx = with(density) { 4.dp.toPx() }.coerceAtLeast(6f)
+                            if (abs(dragAccumPx) >= stepPx) {
+                                val steps = (-dragAccumPx / stepPx).toInt()
+                                if (steps != 0) {
+                                    dragAccumPx += steps * stepPx
+                                    val minH = if (latestIsLandscape) 24 else 32
+                                    val maxH = if (latestIsLandscape) 58 else 80
+                                    val nextH = (latestHeightDp + steps).coerceIn(minH, maxH)
+                                    if (nextH != latestHeightDp) {
+                                        actions.onUpdateKeyHeightDp(nextH)
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                .testTag("edit_mode_height_drag_handle"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DragHandle,
+                    contentDescription = "Drag up or down to resize keyboard height",
+                    tint = palette.accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "Drag height · ${settings.keyHeightDp}dp (${if (isLandscape) "Land" else "Port"})",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                )
+            }
+        }
         // Top row: badge, scrollable part selector pills, Reset & Done
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -168,6 +232,25 @@ internal fun EditModeHeaderBar(
                         )
                     }
                 }
+            }
+
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .height(if (compact) 30.dp else 34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.accent.copy(alpha = 0.16f))
+                    .clickable(onClick = onOpenStudio)
+                    .padding(horizontal = 8.dp)
+                    .testTag("edit_mode_open_studio"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.DashboardCustomize,
+                    contentDescription = com.example.data.appStr("studio_open_cd", "Open Keyboard Layout Studio"),
+                    tint = palette.accent,
+                    modifier = Modifier.size(16.dp),
+                )
             }
 
             Box(

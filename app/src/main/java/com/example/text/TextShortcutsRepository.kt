@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
@@ -255,6 +256,58 @@ class TextShortcutsRepository(private val context: Context) {
             prefs[Keys.AUTOCORRECT_JSON] = encodeAutoCorrect(currentRules)
         }
         return addedShortcuts to addedRules
+    }
+
+    suspend fun getShortcutsSnapshot(): List<TextShortcut> = shortcutsFlow.first()
+
+    suspend fun getAutoCorrectSnapshot(): List<AutoCorrectRule> = autoCorrectRulesFlow.first()
+
+    /**
+     * Merges imported shortcuts and auto-correct rules from a backup file.
+     * Existing triggers/typos are updated in place; new entries are prepended.
+     */
+    suspend fun importShortcutsAndRules(
+        incomingShortcuts: List<TextShortcut>,
+        incomingRules: List<AutoCorrectRule>,
+    ): Pair<Int, Int> {
+        var shortcutCount = 0
+        var ruleCount = 0
+        context.shortcutsDataStore.edit { prefs ->
+            if (incomingShortcuts.isNotEmpty()) {
+                val list = (prefs[Keys.SHORTCUTS_JSON]?.let(::decode) ?: STARTER_SHORTCUTS).toMutableList()
+                incomingShortcuts.forEach { raw ->
+                    val trigger = normalizeTrigger(raw.trigger).take(MAX_TRIGGER_LENGTH)
+                    val expansion = raw.expansion.trim().take(MAX_EXPANSION_LENGTH)
+                    if (trigger.isNotEmpty() && expansion.isNotEmpty()) {
+                        val normalized = raw.copy(
+                            trigger = trigger,
+                            expansion = expansion,
+                            category = normalizeCategory(raw.category),
+                        )
+                        val idx = list.indexOfFirst { it.trigger == trigger }
+                        if (idx >= 0) list[idx] = normalized else list.add(0, normalized)
+                        shortcutCount++
+                    }
+                }
+                prefs[Keys.SHORTCUTS_JSON] = encode(list)
+            }
+            if (incomingRules.isNotEmpty()) {
+                val rules = (prefs[Keys.AUTOCORRECT_JSON]?.let(::decodeAutoCorrect) ?: STARTER_AUTOCORRECT_RULES)
+                    .toMutableList()
+                incomingRules.forEach { raw ->
+                    val typo = normalizeTrigger(raw.typo)
+                    val replacement = raw.replacement.trim()
+                    if (typo.isNotEmpty() && replacement.isNotEmpty()) {
+                        val normalized = raw.copy(typo = typo, replacement = replacement)
+                        val idx = rules.indexOfFirst { it.typo == typo }
+                        if (idx >= 0) rules[idx] = normalized else rules.add(0, normalized)
+                        ruleCount++
+                    }
+                }
+                prefs[Keys.AUTOCORRECT_JSON] = encodeAutoCorrect(rules)
+            }
+        }
+        return shortcutCount to ruleCount
     }
 
     companion object {

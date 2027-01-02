@@ -317,54 +317,14 @@ class UpdateCenterRepository(
     suspend fun buildBackupJson(
         historyRepository: HistoryRepository,
         clipboardVault: ClipboardVaultRepository,
-    ): String = withContext(Dispatchers.IO) {
-        val root = JSONObject()
-        root.put("app", "KeyScribe")
-        root.put("appVersion", BuildConfig.VERSION_NAME)
-        root.put("schemaVersion", KeyScribeDatabase.CURRENT_SCHEMA_VERSION)
-        root.put("exportedAt", System.currentTimeMillis())
-
-        val historyArr = JSONArray()
-        historyRepository.getAllSnapshot().forEach { h ->
-            historyArr.put(
-                JSONObject()
-                    .put("type", h.type)
-                    .put("title", h.title)
-                    .put("content", h.content)
-                    .put("secondaryText", h.secondaryText)
-                    .put("createdAt", h.createdAt)
-            )
-        }
-        root.put("history", historyArr)
-
-        val clipArr = JSONArray()
-        clipboardVault.getAllSnapshot().forEach { c ->
-            clipArr.put(
-                JSONObject()
-                    .put("itemType", c.itemType)
-                    .put("title", c.title)
-                    .put("textContent", c.textContent)
-                    .put("mimeType", c.mimeType)
-                    .put("sizeBytes", c.sizeBytes)
-                    .put("isPinned", c.isPinned)
-                    .put("createdAt", c.createdAt)
-            )
-        }
-        root.put("clipboard", clipArr)
-
-        val toolArr = JSONArray()
-        toolVersionDao.getAllSnapshot().forEach { t ->
-            toolArr.put(
-                JSONObject()
-                    .put("toolKey", t.toolKey)
-                    .put("installedVersion", t.installedVersion)
-                    .put("latestVersion", t.latestVersion)
-                    .put("status", t.status)
-            )
-        }
-        root.put("toolVersions", toolArr)
-        root.toString(2)
-    }
+        shortcutsRepository: com.example.text.TextShortcutsRepository? = null,
+    ): String = KeyScribeBackupManager.buildFullBackupJson(
+        historyRepository = historyRepository,
+        clipboardVault = clipboardVault,
+        shortcutsRepository = shortcutsRepository,
+        toolVersionSnapshot = toolVersionDao.getAllSnapshot(),
+        appVersion = BuildConfig.VERSION_NAME,
+    )
 
     private fun compareSemVer(a: String, b: String): Int {
         val pa = a.split(".").map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }

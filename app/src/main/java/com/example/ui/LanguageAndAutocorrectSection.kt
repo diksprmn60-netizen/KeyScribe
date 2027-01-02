@@ -34,7 +34,10 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AppLanguage
 import com.example.data.KeyboardSettings
+import com.example.data.LocalAppStrings
 import com.example.data.SettingsRepository
+import com.example.data.appStr
+import com.example.data.appStrFormat
 import com.example.data.languagePillBadge
 import com.example.data.shortLanguageCode
 import com.example.ui.theme.DisplayFontFamily
@@ -61,7 +64,7 @@ object SupportedMultiLanguages {
 }
 
 /**
- * Compact App Language live switcher for Setup & Typing decks.
+ * Compact App Language live switcher backed by separate JSON asset packs (en.json / id.json).
  */
 @Composable
 fun AppLanguageSelectorCard(
@@ -71,16 +74,42 @@ fun AppLanguageSelectorCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val appStrings = LocalAppStrings.current
 
     SectionCard(
-        title = stringResource(R.string.app_language_section_title),
+        title = appStr("app_language_section_title", stringResource(R.string.app_language_section_title)),
         icon = Icons.Filled.Language,
     ) {
-        Text(
-            text = stringResource(R.string.app_language_label),
-            style = MaterialTheme.typography.titleSmall,
-            color = colors.onSurface,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = appStr("app_language_label", stringResource(R.string.app_language_label)),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onSurface,
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(colors.primaryContainer)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .testTag("settings_app_lang_pack_badge"),
+            ) {
+                Text(
+                    text = appStrFormat(
+                        "app_language_pack_badge",
+                        "JSON Pack · %1\$d keys",
+                        appStrings.keyCount,
+                    ),
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onPrimaryContainer,
+                )
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -108,9 +137,9 @@ fun AppLanguageSelectorCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = lang.shortBadge,
+                            text = "${lang.shortBadge} · ${lang.code}.json",
                             fontFamily = MonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (selected) colors.primary else colors.onSurfaceVariant,
                         )
@@ -135,7 +164,7 @@ fun AppLanguageSelectorCard(
             }
         }
         Text(
-            text = stringResource(R.string.app_language_hint),
+            text = appStr("app_language_hint", stringResource(R.string.app_language_hint)),
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
@@ -144,7 +173,7 @@ fun AppLanguageSelectorCard(
 
 /**
  * Unified multi-language selector + autocorrect controls shared across prediction,
- * handwriting, speech dictation, and math solver.
+ * handwriting, speech dictation, and math solver (independent from app UI language dataset).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -166,11 +195,11 @@ fun MultiLanguageAndAutocorrectSection(
         )
 
         SectionCard(
-            title = stringResource(R.string.active_languages_label),
+            title = appStr("active_languages_label", stringResource(R.string.active_languages_label)),
             icon = Icons.Filled.Language,
         ) {
             Text(
-                text = stringResource(R.string.active_languages_hint),
+                text = appStr("active_languages_hint", stringResource(R.string.active_languages_hint)),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
@@ -226,18 +255,18 @@ fun MultiLanguageAndAutocorrectSection(
         }
 
         SectionCard(
-            title = "Smart Autocorrect",
+            title = appStr("autocorrect_section_title", "Smart Autocorrect"),
             icon = Icons.Filled.Spellcheck,
         ) {
             ToggleRow(
-                title = stringResource(R.string.autocorrect_highlight_title),
-                subtitle = stringResource(R.string.autocorrect_highlight_subtitle),
+                title = appStr("autocorrect_highlight_title", stringResource(R.string.autocorrect_highlight_title)),
+                subtitle = appStr("autocorrect_highlight_subtitle", stringResource(R.string.autocorrect_highlight_subtitle)),
                 checked = settings.autocorrectEnabled,
                 onCheckedChange = { scope.launch { settingsRepository.setAutocorrectEnabled(it) } },
             )
             ToggleRow(
-                title = stringResource(R.string.autocorrect_auto_apply_title),
-                subtitle = stringResource(R.string.autocorrect_auto_apply_subtitle),
+                title = appStr("autocorrect_auto_apply_title", stringResource(R.string.autocorrect_auto_apply_title)),
+                subtitle = appStr("autocorrect_auto_apply_subtitle", stringResource(R.string.autocorrect_auto_apply_subtitle)),
                 checked = settings.autoApplyAutocorrectOnSpace,
                 onCheckedChange = {
                     scope.launch { settingsRepository.setAutoApplyAutocorrectOnSpace(it) }

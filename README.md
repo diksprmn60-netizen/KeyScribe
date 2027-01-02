@@ -3,8 +3,8 @@
 KeyScribe is a native Android **Keyboard (IME)**, **Floating Desktop Notch HUD**, **Offline Messy-Handwriting Math Solver**, **Precision Trackpad**, **On-Device Voice Dictation (ID & EN + downloadable packs)**, **Wireless Bluetooth HID / Wi-Fi LAN Controller** for Laptops & Smart TVs, and **Offline-First Pro Document Scanner** built with Kotlin, Jetpack Compose, and Material 3.
 
 > [!WARNING]
-> **Public Testing Build & Full Disclosure (`v1.3.0-debug`, `versionCode 4`)**  
-> KeyScribe is an **experimental testing build** created with **human-directed AI-assisted engineering (Google AI Studio / Gemini)** and verified via Gradle compilation (`assembleDebug`), `scripts/verify-version.sh`, **179 local JVM/Robolectric tests (41 suites)**, and **5 Python bot sync tests**—**not** live physical-device ADB runs. Every CI debug APK uses an ephemeral signing key (uninstall prior CI builds before updating).  
+> **Public Testing Build & Full Disclosure (`v1.4.0-debug`, `versionCode 5`)**  
+> KeyScribe is an **experimental testing build** created with **human-directed AI-assisted engineering (Google AI Studio / Gemini)** and verified via Gradle compilation (`assembleDebug`), `scripts/verify-version.sh`, **194 local JVM/Robolectric tests (44 suites)**, and **5 Python bot sync tests**—**not** live physical-device ADB runs. Every CI debug APK uses an ephemeral signing key (uninstall prior CI builds before updating).  
 > **[Read Full Disclosure, AI Provenance & Known Limitations ->](docs/DISCLOSURE_AND_LIMITATIONS.md)**
 
 ## Quick Links for Testers
@@ -17,16 +17,16 @@ KeyScribe is a native Android **Keyboard (IME)**, **Floating Desktop Notch HUD**
 
 ## Version & Build Identity
 
-- **Product version (`VERSION`)**: `1.3.0`
-- **Android debug `versionName`**: `1.3.0-debug` (Gradle `versionNameSuffix`)
-- **Android `versionCode`**: `4`
+- **Product version (`VERSION`)**: `1.4.0`
+- **Android debug `versionName`**: `1.4.0-debug` (Gradle `versionNameSuffix`)
+- **Android `versionCode`**: `5`
 - **Package ID (`applicationId`)**: `com.aistudio.keyscribe.kvnqtx`
 - **In-app version readout** (sourced dynamically from `BuildConfig`, never hardcoded):
-  - **Settings Hub** → bottom clickable Version & Build Identity card (`v1.3.0-debug · Code 4 · debug · com.aistudio.keyscribe.kvnqtx`)
+  - **Settings Hub** → bottom clickable Version & Build Identity card (`v1.4.0-debug · Code 5 · debug · com.aistudio.keyscribe.kvnqtx`)
   - **Guide** → hero version pill + About / Version card with live update check
   - **Settings → Storage & Updates → Versions & Updates** → per-module registry (`app_core`, Room schema, 44 Expression Packs, Offline Math Solver, ML Kit OCR, ML Kit Doc Scanner, Digital Ink, On-Device Speech ID/EN + Packs, optional Gemini AI)
-- **Local debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`133 MB`)
-- **CI artifact naming**: `KeyScribe-v1.3.0-debug+ci.<run>-<sha>.apk` + `build-info.txt`
+- **Local debug APK**: `app/build/outputs/apk/debug/app-debug.apk`
+- **CI artifact naming**: `KeyScribe-v1.4.0-debug+ci.<run>-<sha>.apk` + `build-info.txt`
 
 ---
 
@@ -109,7 +109,7 @@ KeyScribe is a native Android **Keyboard (IME)**, **Floating Desktop Notch HUD**
 | :--- | :--- |
 | **Development Provenance** | Built via human-directed AI-assisted development in **Google AI Studio (Gemini models)** with Kotlin, Jetpack Compose, Material 3, Room, DataStore, ML Kit, Firebase AI Logic, and Android Bluetooth/NSD APIs. |
 | **Media Provenance** | Showcase renders & GIF animations were generated with **Nano Banana** and stitched with **FFmpeg**; they illustrate intended UI/UX rather than real hardware `adb screencap` captures. |
-| **Verification Scope** | Passed `scripts/verify-version.sh`, Gradle `:app:assembleDebug` (`v1.3.0-debug`, `versionCode 4`), **179 unit & Robolectric (SDK 35) tests across 41 suites**, and **5 Python bot sync tests**. **Zero** physical-device, Smart TV, CameraX, or live emulator QA runs occurred inside the cloud sandbox. |
+| **Verification Scope** | Passed `scripts/verify-version.sh`, Gradle compile (`v1.4.0-debug`, `versionCode 5`), **194 unit & Robolectric (SDK 35) tests across 44 suites**, and **5 Python bot sync tests**. **Zero** physical-device, Smart TV, CameraX, or live emulator QA runs occurred inside the cloud sandbox. |
 | **Install & Signing Caveat** | CI signs with an ephemeral disposable `debug.keystore` per run—**uninstall earlier CI debug APKs** before installing a newer build. |
 | **Hardware & Security Caveats** | `BluetoothHidDevice` varies by OEM ROM & Smart TV model; Wi-Fi LAN JSON sockets are unencrypted on your local subnet; Room/Clipboard DBs use Android sandbox protection rather than app-level DB encryption (`KS-007`). |
 

@@ -12,13 +12,13 @@ Android API 37's SDK package is named `platforms;android-37.0` (the minor API le
 
 Every CI debug package is labelled with multiple identifiers so that a downloaded file can be traced back to its source:
 
-- Android package `versionName`: `1.3.0-debug` (base SemVer plus the Gradle debug suffix).
-- Android `versionCode`: current app version code from `app/build.gradle.kts` (currently `4`).
+- Android package `versionName`: `1.4.0-debug` (base SemVer plus the Gradle debug suffix).
+- Android `versionCode`: current app version code from `app/build.gradle.kts` (currently `5`).
 - APK filename: `KeyScribe-v<SemVer>-debug+ci.<run-number>-<short-commit>.apk`.
 - Artifact name: `KeyScribe-v<SemVer>-debug-ci<run-number>-<short-commit>`.
 - `build-info.txt` inside the artifact records the full Git SHA, branch/ref, CI run URL, UTC build time, build type, Firebase config status, and signing-key limitation.
 
-Example filename: `KeyScribe-v1.3.0-debug+ci.123-ab6d9cb.apk`.
+Example filename: `KeyScribe-v1.4.0-debug+ci.123-ab6d9cb.apk`.
 
 The CI run number and Git SHA distinguish builds made from different commits or workflow runs even when the product SemVer has not changed. Use the full SHA and run URL in `build-info.txt` as the authoritative traceability references.
 

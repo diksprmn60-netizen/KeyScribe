@@ -8,7 +8,18 @@ enum class KeyboardStrip(val label: String, val shortLabel: String) {
 }
 
 object KeyboardStripOrder {
+    /**
+     * Top-to-bottom stack order matching user request:
+     * Predictive Input -> Clipboard Prompter (Paste) -> Toolbar -> Keyboard.
+     */
     val DEFAULT: List<KeyboardStrip> = listOf(
+        KeyboardStrip.PREDICTION,
+        KeyboardStrip.PROMPTER,
+        KeyboardStrip.TOOLBAR,
+        KeyboardStrip.KEYBOARD,
+    )
+
+    val LEGACY_DEFAULT: List<KeyboardStrip> = listOf(
         KeyboardStrip.TOOLBAR,
         KeyboardStrip.PROMPTER,
         KeyboardStrip.PREDICTION,
@@ -21,6 +32,15 @@ object KeyboardStripOrder {
             .mapNotNull { name -> KeyboardStrip.entries.find { it.name == name.trim() } }
             .distinct()
         return saved + DEFAULT.filterNot(saved::contains)
+    }
+
+    fun decodeWithMigration(value: String?, migratedToV2: Boolean): List<KeyboardStrip> {
+        val decoded = decode(value)
+        return if (!migratedToV2 && (value.isNullOrBlank() || decoded == LEGACY_DEFAULT)) {
+            DEFAULT
+        } else {
+            decoded
+        }
     }
 
     fun encode(order: List<KeyboardStrip>): String {

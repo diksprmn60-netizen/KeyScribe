@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.OfflineBolt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
@@ -578,7 +578,7 @@ private fun CompanionEcosystemSection() {
         GuideSectionHeading(
             title = "Companion Apps: Lectio Suite",
             subtitle = "Designed to pair with your reading & web workflow",
-            icon = Icons.Filled.MenuBook,
+            icon = Icons.AutoMirrored.Filled.MenuBook,
         )
 
         Column(
@@ -600,7 +600,7 @@ private fun CompanionEcosystemSection() {
             )
 
             CompanionAppRow(
-                icon = Icons.Filled.MenuBook,
+                icon = Icons.AutoMirrored.Filled.MenuBook,
                 title = "Lectio (Mobile App)",
                 description = "Your companion reader and knowledge app. Capture pages, quotes, and OCR notes effortlessly in KeyScribe so you can study and organize them inside Lectio.",
             )

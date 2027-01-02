@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +75,7 @@ fun MacrosQuickPanel(
     isPrivateField: Boolean = false,
     onResolveClipboard: () -> String = { "" },
     onMacroInserted: (trigger: String, resolved: String) -> Unit = { _, _ -> },
+    onTranslateText: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
@@ -154,12 +157,17 @@ fun MacrosQuickPanel(
         notice = "Inserted ${macro.trigger}"
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 600.dp)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
         // Header row: count + New + Search + Templates
         Row(
             modifier = Modifier
@@ -670,6 +678,30 @@ fun MacrosQuickPanel(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        if (onTranslateText != null) {
+                            IconButton(
+                                onClick = {
+                                    val safeClipboard = if (!isPrivateField && TextShortcutsRepository.hasDynamicVariables(macro.expansion)) {
+                                        onResolveClipboard()
+                                    } else {
+                                        ""
+                                    }
+                                    val resolved = TextShortcutsRepository.resolveMacros(
+                                        template = macro.expansion,
+                                        clipboardText = safeClipboard,
+                                    )
+                                    onTranslateText(resolved)
+                                },
+                                modifier = Modifier.testTag("macro_quick_translate_${macro.trigger}"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Translate,
+                                    contentDescription = stringResource(R.string.translate_action_cd),
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { openEditComposer(macro) },
                             modifier = Modifier.testTag("macro_quick_edit_${macro.trigger}"),
@@ -700,6 +732,7 @@ fun MacrosQuickPanel(
                     }
                 }
             }
+        }
         }
     }
 }

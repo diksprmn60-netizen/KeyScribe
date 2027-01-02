@@ -128,10 +128,12 @@ object MathInkRecognizer {
             languageTag = languageTag,
         )
 
+        val operatorHints = detectOperatorHints(layout.clusters)
         val cleanedList = cleanAndRankCandidates(
             rawCandidates = rawMlCandidates,
             structuredCandidates = structuredCandidates,
             hasSuperscript = layout.hasSuperscript,
+            operatorHints = operatorHints,
         )
 
         val note = when {
@@ -160,12 +162,14 @@ object MathInkRecognizer {
         rawCandidates: List<String>,
         structuredCandidates: List<String> = emptyList(),
         hasSuperscript: Boolean = false,
+        operatorHints: List<String> = emptyList(),
         maxCandidates: Int = 5,
     ): List<String> = buildList {
         structuredCandidates.forEach { raw ->
             val cleaned = cleanMathCandidate(raw)
             if (cleaned.isNotBlank()) add(cleaned)
         }
+        val baseList = mutableListOf<String>()
         rawCandidates.forEach { raw ->
             val cleaned = cleanMathCandidate(raw)
             if (cleaned.isBlank()) return@forEach
@@ -174,20 +178,74 @@ object MathInkRecognizer {
                 '=' !in cleaned &&
                 Regex("""[a-wyzA-WYZ]""").find(cleaned.replace(Regex("""\b(sin|cos|tan|asin|acos|atan|sqrt|cbrt|log|ln|exp|abs|pi)\b"""), "")) == null
             if (looksPureArithmeticMul) {
-                add(mulVariant)
-                add(cleaned)
+                baseList.add(mulVariant)
+                baseList.add(cleaned)
             } else {
-                add(cleaned)
-                if (mulVariant != cleaned && mulVariant.isNotBlank()) add(mulVariant)
+                baseList.add(cleaned)
+                if (mulVariant != cleaned && mulVariant.isNotBlank()) baseList.add(mulVariant)
             }
             val plusVariant = convertDigitTToPlus(cleaned)
-            if (plusVariant != cleaned && plusVariant.isNotBlank()) add(plusVariant)
+            if (plusVariant != cleaned && plusVariant.isNotBlank()) baseList.add(plusVariant)
         }
         if (hasSuperscript && rawCandidates.isNotEmpty()) {
             val superVariant = applySingleDigitSuperscriptHint(cleanMathCandidate(rawCandidates.first()))
-            if (superVariant != null) add(superVariant)
+            if (superVariant != null) baseList.add(superVariant)
         }
+
+        // Cross-check stroke geometry: if a diagonal '×' cluster was drawn where ML Kit returned '+',
+        // promote the corrected '*' candidate first (fixes e.g. handwritten "2 + 2 × 4" -> "2 + 2 + 4").
+        if (operatorHints.contains("*")) {
+            val corrected = baseList.mapNotNull { candidate ->
+                applyMultiplyCrossCheck(candidate, operatorHints)
+            }
+            addAll(corrected)
+        }
+        addAll(baseList)
     }.distinct().take(maxCandidates)
+
+    /**
+     * Scans stroke clusters left-to-right and returns recognized binary cross operators (`"+"` or `"*"`)
+     * so ML Kit's text output can be cross-checked against actual written stroke angles.
+     */
+    fun detectOperatorHints(clusters: List<List<InkStrokeData>>): List<String> = buildList {
+        clusters.forEach { cluster ->
+            val op = classifyOperatorCluster(cluster)
+            if (op == "+" || op == "*") {
+                add(op)
+            }
+        }
+    }
+
+    /**
+     * If [operatorHints] matches the count of `+`/`*` binary operators in [candidate] and contains
+     * `*` at a position where [candidate] has `+`, returns the corrected expression string.
+     */
+    fun applyMultiplyCrossCheck(candidate: String, operatorHints: List<String>): String? {
+        if (operatorHints.isEmpty() || '=' in candidate) return null
+        val ops = Regex("""(?<=\d|\))\s*([+*])\s*(?=\d|\(|-)""").findAll(candidate).toList()
+        if (ops.isEmpty()) return null
+        if (ops.size == operatorHints.size) {
+            var changed = false
+            val sb = StringBuilder(candidate)
+            for (i in ops.indices.reversed()) {
+                val match = ops[i]
+                val hint = operatorHints[i]
+                val found = match.groupValues[1]
+                if (hint == "*" && found == "+") {
+                    val opRange = match.groups[1]!!.range
+                    sb.replace(opRange.first, opRange.last + 1, "*")
+                    changed = true
+                }
+            }
+            return if (changed) sb.toString().replace(Regex("""\s+"""), " ").trim() else null
+        }
+        // Single strong '×' hint when candidate has a lone '+'
+        if (operatorHints.size == 1 && operatorHints[0] == "*" && ops.size == 1 && ops[0].groupValues[1] == "+") {
+            val opRange = ops[0].groups[1]!!.range
+            return candidate.replaceRange(opRange, "*").replace(Regex("""\s+"""), " ").trim()
+        }
+        return null
+    }
 
     /**
      * Strips trailing `=`, `=?`, `= ?`, `?`, or `≈` commonly written at the end of arithmetic formulas.
@@ -549,10 +607,14 @@ object MathInkRecognizer {
 
     private fun isDiagonal(s: InkStrokeData): Boolean {
         if (s.points.size < 2) return false
-        val b = boundsOf(s)
-        if (b.width < 12f || b.height < 12f) return false
-        val ratio = b.height / b.width
-        return ratio in 0.45f..2.2f
+        val f = s.points.first()
+        val l = s.points.last()
+        val dx = abs(l.x - f.x)
+        val dy = abs(l.y - f.y)
+        if (dx < 8f || dy < 8f) return false
+        val angleDeg = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble()))
+        // Handwritten '×' strokes typically slant 18°–72°; orthogonal '+' strokes sit near 0°/90°.
+        return angleDeg in 18.0..72.0
     }
 
     private fun strokeSlopeSign(s: InkStrokeData): Int {

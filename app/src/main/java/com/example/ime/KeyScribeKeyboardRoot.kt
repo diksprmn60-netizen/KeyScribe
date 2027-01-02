@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.ContentPasteGo
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Draw
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.collectAsState
@@ -103,7 +105,9 @@ import com.example.data.KeyboardWidthMode
 import com.example.data.SettingsRepository
 import com.example.data.SwipeGestureAction
 import com.example.data.ToolbarTool
+import com.example.data.activeLayoutFor
 import com.example.data.languagePillBadge
+import com.example.data.withActiveProfile
 import com.example.text.SuggestionCandidate
 import com.example.text.SuggestionKind
 import com.example.text.TextPredictionEngine
@@ -171,6 +175,7 @@ fun KeyScribeKeyboardRoot(
         effectiveExpressionRepo.ensureStarterPacksSeeded()
     }
     var activeMode by remember { mutableStateOf(KeyboardMode.QWERTY) }
+    var pendingTranslateSeed by remember { mutableStateOf<String?>(null) }
     var manualSurface by remember { mutableStateOf<KeyboardSurfaceMode?>(null) }
     var isPinnedOpen by remember { mutableStateOf(false) }
     var floatOffsetX by remember { mutableFloatStateOf(0f) }
@@ -178,31 +183,46 @@ fun KeyScribeKeyboardRoot(
     var toastBanner by remember { mutableStateOf<String?>(null) }
     var lastAutoCorrection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var lastMacroUndo by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val activeProfile = remember(settings, isLandscape) { settings.activeLayoutFor(isLandscape) }
+    val orientedSettings = remember(settings, activeProfile, isLandscape) {
+        settings.withActiveProfile(activeProfile, isLandscape)
+    }
+    var clipboardDrawerOpen by remember { mutableStateOf(false) }
+    val clipItems by clipboardVault.allItems.collectAsState(initial = emptyList())
+    val pinnedClipCount = remember(clipItems) {
+        clipItems.count { it.itemType == com.example.data.ClipboardItemType.TEXT.name && it.isPinned }
+    }
     var isEditMode by remember { mutableStateOf(false) }
     var selectedEditPart by remember { mutableStateOf(EditModePart.KEYBOARD) }
     var pinchReadout by remember { mutableStateOf<String?>(null) }
     var draggingStrip by remember { mutableStateOf<KeyboardStrip?>(null) }
     var stripDragOffsetY by remember { mutableFloatStateOf(0f) }
     val stripHeightsPx = remember { mutableStateMapOf<KeyboardStrip, Int>() }
-    var draftStripOrder by remember(settings.stripOrder) { mutableStateOf(settings.stripOrder) }
+    var draftStripOrder by remember(orientedSettings.stripOrder) { mutableStateOf(orientedSettings.stripOrder) }
 
     val fallbackSettingsRepo = remember(context) { SettingsRepository(context) }
-    val effectiveEditActions = remember(editActions, fallbackSettingsRepo, scope) {
+    val effectiveEditActions = remember(editActions, fallbackSettingsRepo, scope, isLandscape, activeProfile) {
         if (editActions.isConfigured) editActions
-        else KeyboardLayoutEditActions(
-            onUpdateStripOrder = { order -> scope.launch { fallbackSettingsRepo.setStripOrder(order) } },
-            onUpdateKeyHeightDp = { value -> scope.launch { fallbackSettingsRepo.setKeyHeightDp(value) } },
-            onUpdateKeyboardWidthPercent = { value -> scope.launch { fallbackSettingsRepo.setKeyboardWidthPercent(value) } },
-            onUpdateToolbarHeightDp = { value -> scope.launch { fallbackSettingsRepo.setToolbarHeightDp(value) } },
-            onUpdateToolbarIconSizeDp = { value -> scope.launch { fallbackSettingsRepo.setToolbarIconSizeDp(value) } },
-            onUpdatePredictionBarHeightDp = { value -> scope.launch { fallbackSettingsRepo.setPredictionBarHeightDp(value) } },
-            onUpdateKeyIconSizeDp = { value -> scope.launch { fallbackSettingsRepo.setKeyIconSizeDp(value) } },
-            onUpdateBottomExtraGapDp = { value -> scope.launch { fallbackSettingsRepo.setBottomExtraGapDp(value) } },
-            onUpdateLandscapeBottomExtraGapDp = { value -> scope.launch { fallbackSettingsRepo.setLandscapeBottomExtraGapDp(value) } },
-            onUpdateHorizontalOffsetDp = { value -> scope.launch { fallbackSettingsRepo.setKeyboardHorizontalOffsetDp(value) } },
-            onUpdateVerticalOffsetDp = { value -> scope.launch { fallbackSettingsRepo.setKeyboardVerticalOffsetDp(value) } },
-            onResetLayout = { scope.launch { fallbackSettingsRepo.resetKeypadSizeAndLayout() } },
-        )
+        else {
+            fun saveFallback(transform: (com.example.data.OrientationLayoutProfile) -> com.example.data.OrientationLayoutProfile) {
+                scope.launch { fallbackSettingsRepo.saveOrientationProfile(isLandscape, transform(activeProfile)) }
+            }
+            KeyboardLayoutEditActions(
+                onUpdateStripOrder = { order -> saveFallback { it.copy(stripOrder = order) } },
+                onUpdateKeyHeightDp = { value -> saveFallback { it.copy(keyHeightDp = value) } },
+                onUpdateKeyboardWidthPercent = { value -> saveFallback { it.copy(keyboardWidthPercent = value) } },
+                onUpdateToolbarHeightDp = { value -> saveFallback { it.copy(toolbarHeightDp = value) } },
+                onUpdateToolbarIconSizeDp = { value -> saveFallback { it.copy(toolbarIconSizeDp = value) } },
+                onUpdatePredictionBarHeightDp = { value -> saveFallback { it.copy(predictionBarHeightDp = value) } },
+                onUpdateKeyIconSizeDp = { value -> saveFallback { it.copy(keyIconSizeDp = value) } },
+                onUpdateBottomExtraGapDp = { value -> scope.launch { fallbackSettingsRepo.setBottomExtraGapDp(value) } },
+                onUpdateLandscapeBottomExtraGapDp = { value -> scope.launch { fallbackSettingsRepo.setLandscapeBottomExtraGapDp(value) } },
+                onUpdateHorizontalOffsetDp = { value -> saveFallback { it.copy(horizontalOffsetDp = value) } },
+                onUpdateVerticalOffsetDp = { value -> saveFallback { it.copy(verticalOffsetDp = value) } },
+                onResetLayout = { scope.launch { fallbackSettingsRepo.resetOrientationLayout(isLandscape) } },
+            )
+        }
     }
 
     val aiRepository = remember(context) {
@@ -263,6 +283,9 @@ fun KeyScribeKeyboardRoot(
         if (sessionInfo.isPasswordField && isEditMode) {
             isEditMode = false
         }
+        if (sessionInfo.isPasswordField && clipboardDrawerOpen) {
+            clipboardDrawerOpen = false
+        }
     }
 
     val shouldAutoCollapse = !isPinnedOpen && (
@@ -279,6 +302,9 @@ fun KeyScribeKeyboardRoot(
         controller.onSurfaceModeChanged(effectiveSurfaceMode)
         if (effectiveSurfaceMode != KeyboardSurfaceMode.FULL && isEditMode) {
             isEditMode = false
+        }
+        if (effectiveSurfaceMode != KeyboardSurfaceMode.FULL && clipboardDrawerOpen) {
+            clipboardDrawerOpen = false
         }
     }
 
@@ -375,14 +401,12 @@ fun KeyScribeKeyboardRoot(
         }
     }
 
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val effectiveBottomGapDp = resolveEffectiveBottomGapDp(
         isLandscape = isLandscape,
-        portraitGapDp = settings.bottomExtraGapDp,
-        landscapeGapDp = settings.landscapeBottomExtraGapDp,
+        portraitGapDp = orientedSettings.bottomExtraGapDp,
+        landscapeGapDp = orientedSettings.landscapeBottomExtraGapDp,
     )
-    val outerBottomLift = effectiveBottomGapDp.dp + settings.keyboardVerticalOffsetDp.dp
+    val outerBottomLift = effectiveBottomGapDp.dp + orientedSettings.keyboardVerticalOffsetDp.dp
     val effectiveBottomInset = bottomNavPaddingDp + outerBottomLift
 
     if (effectiveSurfaceMode == KeyboardSurfaceMode.MINI_PILL) {
@@ -480,8 +504,8 @@ fun KeyScribeKeyboardRoot(
         return
     }
 
-    val isFloating = settings.layoutMode == KeyboardLayoutMode.FLOATING
-    val latestSettingsForPinch by rememberUpdatedState(settings)
+    val isFloating = orientedSettings.layoutMode == KeyboardLayoutMode.FLOATING
+    val latestSettingsForPinch by rememberUpdatedState(orientedSettings)
     val latestEditPartForPinch by rememberUpdatedState(selectedEditPart)
     val latestIsLandscapeForPinch by rememberUpdatedState(isLandscape)
 
@@ -510,8 +534,10 @@ fun KeyScribeKeyboardRoot(
                         val s = latestSettingsForPinch
                         when (latestEditPartForPinch) {
                             EditModePart.KEYBOARD -> {
-                                val nextKeyH = (s.keyHeightDp * zoom).roundToInt().coerceIn(32, 80)
-                                val nextWidth = (s.keyboardWidthPercent * (1f + (zoom - 1f) * 0.45f)).roundToInt().coerceIn(70, 100)
+                                val minKeyH = if (latestIsLandscapeForPinch) 24 else 32
+                                val maxKeyH = if (latestIsLandscapeForPinch) 58 else 80
+                                val nextKeyH = (s.keyHeightDp * zoom).roundToInt().coerceIn(minKeyH, maxKeyH)
+                                val nextWidth = (s.keyboardWidthPercent * (1f + (zoom - 1f) * 0.45f)).roundToInt().coerceIn(65, 100)
                                 if (nextKeyH != s.keyHeightDp) effectiveEditActions.onUpdateKeyHeightDp(nextKeyH)
                                 if (nextWidth != s.keyboardWidthPercent) effectiveEditActions.onUpdateKeyboardWidthPercent(nextWidth)
                                 pinchReadout = "Pinch · Keys ${nextKeyH}dp · Width ${nextWidth}%"
@@ -552,7 +578,8 @@ fun KeyScribeKeyboardRoot(
             }
         )
 
-    Column(modifier = containerModifier) {
+    Box(modifier = containerModifier) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         // Floating drag handle bar
         if (isFloating) {
             Box(
@@ -601,10 +628,15 @@ fun KeyScribeKeyboardRoot(
             }
         }
 
-        // Privacy Shield Banner
-        AnimatedVisibility(
-            visible = sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode
-        ) {
+        val compactLandscape = shouldUseCompactLandscape4Row(
+            isLandscape = isLandscape,
+            landscapeAutoAdjust = settings.landscapeAutoAdjust,
+            landscapeLayoutMode = settings.landscapeLayoutMode,
+        )
+        val isPrivacyShieldActive = sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode
+
+        // Privacy Shield Banner (full banner in portrait; collapsed to toolbar badge in compact landscape)
+        AnimatedVisibility(visible = isPrivacyShieldActive && !compactLandscape) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -621,9 +653,15 @@ fun KeyScribeKeyboardRoot(
                 )
                 Text(
                     text = if (sessionInfo.isPasswordField) {
-                        stringResource(R.string.privacy_shield_password)
+                        com.example.data.appStr(
+                            "privacy_shield_password",
+                            stringResource(R.string.privacy_shield_password),
+                        )
                     } else {
-                        stringResource(R.string.privacy_shield_incognito)
+                        com.example.data.appStr(
+                            "privacy_shield_incognito",
+                            stringResource(R.string.privacy_shield_incognito),
+                        )
                     },
                     fontFamily = MonoFontFamily,
                     fontSize = 10.sp,
@@ -663,7 +701,7 @@ fun KeyScribeKeyboardRoot(
         // Interactive Layout Edit Mode Header (launched by long-press on ".")
         AnimatedVisibility(visible = isEditMode) {
             EditModeHeaderBar(
-                settings = settings,
+                settings = orientedSettings,
                 isLandscape = isLandscape,
                 selectedPart = selectedEditPart,
                 pinchReadout = pinchReadout,
@@ -672,8 +710,9 @@ fun KeyScribeKeyboardRoot(
                     selectedEditPart = it
                     pinchReadout = null
                 },
+                onOpenStudio = { controller.openLayoutStudio() },
                 onDone = {
-                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    haptics.perform(KeyHapticCategory.ACTIONS, orientedSettings)
                     isEditMode = false
                     pinchReadout = null
                     draggingStrip = null
@@ -682,13 +721,99 @@ fun KeyScribeKeyboardRoot(
             )
         }
 
-        val toolbarHeight = settings.toolbarHeightDp.coerceIn(28, 76).dp
-        val toolbarIconSize = settings.toolbarIconSizeDp.coerceIn(12, 32).dp
+        val toolbarHeight = if (compactLandscape) {
+            orientedSettings.toolbarHeightDp.coerceIn(26, 40).dp
+        } else {
+            orientedSettings.toolbarHeightDp.coerceIn(26, 76).dp
+        }
+        val toolbarIconSize = if (compactLandscape) {
+            orientedSettings.toolbarIconSizeDp.coerceIn(12, 20).dp
+        } else {
+            orientedSettings.toolbarIconSizeDp.coerceIn(12, 32).dp
+        }
+        val stripBarHeight = if (compactLandscape) {
+            orientedSettings.predictionBarHeightDp.coerceIn(24, 34).dp
+        } else {
+            orientedSettings.predictionBarHeightDp.coerceIn(24, 64).dp
+        }
         val visibleClip = clipPrompter.visibleClip(sessionInfo.isPasswordField)
-        val showPrompter = settings.showClipboardPrompter &&
-            visibleClip != null &&
-            activeMode == KeyboardMode.QWERTY
-        val renderOrder = if (isEditMode) draftStripOrder else settings.stripOrder
+        val renderOrder = if (isEditMode) draftStripOrder else orientedSettings.stripOrder
+
+        // Context-aware Emoji, Emoticon & Sticker matching (hoisted so Prediction strip owns it with zero jumping)
+        val isExprPrivate = sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode
+        val enabledExprCategories = remember(settings.enabledExpressionTabs) {
+            settings.enabledExpressionTabs.mapNotNull { tabName ->
+                com.example.expression.ExpressionCategory.entries.find { it.name == tabName }
+            }.toSet()
+        }
+        val expressionPoolData = remember(expressionPackStates) {
+            val installedIds = mutableSetOf<String>()
+            val hiddenPackIds = mutableSetOf<String>()
+            val pooled = mutableListOf<com.example.expression.ExpressionItem>()
+            val seenIds = mutableSetOf<String>()
+            expressionPackStates.forEach { state ->
+                if (state.isHidden) {
+                    hiddenPackIds.add(state.pack.id)
+                } else {
+                    state.pack.items.forEach { item ->
+                        if (seenIds.add(item.id)) pooled.add(item)
+                        if (state.isDownloaded || state.pack.isStarter || state.pack.isCustom) {
+                            installedIds.add(item.id)
+                        }
+                    }
+                }
+            }
+            com.example.expression.ExpressionPackCatalog.ALL_PACKS.forEach { pack ->
+                if (pack.id !in hiddenPackIds) {
+                    pack.items.forEach { item ->
+                        if (seenIds.add(item.id)) pooled.add(item)
+                        if (pack.isStarter) installedIds.add(item.id)
+                    }
+                }
+            }
+            pooled to installedIds
+        }
+        val recentExprIds = remember(recentQuickReplies) {
+            recentQuickReplies.mapTo(mutableSetOf()) { it.id }
+        }
+        val contextualExprResult = if (
+            activeMode == KeyboardMode.QWERTY &&
+            settings.showContextualExpressions &&
+            !isExprPrivate
+        ) {
+            remember(wordContext, expressionPoolData, recentExprIds, enabledExprCategories) {
+                com.example.expression.ContextualExpressionPredictor.predict(
+                    currentWord = wordContext.second,
+                    previousWord = wordContext.first,
+                    availableItems = expressionPoolData.first,
+                    installedItemIds = expressionPoolData.second,
+                    recentItemIds = recentExprIds,
+                    enabledCategories = enabledExprCategories,
+                    maxResults = 8,
+                )
+            }
+        } else {
+            com.example.expression.ContextualExpressionResult("", emptyList())
+        }
+        val handleExpressionBarClick: (com.example.expression.ExpressionItem, Boolean) -> Unit =
+            { item, isContextual ->
+                haptics.perform(KeyHapticCategory.EXPRESSION, settings)
+                scope.launch {
+                    if (canSaveHistory) {
+                        effectiveExpressionRepo.recordUsed(item)
+                    }
+                    if (item.category == ExpressionCategory.STICKER || item.isCustomMedia) {
+                        runCatching {
+                            val file = effectiveExpressionRepo.resolveStickerFile(item)
+                            val ok = controller.commitSticker(item, file)
+                            toastBanner = if (ok) "Sent ${item.label}" else "Copied ${item.label}"
+                        }
+                    } else {
+                        val prefixSpace = if (isContextual && wordContext.second.isNotEmpty()) " " else ""
+                        controller.commitText("$prefixSpace${item.display}")
+                    }
+                }
+            }
 
         fun handleStripDragDelta(strip: KeyboardStrip, deltaY: Float) {
             stripDragOffsetY += deltaY
@@ -781,6 +906,38 @@ fun KeyScribeKeyboardRoot(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            if (compactLandscape && isPrivacyShieldActive) {
+                Row(
+                    modifier = Modifier
+                        .height((toolbarHeight - 8.dp).coerceAtLeast(20.dp))
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.accentMath.copy(alpha = 0.2f))
+                        .border(0.6.dp, palette.accentMath.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 5.dp)
+                        .testTag("toolbar_landscape_privacy_badge"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(
+                        imageVector = if (sessionInfo.isPasswordField) Icons.Filled.Lock else Icons.Filled.VisibilityOff,
+                        contentDescription = null,
+                        tint = palette.accentMath,
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Text(
+                        text = if (sessionInfo.isPasswordField) {
+                            com.example.data.appStr("privacy_badge_password", "PASS")
+                        } else {
+                            com.example.data.appStr("privacy_badge_incognito", "PRIV")
+                        },
+                        fontFamily = MonoFontFamily,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accentMath,
+                        maxLines = 1,
+                    )
+                }
+            }
             settings.toolbarToolOrder.forEach { tool ->
                 when (tool) {
                     ToolbarTool.QWERTY -> ModeToolbarItem(
@@ -910,6 +1067,27 @@ fun KeyScribeKeyboardRoot(
                             },
                         )
                     }
+                    ToolbarTool.TRANSLATE -> if (!sessionInfo.isPasswordField &&
+                        KeyboardMode.TRANSLATE.name in settings.visibleToolbarModes
+                    ) {
+                        ModeToolbarItem(
+                            mode = KeyboardMode.TRANSLATE,
+                            icon = Icons.Filled.Translate,
+                            active = activeMode == KeyboardMode.TRANSLATE,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            onClick = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                if (activeMode != KeyboardMode.TRANSLATE) {
+                                    val selected = controller.getSelectedOrSurroundingText().trim()
+                                    if (selected.isNotEmpty() && pendingTranslateSeed.isNullOrBlank()) {
+                                        pendingTranslateSeed = selected
+                                    }
+                                }
+                                activeMode = KeyboardMode.TRANSLATE
+                            },
+                        )
+                    }
                     ToolbarTool.CAPTURE -> if (!sessionInfo.isPasswordField && settings.showToolbarCapture) {
                         ToolbarIconAction(
                             icon = Icons.Filled.Screenshot,
@@ -974,6 +1152,15 @@ fun KeyScribeKeyboardRoot(
                     }
                     ToolbarTool.SETTINGS -> if (settings.showToolbarSettings) {
                         ToolbarIconAction(
+                            icon = Icons.Filled.DashboardCustomize,
+                            contentDescription = com.example.data.appStr("studio_open_cd", "Open Keyboard Layout Studio"),
+                            tint = palette.accent,
+                            barHeight = toolbarHeight,
+                            iconSize = toolbarIconSize,
+                            testTag = "ime_open_layout_studio",
+                            onClick = { controller.openLayoutStudio() },
+                        )
+                        ToolbarIconAction(
                             icon = Icons.Filled.Settings,
                             contentDescription = "Open KeyScribe Settings",
                             tint = palette.keySubText,
@@ -987,27 +1174,29 @@ fun KeyScribeKeyboardRoot(
             }
         }
                 }
-                KeyboardStrip.PROMPTER -> if (isEditMode || showPrompter) {
+                KeyboardStrip.PROMPTER -> if (isEditMode || settings.showClipboardPrompter) {
                     wrapStrip(strip, stripIdx) {
-                        if (isEditMode && visibleClip == null) {
-                            PrompterEditPlaceholder(barHeight = settings.predictionBarHeightDp.coerceIn(24, 64).dp)
-                        } else {
-                            ClipboardPrompterSlot(
-                                snapshot = visibleClip,
-                                visible = showPrompter,
-                                barHeight = settings.predictionBarHeightDp.coerceIn(24, 64).dp,
-                                onPaste = { quickPasteClipboard() },
-                                onDismiss = { signature ->
-                                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                                    clipPrompter.dismiss(signature)
-                                },
-                            )
-                        }
+                        PersistentClipboardPrompterBar(
+                            snapshot = visibleClip,
+                            isPrivateField = sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode,
+                            barHeight = stripBarHeight,
+                            onPaste = { quickPasteClipboard() },
+                            onDismiss = { signature ->
+                                haptics.perform(KeyHapticCategory.ACTIONS, orientedSettings)
+                                clipPrompter.dismiss(signature)
+                            },
+                            onOpenDrawer = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, orientedSettings)
+                                clipboardDrawerOpen = !clipboardDrawerOpen
+                            },
+                            drawerOpen = clipboardDrawerOpen,
+                            pinnedCount = pinnedClipCount,
+                        )
                     }
                 }
-                KeyboardStrip.PREDICTION -> if (isEditMode || (settings.showPredictionBar && activeMode == KeyboardMode.QWERTY)) {
+                KeyboardStrip.PREDICTION -> if (isEditMode || settings.showPredictionBar) {
                     wrapStrip(strip, stripIdx) {
-        // Persistent Multi-Language Text Prediction & Smart Autocorrect Strip
+        // Persistent Multi-Language Text Prediction, Smart Autocorrect & Contextual Expression Strip
             val isPrivateField = sessionInfo.isPasswordField || sessionInfo.isIncognitoField
             val rawMacroToken = if (isPrivateField) {
                 ""
@@ -1037,7 +1226,7 @@ fun KeyScribeKeyboardRoot(
                         if (settings.activeLanguages.size > 2) "$base+" else base
                     }
             }
-            val barHeight = settings.predictionBarHeightDp.coerceIn(24, 64).dp
+            val barHeight = stripBarHeight
             val typedWordFallback = if (!isPrivateField && suggestions.isEmpty() && wordContext.second.isNotBlank()) {
                 SuggestionCandidate(
                     text = wordContext.second,
@@ -1052,12 +1241,27 @@ fun KeyScribeKeyboardRoot(
                 lastMacroUndo != null -> lastMacroUndo!!.first to lastMacroUndo!!.third
                 else -> lastAutoCorrection
             }
+            val activeExpressionItems = when {
+                isExprPrivate || activeMode != KeyboardMode.QWERTY -> emptyList()
+                settings.showContextualExpressions && !contextualExprResult.isEmpty ->
+                    contextualExprResult.matches.map { it.item }
+                settings.showRecentQuickBar && recentQuickReplies.isNotEmpty() ->
+                    recentQuickReplies.take(8)
+                else -> emptyList()
+            }
+            val isContextualExprMatch = settings.showContextualExpressions && !contextualExprResult.isEmpty
             SuggestionPredictionBar(
                 suggestions = if (typedWordFallback != null) listOf(typedWordFallback) else suggestions,
+                expressionItems = activeExpressionItems,
+                isContextualExpression = isContextualExprMatch,
                 barHeight = barHeight,
                 activeLanguageBadge = activeLangBadge,
                 undoCorrection = undoPillPair,
-                emptyLabel = if (isPrivateField) "Suggestions paused" else "Type to predict",
+                emptyLabel = if (isPrivateField) {
+                    com.example.data.appStr("prediction_empty_paused", "Suggestions paused")
+                } else {
+                    com.example.data.appStr("prediction_empty_idle", "Type to predict")
+                },
                 onUndoCorrection = {
                     val macroUndo = lastMacroUndo
                     if (macroUndo != null) {
@@ -1070,6 +1274,11 @@ fun KeyScribeKeyboardRoot(
                     haptics.perform(KeyHapticCategory.ACTIONS, settings)
                     controller.replaceWordBeforeCursor(corrected.length + 1, "$original ")
                     lastAutoCorrection = null
+                },
+                onExpressionClick = { item -> handleExpressionBarClick(item, isContextualExprMatch) },
+                onOpenAllExpressions = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    activeMode = KeyboardMode.EMOJI
                 },
                 onSelect = { candidate ->
                     if (isPrivateField) return@SuggestionPredictionBar
@@ -1114,118 +1323,10 @@ fun KeyScribeKeyboardRoot(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .offset(x = settings.keyboardHorizontalOffsetDp.dp),
+                            .offset(x = orientedSettings.keyboardHorizontalOffsetDp.dp),
                     ) {
-        // Context-aware Emoji, Emoticon & Sticker predictions above QWERTY keys (with Recent 10 fallback)
-        val isExprPrivate = sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode
-        val enabledExprCategories = remember(settings.enabledExpressionTabs) {
-            settings.enabledExpressionTabs.mapNotNull { tabName ->
-                com.example.expression.ExpressionCategory.entries.find { it.name == tabName }
-            }.toSet()
-        }
-        val expressionPoolData = remember(expressionPackStates) {
-            val installedIds = mutableSetOf<String>()
-            val hiddenPackIds = mutableSetOf<String>()
-            val pooled = mutableListOf<com.example.expression.ExpressionItem>()
-            val seenIds = mutableSetOf<String>()
-            expressionPackStates.forEach { state ->
-                if (state.isHidden) {
-                    hiddenPackIds.add(state.pack.id)
-                } else {
-                    state.pack.items.forEach { item ->
-                        if (seenIds.add(item.id)) pooled.add(item)
-                        if (state.isDownloaded || state.pack.isStarter || state.pack.isCustom) {
-                            installedIds.add(item.id)
-                        }
-                    }
-                }
-            }
-            com.example.expression.ExpressionPackCatalog.ALL_PACKS.forEach { pack ->
-                if (pack.id !in hiddenPackIds) {
-                    pack.items.forEach { item ->
-                        if (seenIds.add(item.id)) pooled.add(item)
-                        if (pack.isStarter) installedIds.add(item.id)
-                    }
-                }
-            }
-            pooled to installedIds
-        }
-        val recentExprIds = remember(recentQuickReplies) {
-            recentQuickReplies.mapTo(mutableSetOf()) { it.id }
-        }
-        val contextualExprResult = if (
-            activeMode == KeyboardMode.QWERTY &&
-            settings.showContextualExpressions &&
-            !isExprPrivate
-        ) {
-            remember(wordContext, expressionPoolData, recentExprIds, enabledExprCategories) {
-                com.example.expression.ContextualExpressionPredictor.predict(
-                    currentWord = wordContext.second,
-                    previousWord = wordContext.first,
-                    availableItems = expressionPoolData.first,
-                    installedItemIds = expressionPoolData.second,
-                    recentItemIds = recentExprIds,
-                    enabledCategories = enabledExprCategories,
-                    maxResults = 8,
-                )
-            }
-        } else {
-            com.example.expression.ContextualExpressionResult("", emptyList())
-        }
-
-        val handleExpressionBarClick: (com.example.expression.ExpressionItem, Boolean) -> Unit =
-            { item, isContextual ->
-                haptics.perform(KeyHapticCategory.EXPRESSION, settings)
-                scope.launch {
-                    if (canSaveHistory) {
-                        effectiveExpressionRepo.recordUsed(item)
-                    }
-                    if (item.category == ExpressionCategory.STICKER || item.isCustomMedia) {
-                        runCatching {
-                            val file = effectiveExpressionRepo.resolveStickerFile(item)
-                            val ok = controller.commitSticker(item, file)
-                            toastBanner = if (ok) "Sent ${item.label}" else "Copied ${item.label}"
-                        }
-                    } else {
-                        val prefixSpace = if (isContextual && wordContext.second.isNotEmpty()) " " else ""
-                        controller.commitText("$prefixSpace${item.display}")
-                    }
-                }
-            }
-
-        if (activeMode == KeyboardMode.QWERTY && !sessionInfo.isPasswordField) {
-            val showContextual = settings.showContextualExpressions && !isExprPrivate && !contextualExprResult.isEmpty
-            val showRecents = settings.showRecentQuickBar && recentQuickReplies.isNotEmpty()
-            AnimatedContent(
-                targetState = when {
-                    showContextual -> "ctx"
-                    showRecents -> "recent"
-                    else -> "none"
-                },
-                transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(80)) },
-                label = "expressionQuickStrip",
-            ) { stripMode ->
-                when (stripMode) {
-                    "ctx" -> ContextualExpressionBar(
-                        result = contextualExprResult,
-                        onItemClick = { item -> handleExpressionBarClick(item, true) },
-                        onOpenAll = {
-                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                            activeMode = KeyboardMode.EMOJI
-                        },
-                    )
-                    "recent" -> RecentQuickReplyBar(
-                        recentItems = recentQuickReplies,
-                        onItemClick = { item -> handleExpressionBarClick(item, false) },
-                        onOpenAll = {
-                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                            activeMode = KeyboardMode.EMOJI
-                        },
-                    )
-                    else -> Unit
-                }
-            }
-        }
+        // Contextual emojis, emoticons & stickers now live directly inside the persistent
+        // Prediction strip so the keyboard height never jumps when typing.
 
         // Active Panel
         if (showPacksDialog) {
@@ -1248,7 +1349,7 @@ fun KeyScribeKeyboardRoot(
             when (mode) {
                 KeyboardMode.QWERTY -> QwertyKeyboardPanel(
                     controller = controller,
-                    settings = settings,
+                    settings = orientedSettings,
                     sessionInfo = sessionInfo,
                     shortcuts = shortcuts,
                     autoCorrectRules = autoCorrectRules,
@@ -1451,6 +1552,16 @@ fun KeyScribeKeyboardRoot(
                     onMacroInserted = { trigger, resolved ->
                         toastBanner = "$trigger → ${resolved.replace("\n", " ")}"
                     },
+                    onTranslateText = { text ->
+                        pendingTranslateSeed = text
+                        activeMode = KeyboardMode.TRANSLATE
+                    },
+                )
+                KeyboardMode.TRANSLATE -> InlineTranslatePanel(
+                    controller = controller,
+                    seedText = pendingTranslateSeed,
+                    onSeedConsumed = { pendingTranslateSeed = null },
+                    onStatusNotice = { msg -> toastBanner = msg },
                 )
             }
         }
@@ -1459,29 +1570,84 @@ fun KeyScribeKeyboardRoot(
             }
         }
     }
+
+    // Slide-up scrim + dedicated Clipboard History & Templates Drawer
+    if (clipboardDrawerOpen) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.34f))
+                .clickable { clipboardDrawerOpen = false }
+                .testTag("clipboard_drawer_scrim"),
+        )
+    }
+    ClipboardDrawerOverlay(
+        visible = clipboardDrawerOpen,
+        isLandscape = isLandscape,
+        isPrivateField = sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode,
+        clipItems = clipItems,
+        shortcuts = shortcuts,
+        clipboardVault = clipboardVault,
+        shortcutsRepository = effectiveShortcutsRepo,
+        onResolveClipboard = {
+            if (sessionInfo.isPasswordField || sessionInfo.isIncognitoField || settings.incognitoMode) {
+                ""
+            } else {
+                clipPrompter.refresh()?.text.orEmpty()
+            }
+        },
+        onInsertText = { text ->
+            haptics.perform(KeyHapticCategory.ACTIONS, orientedSettings)
+            controller.commitText(text)
+            clipboardDrawerOpen = false
+        },
+        onDismiss = { clipboardDrawerOpen = false },
+        onStatusNotice = { msg -> toastBanner = msg },
+        modifier = Modifier.align(Alignment.BottomCenter),
+    )
+    }
 }
 
 @Composable
 private fun SuggestionPredictionBar(
     suggestions: List<SuggestionCandidate>,
+    expressionItems: List<com.example.expression.ExpressionItem>,
+    isContextualExpression: Boolean,
     barHeight: Dp,
     activeLanguageBadge: String,
     undoCorrection: Pair<String, String>?,
     emptyLabel: String,
     onUndoCorrection: () -> Unit,
+    onExpressionClick: (com.example.expression.ExpressionItem) -> Unit,
+    onOpenAllExpressions: () -> Unit,
     onSelect: (SuggestionCandidate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
     val visualStyle = LocalKeyboardVisualStyle.current
+    val hasSticker = expressionItems.any { it.category == ExpressionCategory.STICKER }
+    val targetHeight = if (hasSticker && isContextualExpression) {
+        (barHeight + 12.dp).coerceAtMost(50.dp)
+    } else {
+        barHeight
+    }
+    val animatedHeight by androidx.compose.animation.core.animateDpAsState(
+        targetValue = targetHeight,
+        animationSpec = tween(durationMillis = 120),
+        label = "predictionBarHeight",
+    )
+    val hasExpressions = expressionItems.isNotEmpty()
+    val hasTextSuggestions = suggestions.isNotEmpty()
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(barHeight)
+            .height(animatedHeight)
             .background(
                 if (visualStyle.gradientEnabled) palette.toolbarBackground.copy(alpha = 0.35f)
                 else palette.toolbarBackground.copy(alpha = 0.92f)
             )
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .testTag("prediction_bar_persistent"),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1490,7 +1656,7 @@ private fun SuggestionPredictionBar(
         if (activeLanguageBadge.isNotBlank()) {
             Box(
                 modifier = Modifier
-                    .height((barHeight - 8.dp).coerceAtLeast(22.dp))
+                    .height((animatedHeight - 8.dp).coerceAtLeast(22.dp))
                     .clip(RoundedCornerShape(6.dp))
                     .background(palette.accent.copy(alpha = 0.14f))
                     .border(0.6.dp, palette.accent.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
@@ -1511,7 +1677,7 @@ private fun SuggestionPredictionBar(
         if (undoCorrection != null) {
             Row(
                 modifier = Modifier
-                    .height((barHeight - 4.dp).coerceAtLeast(24.dp))
+                    .height((animatedHeight - 4.dp).coerceAtLeast(24.dp))
                     .clip(RoundedCornerShape(8.dp))
                     .background(palette.accentMath.copy(alpha = 0.2f))
                     .border(0.8.dp, palette.accentMath.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
@@ -1530,17 +1696,17 @@ private fun SuggestionPredictionBar(
                 )
             }
         }
-        if (suggestions.isEmpty()) {
+        if (!hasTextSuggestions && !hasExpressions) {
             Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center,
+                modifier = Modifier.widthIn(min = 160.dp),
+                contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
                     text = emptyLabel,
                     fontFamily = DisplayFontFamily,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
-                    color = palette.keySubText.copy(alpha = 0.78f),
+                    color = palette.keySubText.copy(alpha = 0.72f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1564,8 +1730,8 @@ private fun SuggestionPredictionBar(
                 }
                 Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .height((barHeight - 4.dp).coerceAtLeast(24.dp))
+                        .widthIn(min = 56.dp)
+                        .height((animatedHeight - 4.dp).coerceAtLeast(24.dp))
                         .clip(RoundedCornerShape(8.dp))
                         .background(bgColor)
                         .border(
@@ -1574,7 +1740,7 @@ private fun SuggestionPredictionBar(
                             shape = RoundedCornerShape(8.dp),
                         )
                         .clickable { onSelect(candidate) }
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
                         .testTag("prediction_chip_${candidate.kind.name.lowercase()}"),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
@@ -1607,6 +1773,108 @@ private fun SuggestionPredictionBar(
                         color = if (isAutocorrect || isShortcut) palette.accent else palette.keyText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (hasExpressions) {
+                Box(
+                    modifier = Modifier
+                        .height((animatedHeight - 8.dp).coerceAtLeast(20.dp))
+                        .width(1.dp)
+                        .background(palette.border.copy(alpha = 0.45f)),
+                )
+                expressionItems.forEach { item ->
+                    val isSticker = item.category == ExpressionCategory.STICKER
+                    val isEmoticon = item.category == ExpressionCategory.EMOTICON
+                    val chipTag = when (item.category) {
+                        ExpressionCategory.EMOJI -> "prediction_emoji_chip"
+                        ExpressionCategory.STICKER -> "prediction_sticker_chip"
+                        ExpressionCategory.EMOTICON -> "prediction_emoticon_chip"
+                    }
+                    val thumbSize = (animatedHeight - 10.dp).coerceIn(20.dp, 36.dp)
+                    Row(
+                        modifier = Modifier
+                            .height((animatedHeight - 4.dp).coerceAtLeast(24.dp))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                when {
+                                    isSticker -> androidx.compose.ui.graphics.Color(item.bgColorHex)
+                                    isEmoticon -> palette.accentMath.copy(alpha = 0.14f)
+                                    else -> palette.keySpecial.copy(alpha = 0.85f)
+                                }
+                            )
+                            .border(
+                                width = if (isSticker && item.animated) 1.dp else 0.6.dp,
+                                color = when {
+                                    isSticker -> androidx.compose.ui.graphics.Color(item.accentColorHex).copy(alpha = 0.8f)
+                                    isEmoticon -> palette.accentMath.copy(alpha = 0.45f)
+                                    else -> palette.border.copy(alpha = 0.4f)
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .clickable { onExpressionClick(item) }
+                            .padding(horizontal = if (isEmoticon) 8.dp else 6.dp, vertical = 2.dp)
+                            .testTag(chipTag),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        if (item.isCustomMedia) {
+                            coil.compose.AsyncImage(
+                                model = java.io.File(item.customFilePath),
+                                contentDescription = item.label,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(thumbSize)
+                                    .clip(RoundedCornerShape(5.dp)),
+                            )
+                        } else if (item.hasBundledArt) {
+                            coil.compose.AsyncImage(
+                                model = item.drawableResId,
+                                contentDescription = item.label,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(thumbSize)
+                                    .clip(RoundedCornerShape(5.dp)),
+                            )
+                        } else {
+                            Text(
+                                text = if (isSticker && item.stickerSymbol.isNotBlank()) {
+                                    item.stickerSymbol
+                                } else {
+                                    item.display
+                                },
+                                fontSize = if (isEmoticon) 11.sp else 15.sp,
+                                color = palette.keyText,
+                                maxLines = 1,
+                            )
+                        }
+                        if (isSticker && item.animated) {
+                            Text(
+                                text = "GIF",
+                                fontFamily = MonoFontFamily,
+                                fontSize = 7.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = androidx.compose.ui.graphics.Color(item.accentColorHex),
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .height((animatedHeight - 6.dp).coerceAtLeast(22.dp))
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(palette.accent.copy(alpha = 0.12f))
+                        .clickable(onClick = onOpenAllExpressions)
+                        .padding(horizontal = 6.dp)
+                        .testTag("prediction_open_all_expressions"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SentimentSatisfiedAlt,
+                        contentDescription = com.example.data.appStr("contextual_expr_open_cd", "Open emoji, emoticon & sticker picker"),
+                        tint = palette.accent,
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }

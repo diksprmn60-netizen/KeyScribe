@@ -111,6 +111,8 @@
     <string name="sub_style_toolbar_desc">Tinggi bilah alat, ukuran ikon &amp; bilah prediksi</string>
     <string name="sub_style_keys_title">Ukuran Tombol &amp; Jarak</string>
     <string name="sub_style_keys_desc">Lebar, tinggi tombol, celah, sudut &amp; baris angka</string>
+    <string name="sub_style_studio_title">Studio Tata Letak Keyboard</string>
+    <string name="sub_style_studio_desc">Seret bilah, cubit ukuran &amp; profil Potret/Lanskap terpisah</string>
     <string name="sub_theme_position_title">Lebar, Jarak Bawah &amp; Orientasi</string>
     <string name="sub_theme_position_desc">Mode satu tangan, jarak potret &amp; lanskap</string>
     <string name="sub_typing_lang_title">Bahasa &amp; Koreksi Otomatis</string>

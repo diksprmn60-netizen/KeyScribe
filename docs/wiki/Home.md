@@ -1,7 +1,7 @@
 # Welcome to the KeyScribe Wiki
 
-> **Public Testing Build (`v1.3.0-debug`, `versionCode 4`) — Experimental Status**  
-> KeyScribe is an experimental Android keyboard (IME), offline messy-handwriting math solver, precision trackpad, ID/EN voice dictation keyboard, floating Desktop Notch HUD, Bluetooth/Wi-Fi external Laptop & Smart TV controller, and offline-first document scanner built with Kotlin, Jetpack Compose, and Material 3.  
+> **Public Testing Build (`v1.4.0-debug`, `versionCode 5`) — Experimental Status**  
+> KeyScribe is an experimental Android keyboard (IME), offline messy-handwriting math solver (with resizable/expandable pad, scribble-to-erase, and PEMDAS/BODMAS steps), Keyboard Layout Studio, slide-up Clipboard History Drawer, precision trackpad, ID/EN voice dictation keyboard, floating Desktop Notch HUD, Bluetooth/Wi-Fi external Laptop & Smart TV controller, and offline-first document scanner built with Kotlin, Jetpack Compose, and Material 3.  
 > Before testing, read [Disclosure and Limitations](Disclosure-and-Limitations) to understand AI-assisted authoring, sandbox testing gaps, and ephemeral CI debug APK rules.
 
 ## Visual Overview *(Illustrative UI Renders)*
@@ -12,7 +12,7 @@
 
 ## Wiki Guide Sections
 
-- **[KeyScribe (Android)](KeyScribe-(Android))** — Main Android app overview, Quick Macros, Releases, Packages, and Project #2 hub.
+- **[KeyScribe (Android)](KeyScribe-(Android))** — Main Android app overview, Math PEMDAS Solver, Clipboard History Drawer, Layout Studio, Releases, Packages, and Project #2 hub.
 - **[Latest Updates & Changelog](Latest-Updates-and-Changelog)** — Auto-synced feed of recent bug fixes, new features, CI verification status, and direct APK links.
 - **[Getting Started & Permissions](Getting-Started-and-Permissions)** — Downloading the CI debug APK, uninstalling prior builds, enabling the IME, and optional permissions.
 - **[Desktop Notch HUD](Desktop-Notch-HUD)** — Pull-off/fling camera-cutout notch, live status strip, and `Actions` / `Toggles` / `Status` quick panel (inspired by Nochu).

@@ -5,10 +5,38 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 ## [Unreleased]
 
 ### Pending
-- **Offline EN↔ID translation**: planned local translation pack integration.
-- **Room / Vault app-level encryption (`KS-007`)**: threat-model and key-management migration design.
 - **Lectio & Lectio Web PWA compatibility**: align file naming, database schema, and folder structure once the Lectio specification is supplied.
 - **Physical device & Smart TV QA matrix**: validate Bluetooth HID, Wi-Fi LAN receiver, CameraX OCR, and Notch camera-cutout overlays on physical devices via GitHub Discussions & Issue compatibility reports.
+
+## [1.4.0] - 2027-01-02
+
+### Added
+- **Offline EN↔ID Phrase Translator (`OfflineTranslator`, `InlineTranslatePanel`)**:
+  - Added 100% offline longest-match phrase & word translation (`AUTO`, `EN→ID`, `ID→EN`) with capitalization/punctuation preservation and zero network/AI calls (honestly badged **Offline Phrase Engine**).
+  - Added `KeyboardMode.TRANSLATE` and `ToolbarTool.TRANSLATE` inline panel inside the keyboard with **"From Field"** pull (`getSelectedOrSurroundingText()`), **Insert**, **Replace**, swap, and copy actions.
+  - Added 1-tap **Translate** triggers inside **`ClipsHistoryPanel`** (preview & text clip tiles) and **`MacrosQuickPanel`** (each macro card).
+- **Vault At-Rest Encryption (`VaultCrypto`, `KS-007`)**:
+  - Added AndroidKeyStore AES-256-GCM encryption (`ENCv1:` envelope) for clipboard vault text fields (`ClipboardVaultRepository`) and saved history notes (`HistoryRepository`) with transparent passthrough for legacy plaintext Room v4 rows and in-memory dedup for encrypted clips.
+- **Unified Backup & Restore (`KeyScribeBackupManager`)**:
+  - Added schema v2 JSON export/import covering **Quick Text Snippets / Macros**, **Auto-Correct Rules**, **History**, and decrypted **Clipboard Vault** text.
+  - Added optional passphrase-encrypted **`.ksb`** backup export/import using `PBKDF2WithHmacSHA256` (100k iterations) + `AES-256-GCM`, wired into both **`TextShortcutsSettingsSection`** and **Settings → Storage & Updates**.
+- **Math Handwriting Pad Expansion, Scribble-to-Erase & PEMDAS/BODMAS Steps**:
+  - Added reusable `MathInkCanvasSection` with taller `180.dp` default height, bottom drag-resize handle (`120..360.dp`, persisted via `SettingsRepository.mathCanvasHeightDp`), in-place Expand/Collapse mode (safe inside `InputMethodService` windows), and `BackHandler`.
+  - Added pure-Kotlin `ScribbleEraseDetector` (zig-zag over existing stroke erases only overlapping strokes with haptic feedback, subtle notice pill, and snapshot Undo) plus persisted **`Auto-Clear`** toggle pill (`mathAutoClearOnInsert`).
+  - Upgraded `MathInkRecognizer` angle-based `isDiagonal` check and `applyMultiplyCrossCheck` to prioritize `*` over misread `+` when a handwritten `×` cluster is detected (e.g., `2 + 2 × 4` ranks `2 + 2 * 4` first instead of `2 + 2 + 4`).
+  - Added AST-driven **`buildPemdasSteps`** in `OnDeviceMathEngine` emitting ordered **Parentheses / Exponent (Orders) / Multiply / Divide / Add / Subtract** reduction steps and auto-expanding steps for multi-operator results.
+  - Added unit tests: `ScribbleEraseDetectorTest` and `PemdasAndOperatorTest`.
+- **Clipboard History Drawer & Adaptive Keyboard Layout Studio**:
+  - Added slide-up `ClipboardDrawerOverlay` accessible from the persistent Paste bar with **Pinned**, **Recent**, and **Templates** tabs, search, quick-add composers, starter macro loader, and macro variable resolution.
+  - Added `KeyboardLayoutStudioScreen` with drag/pinch resizing, separate saved **Portrait** and **Landscape** dimension profiles (`OrientationLayoutProfile`), Gboard-compact landscape sizing, and EN/ID JSON UI language asset packs.
+
+### Changed & Cleaned Up
+- Removed dead unreachable online-math code from `InkAndMathPanel.kt` and centered handwriting ink panel (`widthIn(max = 720.dp)`).
+- Replaced deprecated `Icons.Filled.MenuBook` with `Icons.AutoMirrored.Filled.MenuBook` in `GuideScreen.kt` and `MainActivity.kt`.
+- Added adaptive tablet/foldable centering (`widthIn(max = 600.dp)` / `720.dp`) and `48.dp` min touch targets across `InlineTranslatePanel`, `MacrosQuickPanel`, and `ClipsHistoryPanel`.
+- Documented reserved `overlayXFraction` / `overlayYFraction` preferences in `SettingsRepository.kt`.
+- Added unit & Robolectric (SDK 35) tests: `OfflineTranslatorTest` and `VaultCryptoAndBackupTest`.
+- Bumped version to **`1.4.0`** (`versionCode = 5`, debug `1.4.0-debug`).
 
 ## [1.3.0] - 2027-01-01
 

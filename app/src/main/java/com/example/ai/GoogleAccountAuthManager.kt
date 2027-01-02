@@ -176,7 +176,7 @@ object GoogleAccountAuthManager {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Google Sign-In failed", e)
-                onAuthError(e.localizedMessage ?: "Google Sign-In failed.")
+                onAuthError(formatAuthFailureMessage(context, e))
             }
         }
     }
@@ -198,6 +198,55 @@ object GoogleAccountAuthManager {
                     UserApiKeyStore.syncForUser(context, null)
                     onSignOutComplete()
                 }
+            }
+        }
+    }
+
+    /**
+     * Reads the currently installed APK's signing certificate SHA-1 fingerprint so users
+     * can register debug/release builds in Firebase Console when Google Sign-In rejects a key.
+     */
+    @Suppress("DEPRECATION")
+    fun currentApkSha1(context: Context): String? = runCatching {
+        val pm = context.packageManager
+        val pkgName = context.packageName
+        val signatureBytes: ByteArray? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(pkgName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+            val signingInfo = info.signingInfo
+            val sig = if (signingInfo?.hasMultipleSigners() == true) {
+                signingInfo.apkContentsSigners.firstOrNull()
+            } else {
+                signingInfo?.signingCertificateHistory?.firstOrNull()
+            }
+            sig?.toByteArray()
+        } else {
+            val info = pm.getPackageInfo(pkgName, android.content.pm.PackageManager.GET_SIGNATURES)
+            info.signatures?.firstOrNull()?.toByteArray()
+        }
+        signatureBytes?.let { bytes ->
+            val digest = java.security.MessageDigest.getInstance("SHA-1").digest(bytes)
+            digest.joinToString(":") { b -> "%02X".format(b) }
+        }
+    }.getOrNull()
+
+    internal fun formatAuthFailureMessage(context: Context, error: Throwable): String {
+        val rawMsg = error.localizedMessage.orEmpty().ifBlank { error.javaClass.simpleName }
+        val firebaseCode = (error as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
+        val combined = listOfNotNull(firebaseCode, rawMsg).joinToString(" · ")
+        val looksLikeShaMismatch = rawMsg.contains("DEVELOPER_ERROR", ignoreCase = true) ||
+            rawMsg.contains("10:", ignoreCase = false) ||
+            rawMsg.contains("ApiException", ignoreCase = true) ||
+            rawMsg.contains("misconfigured", ignoreCase = true) ||
+            firebaseCode in setOf("ERROR_INVALID_CREDENTIAL", "ERROR_OPERATION_NOT_ALLOWED")
+        val sha1 = if (looksLikeShaMismatch) currentApkSha1(context) else null
+        return buildString {
+            append(combined)
+            if (looksLikeShaMismatch) {
+                append("\nLikely cause: APK signing SHA-1 is not registered in Firebase Console or Google provider is disabled.")
+                if (!sha1.isNullOrBlank()) {
+                    append("\nAPK SHA-1: $sha1")
+                }
+                append("\nTip: You can still save your Gemini API key locally above without signing in.")
             }
         }
     }

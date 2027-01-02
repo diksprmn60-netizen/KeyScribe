@@ -30,9 +30,11 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -583,10 +585,19 @@ internal fun StorageVaultExportSubPage(
     settingsRepository: SettingsRepository,
     backupBanner: String?,
     onExportBackup: () -> Unit,
+    onExportEncryptedBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     scope: CoroutineScope,
 ) {
     val colors = MaterialTheme.colorScheme
     SectionCard(title = "Offline Vault Storage Limit", icon = Icons.Filled.Storage) {
+        Text(
+            text = "Text snippets & history encrypted at rest (AES-256-GCM · AndroidKeyStore)",
+            fontFamily = MonoFontFamily,
+            fontSize = 10.sp,
+            color = colors.tertiary,
+            modifier = Modifier.testTag("vault_encrypted_status_badge"),
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -643,7 +654,29 @@ internal fun StorageVaultExportSubPage(
         ) {
             Icon(Icons.Filled.SaveAlt, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.size(6.dp))
-            Text("Export Offline JSON Backup")
+            Text("Export JSON Backup (Macros + Vault)")
+        }
+        OutlinedButton(
+            onClick = onExportEncryptedBackup,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("settings_export_encrypted_backup"),
+        ) {
+            Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.size(6.dp))
+            Text("Export Encrypted Backup (.ksb)")
+        }
+        OutlinedButton(
+            onClick = onImportBackup,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("settings_import_backup"),
+        ) {
+            Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.size(6.dp))
+            Text("Import Backup (.json / .ksb)")
         }
         AnimatedVisibility(visible = backupBanner != null) {
             Text(backupBanner.orEmpty(), fontFamily = MonoFontFamily, fontSize = 11.sp, color = colors.tertiary)

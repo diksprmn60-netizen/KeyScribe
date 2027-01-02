@@ -354,52 +354,77 @@ fun QwertyKeyboardPanel(
             .padding(horizontal = 4.dp, vertical = if (isLandscape) 1.dp else 3.dp)
     ) {
         val availableWidth = maxWidth
+        val compactLandscape4Row = shouldUseCompactLandscape4Row(
+            isLandscape = isLandscape,
+            landscapeAutoAdjust = settings.landscapeAutoAdjust,
+            landscapeLayoutMode = settings.landscapeLayoutMode,
+        )
         val isSplit = shouldUseSplitKeyboardLayout(
             layoutMode = settings.layoutMode,
             isLandscape = isLandscape,
             landscapeAutoAdjust = settings.landscapeAutoAdjust,
             availableWidthDp = availableWidth.value,
+            landscapeLayoutMode = settings.landscapeLayoutMode,
         )
         val keyboardMaxWidth = adaptiveKeyboardMaxWidthDp(availableWidth.value).dp
         val splitGapWidth = if (availableWidth >= 680.dp) 60.dp else 44.dp
         val keyboardWidthFraction = settings.keyboardWidthPercent.coerceIn(70, 100) / 100f
         val keyHeight = when {
+            compactLandscape4Row ->
+                (settings.keyHeightDp * 0.62f).roundToInt().coerceIn(28, 38).dp
             settings.landscapeAutoAdjust && isLandscape ->
-                (settings.keyHeightDp * 0.78f).roundToInt().coerceIn(28, 60).dp
+                (settings.keyHeightDp * 0.72f).roundToInt().coerceIn(28, 46).dp
             availableWidth >= 600.dp -> (settings.keyHeightDp + 4).coerceAtMost(84).dp
             else -> settings.keyHeightDp.coerceIn(32, 80).dp
         }
         val numRowHeight = if (settings.landscapeAutoAdjust && isLandscape) {
-            (keyHeight.value * 0.74f).roundToInt().coerceIn(26, 40).dp
+            (keyHeight.value * 0.72f).roundToInt().coerceIn(24, 34).dp
         } else {
             (keyHeight.value * 0.78f).roundToInt().coerceIn(28, 46).dp
         }
-        val keyIconSize = settings.keyIconSizeDp.coerceIn(14, 28).dp
-        val keyGap = settings.keyGapDp.coerceIn(2, 12).dp
-        val rowGap = if (settings.landscapeAutoAdjust && isLandscape) {
-            (settings.keyRowGapDp * 0.65f).roundToInt().coerceIn(2, 8).dp
+        val keyIconSize = if (compactLandscape4Row) {
+            settings.keyIconSizeDp.coerceIn(14, 20).dp
+        } else {
+            settings.keyIconSizeDp.coerceIn(14, 28).dp
+        }
+        val keyGap = if (compactLandscape4Row) {
+            settings.keyGapDp.coerceIn(2, 6).dp
+        } else {
+            settings.keyGapDp.coerceIn(2, 12).dp
+        }
+        val rowGap = if (compactLandscape4Row) {
+            3.dp
+        } else if (settings.landscapeAutoAdjust && isLandscape) {
+            (settings.keyRowGapDp * 0.6f).roundToInt().coerceIn(2, 6).dp
         } else {
             settings.keyRowGapDp.coerceIn(2, 12).dp
         }
-        val bottomRowHeight = (keyHeight.value * settings.bottomRowScalePercent.coerceIn(85, 120) / 100f)
-            .roundToInt()
-            .coerceIn(34, 82)
-            .dp
+        val bottomRowHeight = if (compactLandscape4Row) {
+            (keyHeight.value * 1.04f).roundToInt().coerceIn(30, 40).dp
+        } else {
+            (keyHeight.value * settings.bottomRowScalePercent.coerceIn(85, 120) / 100f)
+                .roundToInt()
+                .coerceIn(34, 82)
+                .dp
+        }
         val cornerRadius = settings.keyCornerRadiusDp.coerceIn(4, 16).dp
-        val keyFontSize = if (settings.landscapeAutoAdjust && isLandscape) {
-            (settings.keyFontSizeSp - 2).coerceIn(13, 24).sp
+        val keyFontSize = if (compactLandscape4Row) {
+            (settings.keyFontSizeSp - 3).coerceIn(13, 18).sp
+        } else if (settings.landscapeAutoAdjust && isLandscape) {
+            (settings.keyFontSizeSp - 2).coerceIn(13, 22).sp
         } else {
             settings.keyFontSizeSp.coerceIn(13, 26).sp
         }
         val numFontSize = (keyFontSize.value - 3f).coerceIn(11f, 16f).sp
         val keyFontWeight = if (settings.keyFontBold) FontWeight.Bold else FontWeight.Medium
+        val showInlineNumberHints = compactLandscape4Row && keyPage == KeyPage.LETTERS
 
         val keysContent: @Composable (Modifier) -> Unit = { colMod ->
             Column(
                 modifier = colMod,
                 verticalArrangement = Arrangement.spacedBy(rowGap),
             ) {
-                if (settings.showNumberRow && keyPage == KeyPage.LETTERS) {
+                if (settings.showNumberRow && keyPage == KeyPage.LETTERS && !compactLandscape4Row) {
                     KeyRow(
                         keys = NUMBER_ROW,
                         splitGap = isSplit,
@@ -421,6 +446,10 @@ fun QwertyKeyboardPanel(
                     cornerRadius = cornerRadius,
                     fontSize = keyFontSize,
                     fontWeight = keyFontWeight,
+                    cornerHints = if (showInlineNumberHints) NUMBER_ROW else emptyList(),
+                    onKeyLongPress = if (showInlineNumberHints) {
+                        { idx -> NUMBER_ROW.getOrNull(idx)?.let { digit -> emitChar(digit) } }
+                    } else null,
                     onKey = { emitChar(it) },
                 )
 
@@ -784,6 +813,8 @@ private fun KeyRow(
     fontSize: TextUnit,
     fontWeight: FontWeight = FontWeight.Medium,
     isMono: Boolean = false,
+    cornerHints: List<String> = emptyList(),
+    onKeyLongPress: ((Int) -> Unit)? = null,
     onKey: (String) -> Unit,
 ) {
     Row(
@@ -801,6 +832,10 @@ private fun KeyRow(
                 fontSize = fontSize,
                 fontWeight = fontWeight,
                 isMono = isMono,
+                cornerHint = cornerHints.getOrNull(index),
+                onLongPress = if (onKeyLongPress != null) {
+                    { onKeyLongPress(index) }
+                } else null,
                 onClick = { onKey(key) },
                 modifier = Modifier
                     .weight(1f)
@@ -822,6 +857,7 @@ private fun KeyCap(
     isMono: Boolean = false,
     onLongPress: (() -> Unit)? = null,
     showCornerCue: Boolean = false,
+    cornerHint: String? = null,
 ) {
     val palette = LocalKeyboardPalette.current
     val visualStyle = LocalKeyboardVisualStyle.current
@@ -889,7 +925,18 @@ private fun KeyCap(
             color = palette.keyText,
             textAlign = TextAlign.Center,
         )
-        if (showCornerCue) {
+        if (!cornerHint.isNullOrBlank()) {
+            Text(
+                text = cornerHint,
+                fontFamily = MonoFontFamily,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+                color = palette.keySubText.copy(alpha = 0.85f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 4.dp),
+            )
+        } else if (showCornerCue) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)

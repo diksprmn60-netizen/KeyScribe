@@ -4,11 +4,11 @@ KeyScribe uses **Semantic Versioning (SemVer)** for user-facing releases and And
 
 ## Current baseline
 
-- Product version: `1.3.0`
-- Android release `versionName`: `1.3.0`
-- Android debug `versionName`: `1.3.0-debug` (Gradle `versionNameSuffix`)
-- Android `versionCode`: `4`
-- Release status: active development build (`1.3.0`); pending device QA and release signing.
+- Product version: `1.4.0`
+- Android release `versionName`: `1.4.0`
+- Android debug `versionName`: `1.4.0-debug` (Gradle `versionNameSuffix`)
+- Android `versionCode`: `5`
+- Release status: active development build (`1.4.0`); pending device QA and release signing.
 
 The canonical human-readable version is stored in the root `VERSION` file. It must match `versionName` in `app/build.gradle.kts`.
 

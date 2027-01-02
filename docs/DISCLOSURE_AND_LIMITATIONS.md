@@ -1,6 +1,6 @@
 # KeyScribe — Full Disclosure, Provenance & Known Limitations
 
-> **Experimental Testing Release Notice (`v1.3.0-debug`, `versionCode 4`)**  
+> **Experimental Testing Release Notice (`v1.4.0-debug`, `versionCode 5`)**  
 > KeyScribe is an **experimental, pre-release Android test build** published for community testing and feedback on [`diksprmn60-netizen/KeyScribe`](https://github.com/diksprmn60-netizen/KeyScribe). It is **not** a Google Play production release and has **not** completed physical-device QA across all hardware configurations.
 
 ---
@@ -29,9 +29,9 @@ Transparency matters for open testing. Here is exactly how this project and its 
 Because KeyScribe is built inside a cloud build container without direct ADB or live emulator access:
 
 ### Verified Automated Checks
-- **Gradle Debug Compilation (`assembleDebug`)**: Passes cleanly for `com.aistudio.keyscribe.kvnqtx` (`v1.3.0-debug`, `versionCode 4`, `133 MB`).
-- **Version Integrity (`scripts/verify-version.sh`)**: Confirms root `VERSION` (`1.3.0`) matches `app/build.gradle.kts`.
-- **Unit & Robolectric JVM Tests (`:app:testDebugUnitTest`)**: **179 unit & Robolectric (SDK 35) tests across 41 suites passing** covering offline math solving, precision trackpad math, bilingual ID/EN voice dictation, doc scanner bridge, contextual expressions, predictions, swipe gestures, user dictionary, clipboard quota/privacy policy, PDF security/export, Desktop Notch HUD, and HID/LAN remote packet encoding.
+- **Gradle Debug Compilation (`compile_applet`)**: Passes cleanly for `com.aistudio.keyscribe.kvnqtx` (`v1.4.0-debug`, `versionCode 5`).
+- **Version Integrity (`scripts/verify-version.sh`)**: Confirms root `VERSION` (`1.4.0`) matches `app/build.gradle.kts`.
+- **Unit & Robolectric JVM Tests (`:app:testDebugUnitTest`)**: **194 unit & Robolectric (SDK 35) tests across 44 suites passing** covering offline EN↔ID translation, vault AES-GCM encryption & `.ksb` backups, quick text macros, offline math solving, precision trackpad math, bilingual ID/EN voice dictation, doc scanner bridge, contextual expressions, predictions, swipe gestures, user dictionary, clipboard quota/privacy policy, PDF security/export, Desktop Notch HUD, and HID/LAN remote packet encoding.
 
 ### Unverified on Real Hardware (Needs Community Testers)
 - **Live IME Lifecycle (`InputMethodService`)**: Cursor positioning, host-app inset negotiation (WhatsApp, Chrome, Notion, Termux, password fields), and keyboard resize ergonomics on real touchscreens.

@@ -29,12 +29,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -109,25 +109,28 @@ private enum class AppTab(
     PLAYGROUND(R.string.nav_playground, Icons.Filled.Keyboard, Icons.Outlined.Keyboard),
     STUDIO(R.string.nav_studio, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
     HISTORY(R.string.nav_history, Icons.Filled.History, Icons.Outlined.History),
-    GUIDE(R.string.nav_guide, Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
+    GUIDE(R.string.nav_guide, Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
     SETTINGS(R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
 }
 
 class MainActivity : ComponentActivity() {
     private var requestedStartTab by mutableStateOf<String?>(null)
     private var requestedOpenUpdate by mutableStateOf(false)
+    private var requestedOpenLayoutStudio by mutableStateOf(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         requestedStartTab = intent.getStringExtra("extra_start_tab")
         requestedOpenUpdate = intent.getBooleanExtra("extra_open_update", false)
+        requestedOpenLayoutStudio = intent.getBooleanExtra("extra_open_layout_studio", false)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedStartTab = intent?.getStringExtra("extra_start_tab")
         requestedOpenUpdate = intent?.getBooleanExtra("extra_open_update", false) == true
+        requestedOpenLayoutStudio = intent?.getBooleanExtra("extra_open_layout_studio", false) == true
 
         // STEP 1: Configure Firebase App Check with launch intent before UI or Firebase calls.
         configureAppCheck(this, intent)
@@ -180,12 +183,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val localizedContext = com.example.data.rememberLocalizedContext(settings.appLanguage)
-            LaunchedEffect(settings.appLanguage) {
-                com.example.data.applySystemAppLocale(this@MainActivity, settings.appLanguage)
-            }
-
-            CompositionLocalProvider(LocalContext provides localizedContext) {
+            com.example.data.ProvideAppLanguage(
+                language = settings.appLanguage,
+                syncSystemLocale = true,
+            ) {
                 KeyScribeTheme(
                     darkTheme = darkTheme,
                     themePreset = settings.themePreset,
@@ -204,6 +205,8 @@ class MainActivity : ComponentActivity() {
                         onClearRequestedStartTab = { requestedStartTab = null },
                         requestedOpenUpdate = requestedOpenUpdate,
                         onClearRequestedOpenUpdate = { requestedOpenUpdate = false },
+                        requestedOpenLayoutStudio = requestedOpenLayoutStudio,
+                        onClearRequestedOpenLayoutStudio = { requestedOpenLayoutStudio = false },
                     )
                 }
             }
@@ -225,6 +228,8 @@ private fun KeyScribeAppShell(
     onClearRequestedStartTab: () -> Unit = {},
     requestedOpenUpdate: Boolean = false,
     onClearRequestedOpenUpdate: () -> Unit = {},
+    requestedOpenLayoutStudio: Boolean = false,
+    onClearRequestedOpenLayoutStudio: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -255,6 +260,12 @@ private fun KeyScribeAppShell(
         if (!requestedStartTab.isNullOrBlank()) {
             AppTab.entries.find { it.name == requestedStartTab }?.let { currentTab = it }
             onClearRequestedStartTab()
+        }
+    }
+
+    LaunchedEffect(requestedOpenLayoutStudio) {
+        if (requestedOpenLayoutStudio) {
+            currentTab = AppTab.SETTINGS
         }
     }
 
@@ -454,48 +465,87 @@ private fun KeyScribeAppShell(
                                     scope.launch { settingsRepository.setSelectedOcrScript(scriptName) }
                                 },
                                 onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
+                                onOpenLayoutStudio = {
+                                    currentTab = AppTab.SETTINGS
+                                    ImeEventBus.emit(ImeBridgeEvent.RequestOpenTab("SETTINGS"))
+                                    context.startActivity(
+                                        Intent(context, MainActivity::class.java).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                            putExtra("extra_start_tab", "SETTINGS")
+                                            putExtra("extra_open_layout_studio", true)
+                                        }
+                                    )
+                                },
                                 requestedKeyboardMode = requestedKeyboardMode,
                                 onClearRequestedMode = { requestedKeyboardMode = null },
                                 pendingRichPaste = pendingRichPaste,
                                 onClearPendingRichPaste = { pendingRichPaste = null },
-                                editActions = com.example.ime.KeyboardLayoutEditActions(
-                                    onUpdateStripOrder = { order ->
-                                        scope.launch { settingsRepository.setStripOrder(order) }
-                                    },
-                                    onUpdateKeyHeightDp = { value ->
-                                        scope.launch { settingsRepository.setKeyHeightDp(value) }
-                                    },
-                                    onUpdateKeyboardWidthPercent = { value ->
-                                        scope.launch { settingsRepository.setKeyboardWidthPercent(value) }
-                                    },
-                                    onUpdateToolbarHeightDp = { value ->
-                                        scope.launch { settingsRepository.setToolbarHeightDp(value) }
-                                    },
-                                    onUpdateToolbarIconSizeDp = { value ->
-                                        scope.launch { settingsRepository.setToolbarIconSizeDp(value) }
-                                    },
-                                    onUpdatePredictionBarHeightDp = { value ->
-                                        scope.launch { settingsRepository.setPredictionBarHeightDp(value) }
-                                    },
-                                    onUpdateKeyIconSizeDp = { value ->
-                                        scope.launch { settingsRepository.setKeyIconSizeDp(value) }
-                                    },
-                                    onUpdateBottomExtraGapDp = { value ->
-                                        scope.launch { settingsRepository.setBottomExtraGapDp(value) }
-                                    },
-                                    onUpdateLandscapeBottomExtraGapDp = { value ->
-                                        scope.launch { settingsRepository.setLandscapeBottomExtraGapDp(value) }
-                                    },
-                                    onUpdateHorizontalOffsetDp = { value ->
-                                        scope.launch { settingsRepository.setKeyboardHorizontalOffsetDp(value) }
-                                    },
-                                    onUpdateVerticalOffsetDp = { value ->
-                                        scope.launch { settingsRepository.setKeyboardVerticalOffsetDp(value) }
-                                    },
-                                    onResetLayout = {
-                                        scope.launch { settingsRepository.resetKeypadSizeAndLayout() }
-                                    },
-                                ),
+                                editActions = run {
+                                    val isLandNow = context.resources.configuration.orientation ==
+                                        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                                    val curProfile = settings.let { s ->
+                                        with(s) {
+                                            if (isLandNow) com.example.data.OrientationLayoutProfile(
+                                                keyHeightDp = landscapeKeyHeightDp,
+                                                keyboardWidthPercent = landscapeKeyboardWidthPercent,
+                                                toolbarHeightDp = landscapeToolbarHeightDp,
+                                                toolbarIconSizeDp = landscapeToolbarIconSizeDp,
+                                                predictionBarHeightDp = landscapePredictionBarHeightDp,
+                                                keyGapDp = landscapeKeyGapDp,
+                                                keyRowGapDp = landscapeKeyRowGapDp,
+                                                keyCornerRadiusDp = landscapeKeyCornerRadiusDp,
+                                                keyFontSizeSp = landscapeKeyFontSizeSp,
+                                                keyIconSizeDp = landscapeKeyIconSizeDp,
+                                                bottomRowScalePercent = landscapeBottomRowScalePercent,
+                                                horizontalOffsetDp = landscapeHorizontalOffsetDp,
+                                                verticalOffsetDp = landscapeVerticalOffsetDp,
+                                                showNumberRow = landscapeShowNumberRow,
+                                                stripOrder = landscapeStripOrder,
+                                            ) else com.example.data.OrientationLayoutProfile(
+                                                keyHeightDp = keyHeightDp,
+                                                keyboardWidthPercent = keyboardWidthPercent,
+                                                toolbarHeightDp = toolbarHeightDp,
+                                                toolbarIconSizeDp = toolbarIconSizeDp,
+                                                predictionBarHeightDp = predictionBarHeightDp,
+                                                keyGapDp = keyGapDp,
+                                                keyRowGapDp = keyRowGapDp,
+                                                keyCornerRadiusDp = keyCornerRadiusDp,
+                                                keyFontSizeSp = keyFontSizeSp,
+                                                keyIconSizeDp = keyIconSizeDp,
+                                                bottomRowScalePercent = bottomRowScalePercent,
+                                                horizontalOffsetDp = keyboardHorizontalOffsetDp,
+                                                verticalOffsetDp = keyboardVerticalOffsetDp,
+                                                showNumberRow = showNumberRow,
+                                                stripOrder = stripOrder,
+                                            )
+                                        }
+                                    }
+                                    fun updateProfile(transform: (com.example.data.OrientationLayoutProfile) -> com.example.data.OrientationLayoutProfile) {
+                                        scope.launch {
+                                            settingsRepository.saveOrientationProfile(isLandNow, transform(curProfile))
+                                        }
+                                    }
+                                    com.example.ime.KeyboardLayoutEditActions(
+                                        onUpdateStripOrder = { order -> updateProfile { it.copy(stripOrder = order) } },
+                                        onUpdateKeyHeightDp = { value -> updateProfile { it.copy(keyHeightDp = value) } },
+                                        onUpdateKeyboardWidthPercent = { value -> updateProfile { it.copy(keyboardWidthPercent = value) } },
+                                        onUpdateToolbarHeightDp = { value -> updateProfile { it.copy(toolbarHeightDp = value) } },
+                                        onUpdateToolbarIconSizeDp = { value -> updateProfile { it.copy(toolbarIconSizeDp = value) } },
+                                        onUpdatePredictionBarHeightDp = { value -> updateProfile { it.copy(predictionBarHeightDp = value) } },
+                                        onUpdateKeyIconSizeDp = { value -> updateProfile { it.copy(keyIconSizeDp = value) } },
+                                        onUpdateBottomExtraGapDp = { value ->
+                                            scope.launch { settingsRepository.setBottomExtraGapDp(value) }
+                                        },
+                                        onUpdateLandscapeBottomExtraGapDp = { value ->
+                                            scope.launch { settingsRepository.setLandscapeBottomExtraGapDp(value) }
+                                        },
+                                        onUpdateHorizontalOffsetDp = { value -> updateProfile { it.copy(horizontalOffsetDp = value) } },
+                                        onUpdateVerticalOffsetDp = { value -> updateProfile { it.copy(verticalOffsetDp = value) } },
+                                        onResetLayout = {
+                                            scope.launch { settingsRepository.resetOrientationLayout(isLandNow) }
+                                        },
+                                    )
+                                },
                                 modifier = Modifier.fillMaxSize(),
                             )
                             AppTab.STUDIO -> MathAndScanStudioScreen(
@@ -563,6 +613,8 @@ private fun KeyScribeAppShell(
                                 onRequestMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                                 openUpdatesDirectly = requestedOpenUpdate,
                                 onClearOpenUpdatesDirectly = onClearRequestedOpenUpdate,
+                                openLayoutStudioDirectly = requestedOpenLayoutStudio,
+                                onClearOpenLayoutStudioDirectly = onClearRequestedOpenLayoutStudio,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }

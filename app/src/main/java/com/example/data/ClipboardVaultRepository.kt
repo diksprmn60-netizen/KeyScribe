@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
@@ -75,8 +76,12 @@ class ClipboardVaultRepository(
     private val context: Context,
     private val dao: ClipboardDao,
 ) {
-    val allItems: Flow<List<ClipboardItemEntity>> = dao.observeAll()
-    val recentItems: Flow<List<ClipboardItemEntity>> = dao.observeRecent(30)
+    val allItems: Flow<List<ClipboardItemEntity>> = dao.observeAll().map { list ->
+        list.map(::decryptItem)
+    }
+    val recentItems: Flow<List<ClipboardItemEntity>> = dao.observeRecent(30).map { list ->
+        list.map(::decryptItem)
+    }
 
     private val vaultDir: File
         get() = File(context.filesDir, "clipboard_vault").apply { if (!exists()) mkdirs() }
@@ -84,10 +89,27 @@ class ClipboardVaultRepository(
     private val capturesDir: File
         get() = File(context.cacheDir, "captures").apply { if (!exists()) mkdirs() }
 
+    private fun decryptItem(item: ClipboardItemEntity): ClipboardItemEntity {
+        if (item.itemType != ClipboardItemType.TEXT.name || !VaultCrypto.isEncryptedForStorage(item.textContent)) {
+            return item
+        }
+        return item.copy(textContent = VaultCrypto.decryptIfEncrypted(item.textContent))
+    }
+
+    private suspend fun findExistingTextMatch(cleanPlainText: String): ClipboardItemEntity? {
+        val exact = dao.findLatestByText(cleanPlainText)
+        if (exact != null) return exact
+        return dao.getAllSnapshot().firstOrNull { entity ->
+            entity.itemType == ClipboardItemType.TEXT.name &&
+                VaultCrypto.isEncryptedForStorage(entity.textContent) &&
+                VaultCrypto.decryptIfEncrypted(entity.textContent) == cleanPlainText
+        }
+    }
+
     suspend fun saveText(text: String, title: String = "", pinned: Boolean = false) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        val existing = dao.findLatestByText(clean)
+        val existing = findExistingTextMatch(clean)
         if (existing != null) {
             dao.touchTimestamp(existing.id, System.currentTimeMillis())
             if (pinned && !existing.isPinned) {
@@ -99,7 +121,7 @@ class ClipboardVaultRepository(
             ClipboardItemEntity(
                 itemType = ClipboardItemType.TEXT.name,
                 title = title.ifBlank { SmartClipboardClassifier.smartTitle(clean) },
-                textContent = clean,
+                textContent = VaultCrypto.encryptForStorage(clean),
                 mimeType = "text/plain",
                 sizeBytes = clean.toByteArray(Charsets.UTF_8).size.toLong(),
                 isPinned = pinned,
@@ -115,7 +137,7 @@ class ClipboardVaultRepository(
         if (!historyEnabled || isSensitive) return false
         val clean = rawText.trim()
         if (clean.isEmpty()) return false
-        val existing = dao.findLatestByText(clean)
+        val existing = findExistingTextMatch(clean)
         return when (
             val action = ClipboardAutoSavePolicy.decide(
                 rawText = clean,
@@ -134,7 +156,7 @@ class ClipboardVaultRepository(
                     ClipboardItemEntity(
                         itemType = ClipboardItemType.TEXT.name,
                         title = SmartClipboardClassifier.smartTitle(action.cleanText),
-                        textContent = action.cleanText,
+                        textContent = VaultCrypto.encryptForStorage(action.cleanText),
                         mimeType = "text/plain",
                         sizeBytes = action.cleanText.toByteArray(Charsets.UTF_8).size.toLong(),
                         isPinned = false,
@@ -447,7 +469,7 @@ class ClipboardVaultRepository(
         val updated = item.copy(
             itemType = ClipboardItemType.TEXT.name,
             title = SmartClipboardClassifier.smartTitle(clean),
-            textContent = clean,
+            textContent = VaultCrypto.encryptForStorage(clean),
             mimeType = "text/plain",
             sizeBytes = clean.toByteArray(Charsets.UTF_8).size.toLong(),
             isPinned = isPinned,
@@ -470,7 +492,12 @@ class ClipboardVaultRepository(
     }
 
     suspend fun restore(item: ClipboardItemEntity): Long = withContext(Dispatchers.IO) {
-        dao.insert(item)
+        val secured = if (item.itemType == ClipboardItemType.TEXT.name && item.textContent.isNotEmpty()) {
+            item.copy(textContent = VaultCrypto.encryptForStorage(item.textContent))
+        } else {
+            item
+        }
+        dao.insert(secured)
     }
 
     suspend fun clearUnpinned() = withContext(Dispatchers.IO) {
@@ -482,7 +509,7 @@ class ClipboardVaultRepository(
         sweepOrphansAndStaleCaptures()
     }
 
-    suspend fun getAllSnapshot(): List<ClipboardItemEntity> = dao.getAllSnapshot()
+    suspend fun getAllSnapshot(): List<ClipboardItemEntity> = dao.getAllSnapshot().map(::decryptItem)
 
     fun getContentUri(item: ClipboardItemEntity): Uri? {
         if (item.localPath.isBlank()) return null
@@ -506,7 +533,7 @@ class ClipboardVaultRepository(
         return try {
             val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
             val clip = if (item.itemType == ClipboardItemType.TEXT.name) {
-                ClipData.newPlainText(item.title, item.textContent)
+                ClipData.newPlainText(item.title, VaultCrypto.decryptIfEncrypted(item.textContent))
             } else {
                 val uri = getContentUri(item) ?: return false
                 ClipData.newUri(context.contentResolver, item.title, uri)

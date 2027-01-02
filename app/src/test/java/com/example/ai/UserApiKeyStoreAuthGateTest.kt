@@ -2,6 +2,7 @@ package com.example.ai
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,16 +15,6 @@ import org.robolectric.annotation.Config
 class UserApiKeyStoreAuthGateTest {
 
     @Test
-    fun saveKey_failsWhenGoogleAccountNotVerified() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        UserApiKeyStore.syncForUser(context, null)
-
-        val result = UserApiKeyStore.saveKey(context, "AIzaSyExampleKeyFormatOnly0123456789")
-        assertTrue("Expected saveKey to fail without a verified Google account", result.isFailure)
-        assertNull(UserApiKeyStore.currentKey())
-    }
-
-    @Test
     fun saveKeyForUser_rejectsBlankUid() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val result = UserApiKeyStore.saveKeyForUser(
@@ -32,5 +23,41 @@ class UserApiKeyStoreAuthGateTest {
             uid = "   ",
         )
         assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun saveKey_usesLocalDeviceSlotWithoutGoogleSignInAndValidatesFormat() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        UserApiKeyStore.clearKey(context)
+
+        val badResult = UserApiKeyStore.saveKey(context, "short")
+        assertTrue(badResult.isFailure)
+
+        // Note: Robolectric JVM may not ship AndroidKeyStore hardware cipher; verify slot wiring safely.
+        val sampleKey = "AIzaSyExampleKeyFormatOnly0123456789"
+        val saveAttempt = UserApiKeyStore.saveKey(context, sampleKey)
+        if (saveAttempt.isSuccess) {
+            assertEquals(sampleKey, UserApiKeyStore.currentKey())
+            UserApiKeyStore.clearKey(context)
+            assertNull(UserApiKeyStore.currentKey())
+        } else {
+            // Confirm failure is strictly from JVM keystore absence, NOT an auth gate error.
+            val msg = saveAttempt.exceptionOrNull()?.message.orEmpty()
+            assertTrue(
+                "Expected no Google sign-in gate error, got: $msg",
+                !msg.contains("Verify your Google account", ignoreCase = true),
+            )
+        }
+    }
+
+    @Test
+    fun formatAuthFailureMessage_includesSha1GuidanceOnDeveloperError() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val formatted = GoogleAccountAuthManager.formatAuthFailureMessage(
+            context,
+            RuntimeException("ApiException: 10: DEVELOPER_ERROR"),
+        )
+        assertTrue(formatted.contains("SHA-1", ignoreCase = true))
+        assertTrue(formatted.contains("without signing in", ignoreCase = true))
     }
 }

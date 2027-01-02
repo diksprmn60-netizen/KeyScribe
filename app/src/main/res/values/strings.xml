@@ -111,6 +111,8 @@
     <string name="sub_style_toolbar_desc">Toolbar height, icon size &amp; prediction strip</string>
     <string name="sub_style_keys_title">Key Geometry &amp; Spacing</string>
     <string name="sub_style_keys_desc">Width, key height, gaps, radius &amp; number row</string>
+    <string name="sub_style_studio_title">Keyboard Layout Studio</string>
+    <string name="sub_style_studio_desc">Drag strips, pinch resize &amp; separate Portrait/Landscape</string>
     <string name="sub_theme_position_title">Width, Clearance &amp; Orientation</string>
     <string name="sub_theme_position_desc">One-handed width, portrait &amp; landscape gap</string>
     <string name="sub_typing_lang_title">Languages &amp; Autocorrect</string>
@@ -282,4 +284,24 @@
     <string name="macros_insert_cd">Insert macro %1$s</string>
     <string name="macros_edit_cd">Edit macro %1$s</string>
     <string name="macros_delete_cd">Delete macro %1$s</string>
+    <string name="translate_title">Translate EN↔ID</string>
+    <string name="translate_engine_badge">Offline Phrase Engine · Zero network</string>
+    <string name="translate_swap_cd">Swap translation direction</string>
+    <string name="translate_clear_cd">Clear source text</string>
+    <string name="translate_copy_cd">Copy translation</string>
+    <string name="translate_input_hint">Type or pull text from active field…</string>
+    <string name="translate_from_field_btn">From Field</string>
+    <string name="translate_insert_btn">Insert</string>
+    <string name="translate_replace_btn">Replace</string>
+    <string name="translate_output_empty">Translation appears here instantaneously.</string>
+    <string name="translate_action_cd">Translate text offline</string>
+    <string name="backup_section_title">Backup &amp; Restore</string>
+    <string name="backup_export_json">Export JSON Backup</string>
+    <string name="backup_export_encrypted">Export Encrypted (.ksb)</string>
+    <string name="backup_import_btn">Import Backup (.json / .ksb)</string>
+    <string name="backup_passphrase_title">Backup Passphrase</string>
+    <string name="backup_passphrase_hint">At least 6 characters</string>
+    <string name="backup_passphrase_export_desc">Encrypts macros, rules, and vault text locally with AES-256-GCM + PBKDF2.</string>
+    <string name="backup_passphrase_import_desc">Enter the passphrase used when creating this encrypted .ksb backup.</string>
+    <string name="vault_encrypted_badge">AES-256-GCM Encrypted</string>
 </resources>

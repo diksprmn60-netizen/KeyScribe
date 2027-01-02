@@ -30,6 +30,12 @@ enum class KeyboardLayoutMode(val label: String) {
     FLOATING("Floating"),
 }
 
+enum class LandscapeLayoutMode(val label: String) {
+    COMPACT_FULL("Full Compact"),
+    SPLIT("Split 4-Row"),
+    FOLLOW_PORTRAIT("Follow Portrait"),
+}
+
 enum class KeyboardThemeMode(val label: String) {
     AUTO("System"),
     DARK("Obsidian"),
@@ -76,6 +82,25 @@ data class KeyboardSettings(
     val keyboardHorizontalOffsetDp: Int = 0,
     val keyboardVerticalOffsetDp: Int = 0,
     val landscapeAutoAdjust: Boolean = true,
+    val landscapeLayoutMode: LandscapeLayoutMode = LandscapeLayoutMode.COMPACT_FULL,
+    // Independent saved Landscape layout profile (Portrait uses the base fields above)
+    val landscapeKeyHeightDp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyHeightDp,
+    val landscapeKeyboardWidthPercent: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyboardWidthPercent,
+    val landscapeToolbarHeightDp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.toolbarHeightDp,
+    val landscapeToolbarIconSizeDp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.toolbarIconSizeDp,
+    val landscapePredictionBarHeightDp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.predictionBarHeightDp,
+    val landscapeKeyGapDp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyGapDp,
+    val landscapeKeyRowGapDp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyRowGapDp,
+    val landscapeKeyCornerRadiusDp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyCornerRadiusDp,
+    val landscapeKeyFontSizeSp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyFontSizeSp,
+    val landscapeKeyIconSizeDp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyIconSizeDp,
+    val landscapeBottomRowScalePercent: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.bottomRowScalePercent,
+    val landscapeHorizontalOffsetDp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.horizontalOffsetDp,
+    val landscapeVerticalOffsetDp: Int = OrientationLayoutProfile.DEFAULT_LANDSCAPE.verticalOffsetDp,
+    val landscapeShowNumberRow: Boolean = OrientationLayoutProfile.DEFAULT_LANDSCAPE.showNumberRow,
+    val landscapeStripOrder: List<KeyboardStrip> = OrientationLayoutProfile.DEFAULT_LANDSCAPE.stripOrder,
+    val mathCanvasHeightDp: Int = 180,
+    val mathAutoClearOnInsert: Boolean = false,
     val showPredictionBar: Boolean = true,
     val autoExpandShortcuts: Boolean = true,
     val hapticsEnabled: Boolean = true,
@@ -106,6 +131,7 @@ data class KeyboardSettings(
     val enableHardwareShortcuts: Boolean = true,
     val enableAutofillInline: Boolean = true,
     val totalVaultLimitMb: Int = 250,
+    // Reserved for persisting draggable floating-pill coordinates across restarts.
     val overlayXFraction: Float = 0.92f,
     val overlayYFraction: Float = 0.25f,
     // Full feature visibility customization
@@ -165,6 +191,7 @@ val DEFAULT_VISIBLE_TOOLBAR_MODES: Set<String> = setOf(
     "VOICE",
     "SCAN",
     "HISTORY",
+    "TRANSLATE",
 )
 
 val DEFAULT_EXPRESSION_TABS: Set<String> = setOf(
@@ -201,7 +228,26 @@ class SettingsRepository(private val context: Context) {
         val KEYBOARD_OFFSET_X_DP = intPreferencesKey("keyboard_offset_x_dp")
         val KEYBOARD_OFFSET_Y_DP = intPreferencesKey("keyboard_offset_y_dp")
         val STRIP_ORDER = stringPreferencesKey("keyboard_strip_order")
+        val STRIP_ORDER_V2_MIGRATED = booleanPreferencesKey("keyboard_strip_order_v2_migrated")
         val LANDSCAPE_AUTO_ADJUST = booleanPreferencesKey("landscape_auto_adjust")
+        val LANDSCAPE_LAYOUT_MODE = stringPreferencesKey("landscape_layout_mode")
+        val LAND_KEY_HEIGHT_DP = intPreferencesKey("land_key_height_dp")
+        val LAND_WIDTH_PCT = intPreferencesKey("land_keyboard_width_percent")
+        val LAND_TOOLBAR_HEIGHT_DP = intPreferencesKey("land_toolbar_height_dp")
+        val LAND_TOOLBAR_ICON_DP = intPreferencesKey("land_toolbar_icon_size_dp")
+        val LAND_PREDICTION_HEIGHT_DP = intPreferencesKey("land_prediction_bar_height_dp")
+        val LAND_KEY_GAP_DP = intPreferencesKey("land_key_gap_dp")
+        val LAND_KEY_ROW_GAP_DP = intPreferencesKey("land_key_row_gap_dp")
+        val LAND_KEY_CORNER_DP = intPreferencesKey("land_key_corner_radius_dp")
+        val LAND_KEY_FONT_SP = intPreferencesKey("land_key_font_size_sp")
+        val LAND_KEY_ICON_DP = intPreferencesKey("land_key_icon_size_dp")
+        val LAND_BOTTOM_ROW_SCALE_PCT = intPreferencesKey("land_bottom_row_scale_pct")
+        val LAND_OFFSET_X_DP = intPreferencesKey("land_keyboard_offset_x_dp")
+        val LAND_OFFSET_Y_DP = intPreferencesKey("land_keyboard_offset_y_dp")
+        val LAND_NUMBER_ROW = booleanPreferencesKey("land_show_number_row")
+        val LAND_STRIP_ORDER = stringPreferencesKey("land_keyboard_strip_order")
+        val MATH_CANVAS_HEIGHT_DP = intPreferencesKey("math_canvas_height_dp")
+        val MATH_AUTO_CLEAR_ON_INSERT = booleanPreferencesKey("math_auto_clear_on_insert")
         val SHOW_PREDICTION_BAR = booleanPreferencesKey("show_prediction_bar")
         val AUTO_EXPAND_SHORTCUTS = booleanPreferencesKey("auto_expand_shortcuts")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
@@ -329,6 +375,26 @@ class SettingsRepository(private val context: Context) {
                 keyboardHorizontalOffsetDp = (prefs[Keys.KEYBOARD_OFFSET_X_DP] ?: 0).coerceIn(-48, 48),
                 keyboardVerticalOffsetDp = (prefs[Keys.KEYBOARD_OFFSET_Y_DP] ?: 0).coerceIn(0, 40),
                 landscapeAutoAdjust = prefs[Keys.LANDSCAPE_AUTO_ADJUST] ?: true,
+                landscapeLayoutMode = prefs[Keys.LANDSCAPE_LAYOUT_MODE]?.let { name ->
+                    LandscapeLayoutMode.entries.find { it.name == name }
+                } ?: LandscapeLayoutMode.COMPACT_FULL,
+                landscapeKeyHeightDp = (prefs[Keys.LAND_KEY_HEIGHT_DP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyHeightDp).coerceIn(24, 58),
+                landscapeKeyboardWidthPercent = (prefs[Keys.LAND_WIDTH_PCT] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyboardWidthPercent).coerceIn(65, 100),
+                landscapeToolbarHeightDp = (prefs[Keys.LAND_TOOLBAR_HEIGHT_DP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.toolbarHeightDp).coerceIn(26, 76),
+                landscapeToolbarIconSizeDp = (prefs[Keys.LAND_TOOLBAR_ICON_DP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.toolbarIconSizeDp).coerceIn(12, 32),
+                landscapePredictionBarHeightDp = (prefs[Keys.LAND_PREDICTION_HEIGHT_DP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.predictionBarHeightDp).coerceIn(24, 64),
+                landscapeKeyGapDp = (prefs[Keys.LAND_KEY_GAP_DP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyGapDp).coerceIn(1, 12),
+                landscapeKeyRowGapDp = (prefs[Keys.LAND_KEY_ROW_GAP_DP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyRowGapDp).coerceIn(1, 12),
+                landscapeKeyCornerRadiusDp = (prefs[Keys.LAND_KEY_CORNER_DP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyCornerRadiusDp).coerceIn(4, 16),
+                landscapeKeyFontSizeSp = (prefs[Keys.LAND_KEY_FONT_SP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyFontSizeSp).coerceIn(12, 26),
+                landscapeKeyIconSizeDp = (prefs[Keys.LAND_KEY_ICON_DP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.keyIconSizeDp).coerceIn(13, 28),
+                landscapeBottomRowScalePercent = (prefs[Keys.LAND_BOTTOM_ROW_SCALE_PCT] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.bottomRowScalePercent).coerceIn(85, 125),
+                landscapeHorizontalOffsetDp = (prefs[Keys.LAND_OFFSET_X_DP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.horizontalOffsetDp).coerceIn(-48, 48),
+                landscapeVerticalOffsetDp = (prefs[Keys.LAND_OFFSET_Y_DP] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.verticalOffsetDp).coerceIn(0, 40),
+                landscapeShowNumberRow = prefs[Keys.LAND_NUMBER_ROW] ?: OrientationLayoutProfile.DEFAULT_LANDSCAPE.showNumberRow,
+                landscapeStripOrder = KeyboardStripOrder.decode(prefs[Keys.LAND_STRIP_ORDER]),
+                mathCanvasHeightDp = (prefs[Keys.MATH_CANVAS_HEIGHT_DP] ?: 180).coerceIn(120, 360),
+                mathAutoClearOnInsert = prefs[Keys.MATH_AUTO_CLEAR_ON_INSERT] ?: false,
                 showPredictionBar = prefs[Keys.SHOW_PREDICTION_BAR] ?: true,
                 autoExpandShortcuts = prefs[Keys.AUTO_EXPAND_SHORTCUTS] ?: true,
                 hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
@@ -367,7 +433,10 @@ class SettingsRepository(private val context: Context) {
                 overlayYFraction = (prefs[Keys.OVERLAY_Y_FRAC] ?: 0.25f).coerceIn(0.05f, 0.9f),
                 visibleToolbarModes = prefs[Keys.VISIBLE_TOOLBAR_MODES] ?: DEFAULT_VISIBLE_TOOLBAR_MODES,
                 toolbarToolOrder = ToolbarToolOrder.decode(prefs[Keys.TOOLBAR_TOOL_ORDER]),
-                stripOrder = KeyboardStripOrder.decode(prefs[Keys.STRIP_ORDER]),
+                stripOrder = KeyboardStripOrder.decodeWithMigration(
+                    value = prefs[Keys.STRIP_ORDER],
+                    migratedToV2 = prefs[Keys.STRIP_ORDER_V2_MIGRATED] ?: false,
+                ),
                 enabledExpressionTabs = prefs[Keys.ENABLED_EXPRESSION_TABS]
                     ?.takeIf { it.isNotEmpty() }
                     ?: DEFAULT_EXPRESSION_TABS,
@@ -642,6 +711,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setStripOrder(order: List<KeyboardStrip>) {
         context.keyScribeDataStore.edit {
             it[Keys.STRIP_ORDER] = KeyboardStripOrder.encode(order)
+            it[Keys.STRIP_ORDER_V2_MIGRATED] = true
             // Keep clipboardPrompterPosition in sync for any legacy readers
             val prompterIdx = order.indexOf(KeyboardStrip.PROMPTER)
             val toolbarIdx = order.indexOf(KeyboardStrip.TOOLBAR)
@@ -658,6 +728,63 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLandscapeAutoAdjust(enabled: Boolean) {
         context.keyScribeDataStore.edit { it[Keys.LANDSCAPE_AUTO_ADJUST] = enabled }
+    }
+
+    suspend fun setLandscapeLayoutMode(mode: LandscapeLayoutMode) {
+        context.keyScribeDataStore.edit { it[Keys.LANDSCAPE_LAYOUT_MODE] = mode.name }
+    }
+
+    suspend fun saveOrientationProfile(isLandscape: Boolean, profile: OrientationLayoutProfile) {
+        val safe = profile.clamped(isLandscape)
+        context.keyScribeDataStore.edit { prefs ->
+            if (isLandscape) {
+                prefs[Keys.LAND_KEY_HEIGHT_DP] = safe.keyHeightDp
+                prefs[Keys.LAND_WIDTH_PCT] = safe.keyboardWidthPercent
+                prefs[Keys.LAND_TOOLBAR_HEIGHT_DP] = safe.toolbarHeightDp
+                prefs[Keys.LAND_TOOLBAR_ICON_DP] = safe.toolbarIconSizeDp
+                prefs[Keys.LAND_PREDICTION_HEIGHT_DP] = safe.predictionBarHeightDp
+                prefs[Keys.LAND_KEY_GAP_DP] = safe.keyGapDp
+                prefs[Keys.LAND_KEY_ROW_GAP_DP] = safe.keyRowGapDp
+                prefs[Keys.LAND_KEY_CORNER_DP] = safe.keyCornerRadiusDp
+                prefs[Keys.LAND_KEY_FONT_SP] = safe.keyFontSizeSp
+                prefs[Keys.LAND_KEY_ICON_DP] = safe.keyIconSizeDp
+                prefs[Keys.LAND_BOTTOM_ROW_SCALE_PCT] = safe.bottomRowScalePercent
+                prefs[Keys.LAND_OFFSET_X_DP] = safe.horizontalOffsetDp
+                prefs[Keys.LAND_OFFSET_Y_DP] = safe.verticalOffsetDp
+                prefs[Keys.LAND_NUMBER_ROW] = safe.showNumberRow
+                prefs[Keys.LAND_STRIP_ORDER] = KeyboardStripOrder.encode(safe.stripOrder)
+            } else {
+                prefs[Keys.KEY_HEIGHT_DP] = safe.keyHeightDp
+                prefs[Keys.KEYBOARD_WIDTH_PCT] = safe.keyboardWidthPercent
+                prefs[Keys.TOOLBAR_HEIGHT_DP] = safe.toolbarHeightDp
+                prefs[Keys.TOOLBAR_ICON_DP] = safe.toolbarIconSizeDp
+                prefs[Keys.PREDICTION_BAR_HEIGHT_DP] = safe.predictionBarHeightDp
+                prefs[Keys.KEY_GAP_DP] = safe.keyGapDp
+                prefs[Keys.KEY_ROW_GAP_DP] = safe.keyRowGapDp
+                prefs[Keys.KEY_CORNER_DP] = safe.keyCornerRadiusDp
+                prefs[Keys.KEY_FONT_SP] = safe.keyFontSizeSp
+                prefs[Keys.KEY_ICON_SIZE_DP] = safe.keyIconSizeDp
+                prefs[Keys.BOTTOM_ROW_SCALE_PCT] = safe.bottomRowScalePercent
+                prefs[Keys.KEYBOARD_OFFSET_X_DP] = safe.horizontalOffsetDp
+                prefs[Keys.KEYBOARD_OFFSET_Y_DP] = safe.verticalOffsetDp
+                prefs[Keys.NUMBER_ROW] = safe.showNumberRow
+                prefs[Keys.STRIP_ORDER] = KeyboardStripOrder.encode(safe.stripOrder)
+                prefs[Keys.STRIP_ORDER_V2_MIGRATED] = true
+            }
+        }
+    }
+
+    suspend fun resetOrientationLayout(isLandscape: Boolean) {
+        val defaultProfile = if (isLandscape) {
+            OrientationLayoutProfile.DEFAULT_LANDSCAPE
+        } else {
+            OrientationLayoutProfile.DEFAULT_PORTRAIT
+        }
+        saveOrientationProfile(isLandscape, defaultProfile)
+    }
+
+    suspend fun copyPortraitLayoutToLandscape(currentSettings: KeyboardSettings) {
+        saveOrientationProfile(isLandscape = true, profile = currentSettings.portraitProfile())
     }
 
     suspend fun setShowPredictionBar(enabled: Boolean) {
@@ -691,8 +818,10 @@ class SettingsRepository(private val context: Context) {
             it[Keys.KEYBOARD_OFFSET_X_DP] = 0
             it[Keys.KEYBOARD_OFFSET_Y_DP] = 0
             it[Keys.STRIP_ORDER] = KeyboardStripOrder.encode(KeyboardStripOrder.DEFAULT)
+            it[Keys.STRIP_ORDER_V2_MIGRATED] = true
             it[Keys.CLIPBOARD_PROMPTER_POSITION] = ClipboardPrompterPosition.BELOW_TOOLBAR.name
             it[Keys.LANDSCAPE_AUTO_ADJUST] = true
+            it[Keys.LANDSCAPE_LAYOUT_MODE] = LandscapeLayoutMode.COMPACT_FULL.name
         }
     }
 
@@ -986,17 +1115,13 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Updates the App UI language dataset (`assets/i18n/<code>.json`) independently from
+     * keyboard typing, voice dictation, and handwriting languages.
+     */
     suspend fun setAppLanguage(language: AppLanguage) {
         context.keyScribeDataStore.edit { prefs ->
             prefs[Keys.APP_LANGUAGE] = language.code
-            val active = (prefs[Keys.ACTIVE_LANGUAGES] ?: setOf("en-US", "id-ID")).toMutableSet()
-            active.add(language.defaultLocaleTag)
-            prefs[Keys.ACTIVE_LANGUAGES] = active
-            val voice = (prefs[Keys.SELECTED_VOICE_LANGS] ?: setOf("en-US")).toMutableSet()
-            voice.add(language.defaultLocaleTag)
-            prefs[Keys.SELECTED_VOICE_LANGS] = voice
-            prefs[Keys.ACTIVE_VOICE_LANG] = language.defaultLocaleTag
-            prefs[Keys.HANDWRITING_LANG] = language.code
         }
     }
 
@@ -1125,6 +1250,18 @@ class SettingsRepository(private val context: Context) {
         context.keyScribeDataStore.edit {
             it[Keys.AI_MODEL_PRESET_ID] = preset.id
             it[Keys.CUSTOM_AI_MODEL_ID] = normalizedCustom
+        }
+    }
+
+    suspend fun setMathCanvasHeightDp(heightDp: Int) {
+        context.keyScribeDataStore.edit {
+            it[Keys.MATH_CANVAS_HEIGHT_DP] = heightDp.coerceIn(120, 360)
+        }
+    }
+
+    suspend fun setMathAutoClearOnInsert(enabled: Boolean) {
+        context.keyScribeDataStore.edit {
+            it[Keys.MATH_AUTO_CLEAR_ON_INSERT] = enabled
         }
     }
 }

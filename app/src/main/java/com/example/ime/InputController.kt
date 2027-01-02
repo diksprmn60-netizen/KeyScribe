@@ -23,6 +23,7 @@ enum class KeyboardMode(val label: String) {
     VOICE("Voice"),
     SCAN("Scan"),
     HISTORY("Clips"),
+    TRANSLATE("Trans"),
 }
 
 enum class KeyboardSurfaceMode {
@@ -83,6 +84,7 @@ interface InputController {
     fun requestAudioPermission()
     fun hasAudioPermission(): Boolean
     fun openSettingsApp() = Unit
+    fun openLayoutStudio() = openSettingsApp()
     fun toggleFloatingOverlay() = Unit
     fun requestOverlayPermission() = Unit
     fun onSelectVoiceLanguage(tag: String) = Unit

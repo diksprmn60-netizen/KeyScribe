@@ -109,8 +109,7 @@ class SmartScannerActivity : ComponentActivity() {
         setContent {
             val settingsRepo = remember { SettingsRepository(this) }
             val settings by settingsRepo.settingsFlow.collectAsState(initial = KeyboardSettings())
-            val localizedContext = com.example.data.rememberLocalizedContext(settings.appLanguage)
-            androidx.compose.runtime.CompositionLocalProvider(LocalContext provides localizedContext) {
+            com.example.data.ProvideAppLanguage(language = settings.appLanguage) {
                 KeyScribeTheme(darkTheme = true) {
                     SmartScannerHost(
                         initialMode = initialMode,

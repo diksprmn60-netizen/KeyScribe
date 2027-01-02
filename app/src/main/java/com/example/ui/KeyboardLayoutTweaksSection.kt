@@ -181,6 +181,33 @@ fun KeyboardLayoutTweaksSection(
             }
         }
 
+        // Landscape Layout Mode selector (Gboard Full Compact / Split 4-Row / Follow Portrait)
+        Text(
+            text = com.example.data.appStr("landscape_layout_label", "Landscape Keyboard Layout"),
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.onSurface,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            com.example.data.LandscapeLayoutMode.entries.forEach { mode ->
+                val labelKey = when (mode) {
+                    com.example.data.LandscapeLayoutMode.COMPACT_FULL -> "landscape_mode_compact_full"
+                    com.example.data.LandscapeLayoutMode.SPLIT -> "landscape_mode_split"
+                    com.example.data.LandscapeLayoutMode.FOLLOW_PORTRAIT -> "landscape_mode_follow"
+                }
+                OptionChip(
+                    label = com.example.data.appStr(labelKey, mode.label),
+                    selected = settings.landscapeLayoutMode == mode,
+                    onClick = { scope.launch { settingsRepository.setLandscapeLayoutMode(mode) } },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("tweaks_landscape_mode_${mode.name.lowercase()}"),
+                )
+            }
+        }
+
         HorizontalDivider(color = colors.outlineVariant)
 
         Text(
@@ -189,6 +216,11 @@ fun KeyboardLayoutTweaksSection(
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.primary,
+        )
+        SubSettingNavRow(
+            subPage = SettingsSubPage.STYLE_LAYOUT_STUDIO,
+            summaryBadge = "${settings.keyHeightDp}dp port · ${settings.landscapeKeyHeightDp}dp land",
+            onClick = { onOpenSubPage(SettingsSubPage.STYLE_LAYOUT_STUDIO) },
         )
         SubSettingNavRow(
             subPage = SettingsSubPage.STYLE_TOOLBAR_STRIP,

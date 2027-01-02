@@ -253,11 +253,53 @@ fun ThemePositionSubPage(
         )
 
         ToggleRow(
-            title = stringResource(R.string.keypad_landscape_auto_title),
-            subtitle = stringResource(R.string.keypad_landscape_auto_subtitle),
+            title = com.example.data.appStr(
+                "keypad_landscape_auto_title",
+                stringResource(R.string.keypad_landscape_auto_title),
+            ),
+            subtitle = com.example.data.appStr(
+                "keypad_landscape_auto_subtitle",
+                stringResource(R.string.keypad_landscape_auto_subtitle),
+            ),
             checked = settings.landscapeAutoAdjust,
             onCheckedChange = { scope.launch { settingsRepository.setLandscapeAutoAdjust(it) } },
         )
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = com.example.data.appStr("landscape_layout_label", "Landscape Keyboard Layout"),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = com.example.data.appStr(
+                    "landscape_layout_hint",
+                    "Gboard-compact folds numbers 1–0 into Q–P corners and collapses banners for maximum screen visibility.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                com.example.data.LandscapeLayoutMode.entries.forEach { mode ->
+                    val labelKey = when (mode) {
+                        com.example.data.LandscapeLayoutMode.COMPACT_FULL -> "landscape_mode_compact_full"
+                        com.example.data.LandscapeLayoutMode.SPLIT -> "landscape_mode_split"
+                        com.example.data.LandscapeLayoutMode.FOLLOW_PORTRAIT -> "landscape_mode_follow"
+                    }
+                    OptionChip(
+                        label = com.example.data.appStr(labelKey, mode.label),
+                        selected = settings.landscapeLayoutMode == mode,
+                        onClick = { scope.launch { settingsRepository.setLandscapeLayoutMode(mode) } },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("landscape_layout_mode_${mode.name.lowercase()}"),
+                    )
+                }
+            }
+        }
     }
 }
 

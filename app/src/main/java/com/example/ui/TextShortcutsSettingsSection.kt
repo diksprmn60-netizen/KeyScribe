@@ -56,6 +56,17 @@ import com.example.data.SettingsRepository
 import com.example.text.MacroCategories
 import com.example.text.TextShortcut
 import com.example.text.TextShortcutsRepository
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.example.data.KeyScribeBackupManager
+import com.example.data.VaultCrypto
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.launch
@@ -87,7 +98,88 @@ fun TextShortcutsSettingsSection(
     var editingOriginalTrigger by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(SETTINGS_FILTER_ALL) }
+    val context = LocalContext.current
     var feedbackMsg by remember { mutableStateOf<String?>(null) }
+    var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
+    var showExportPassDialog by remember { mutableStateOf(false) }
+    var pendingImportPayload by remember { mutableStateOf<String?>(null) }
+    var passphraseDraft by remember { mutableStateOf("") }
+    var passphraseError by remember { mutableStateOf<String?>(null) }
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val json = KeyScribeBackupManager.encodeShortcutsBundleJson(
+                        shortcuts = shortcutsRepository.getShortcutsSnapshot(),
+                        autoCorrectRules = shortcutsRepository.getAutoCorrectSnapshot(),
+                    )
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Unable to open destination file.")
+                }.onSuccess {
+                    feedbackMsg = "Exported macros & auto-correct rules (.json)."
+                }.onFailure { err ->
+                    feedbackMsg = "Export failed: ${err.localizedMessage}"
+                }
+            }
+        }
+    }
+
+    val exportEncryptedLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        val pass = pendingExportPassphrase
+        pendingExportPassphrase = null
+        if (uri != null && !pass.isNullOrEmpty()) {
+            scope.launch {
+                runCatching {
+                    val json = KeyScribeBackupManager.encodeShortcutsBundleJson(
+                        shortcuts = shortcutsRepository.getShortcutsSnapshot(),
+                        autoCorrectRules = shortcutsRepository.getAutoCorrectSnapshot(),
+                    )
+                    val encrypted = VaultCrypto.encryptBackupWithPassphrase(json, pass).getOrThrow()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(encrypted.toByteArray(Charsets.UTF_8))
+                    } ?: error("Unable to open destination file.")
+                }.onSuccess {
+                    feedbackMsg = "Exported encrypted macro backup (.ksb)."
+                }.onFailure { err ->
+                    feedbackMsg = "Encrypted export failed: ${err.localizedMessage}"
+                }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val content = context.contentResolver.openInputStream(uri)?.use { inp ->
+                        inp.readBytes().toString(Charsets.UTF_8)
+                    } ?: error("Could not read selected file.")
+                    if (VaultCrypto.isEncryptedBackup(content)) {
+                        passphraseDraft = ""
+                        passphraseError = null
+                        pendingImportPayload = content
+                    } else {
+                        val summary = KeyScribeBackupManager.importPayload(
+                            rawContent = content,
+                            passphrase = null,
+                            shortcutsRepository = shortcutsRepository,
+                        ).getOrThrow()
+                        feedbackMsg = "Imported ${summary.shortcutsImported} macros & ${summary.autoCorrectImported} rules."
+                    }
+                }.onFailure { err ->
+                    feedbackMsg = "Import failed: ${err.localizedMessage}"
+                }
+            }
+        }
+    }
 
     val availableFilters = remember(shortcuts) {
         val present = shortcuts.map { it.category }.toSet()
@@ -492,7 +584,158 @@ fun TextShortcutsSettingsSection(
             Spacer(modifier = Modifier.size(6.dp))
             Text(stringResource(R.string.shortcuts_reset_defaults), fontSize = 12.sp)
         }
+
+        // Backup & Restore (JSON + AES-GCM encrypted .ksb)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = { exportJsonLauncher.launch("keyscribe_macros.json") },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("macros_export_json_btn"),
+            ) {
+                Icon(Icons.Filled.SaveAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.size(4.dp))
+                Text("Export JSON", fontSize = 11.sp, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = {
+                    passphraseDraft = ""
+                    passphraseError = null
+                    showExportPassDialog = true
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("macros_export_ksb_btn"),
+            ) {
+                Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.size(4.dp))
+                Text("Encrypt .ksb", fontSize = 11.sp, maxLines = 1)
+            }
+        }
+        OutlinedButton(
+            onClick = { importBackupLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("macros_import_backup_btn"),
+        ) {
+            Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(stringResource(R.string.backup_import_btn), fontSize = 12.sp)
+        }
     }
+
+    if (showExportPassDialog) {
+        BackupPassphraseDialog(
+            title = stringResource(R.string.backup_passphrase_title),
+            description = stringResource(R.string.backup_passphrase_export_desc),
+            confirmLabel = "Continue",
+            passphrase = passphraseDraft,
+            error = passphraseError,
+            onPassphraseChange = {
+                passphraseDraft = it
+                passphraseError = null
+            },
+            onDismiss = { showExportPassDialog = false },
+            onConfirm = {
+                if (passphraseDraft.length < VaultCrypto.MIN_PASSPHRASE_LENGTH) {
+                    passphraseError = "Use at least ${VaultCrypto.MIN_PASSPHRASE_LENGTH} characters."
+                } else {
+                    pendingExportPassphrase = passphraseDraft
+                    showExportPassDialog = false
+                    exportEncryptedLauncher.launch("keyscribe_macros.ksb")
+                }
+            },
+        )
+    }
+
+    val encryptedImport = pendingImportPayload
+    if (encryptedImport != null) {
+        BackupPassphraseDialog(
+            title = stringResource(R.string.backup_passphrase_title),
+            description = stringResource(R.string.backup_passphrase_import_desc),
+            confirmLabel = "Unlock & Import",
+            passphrase = passphraseDraft,
+            error = passphraseError,
+            onPassphraseChange = {
+                passphraseDraft = it
+                passphraseError = null
+            },
+            onDismiss = { pendingImportPayload = null },
+            onConfirm = {
+                scope.launch {
+                    KeyScribeBackupManager.importPayload(
+                        rawContent = encryptedImport,
+                        passphrase = passphraseDraft,
+                        shortcutsRepository = shortcutsRepository,
+                    ).onSuccess { summary ->
+                        pendingImportPayload = null
+                        feedbackMsg = "Unlocked & imported ${summary.shortcutsImported} macros & ${summary.autoCorrectImported} rules."
+                    }.onFailure {
+                        passphraseError = "Wrong passphrase or corrupted .ksb file."
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun BackupPassphraseDialog(
+    title: String,
+    description: String,
+    confirmLabel: String,
+    passphrase: String,
+    error: String?,
+    onPassphraseChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontFamily = DisplayFontFamily, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = onPassphraseChange,
+                    label = { Text(stringResource(R.string.backup_passphrase_hint)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    isError = error != null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("backup_passphrase_input"),
+                )
+                if (error != null) {
+                    Text(error, fontSize = 11.sp, color = colors.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("backup_passphrase_confirm"),
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @Composable

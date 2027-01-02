@@ -5,9 +5,45 @@ import org.junit.Test
 
 class KeyboardStripOrderTest {
     @Test
+    fun defaultOrderMatchesPredictionPrompterToolbarKeyboard() {
+        assertEquals(
+            listOf(
+                KeyboardStrip.PREDICTION,
+                KeyboardStrip.PROMPTER,
+                KeyboardStrip.TOOLBAR,
+                KeyboardStrip.KEYBOARD,
+            ),
+            KeyboardStripOrder.DEFAULT,
+        )
+    }
+
+    @Test
     fun decodesEmptyOrCorruptValueToDefaultOrder() {
         assertEquals(KeyboardStripOrder.DEFAULT, KeyboardStripOrder.decode(null))
         assertEquals(KeyboardStripOrder.DEFAULT, KeyboardStripOrder.decode("UNKNOWN,INVALID"))
+    }
+
+    @Test
+    fun migratesLegacyDefaultOnlyOnceWithoutOverwritingCustomOrder() {
+        val legacyEncoded = KeyboardStripOrder.encode(KeyboardStripOrder.LEGACY_DEFAULT)
+        assertEquals(
+            KeyboardStripOrder.DEFAULT,
+            KeyboardStripOrder.decodeWithMigration(legacyEncoded, migratedToV2 = false),
+        )
+        assertEquals(
+            KeyboardStripOrder.LEGACY_DEFAULT,
+            KeyboardStripOrder.decodeWithMigration(legacyEncoded, migratedToV2 = true),
+        )
+        val custom = listOf(
+            KeyboardStrip.TOOLBAR,
+            KeyboardStrip.KEYBOARD,
+            KeyboardStrip.PROMPTER,
+            KeyboardStrip.PREDICTION,
+        )
+        assertEquals(
+            custom,
+            KeyboardStripOrder.decodeWithMigration(KeyboardStripOrder.encode(custom), migratedToV2 = false),
+        )
     }
 
     @Test
@@ -42,17 +78,17 @@ class KeyboardStripOrderTest {
         assertEquals(
             listOf(
                 KeyboardStrip.PROMPTER,
-                KeyboardStrip.PREDICTION,
                 KeyboardStrip.TOOLBAR,
+                KeyboardStrip.PREDICTION,
                 KeyboardStrip.KEYBOARD,
             ),
             swapped,
         )
-        val movedUp = KeyboardStripOrder.moveBy(KeyboardStripOrder.DEFAULT, KeyboardStrip.PREDICTION, -1)
+        val movedUp = KeyboardStripOrder.moveBy(KeyboardStripOrder.DEFAULT, KeyboardStrip.TOOLBAR, -1)
         assertEquals(
             listOf(
-                KeyboardStrip.TOOLBAR,
                 KeyboardStrip.PREDICTION,
+                KeyboardStrip.TOOLBAR,
                 KeyboardStrip.PROMPTER,
                 KeyboardStrip.KEYBOARD,
             ),
@@ -60,7 +96,7 @@ class KeyboardStripOrderTest {
         )
         assertEquals(
             KeyboardStripOrder.DEFAULT,
-            KeyboardStripOrder.moveBy(KeyboardStripOrder.DEFAULT, KeyboardStrip.TOOLBAR, -1),
+            KeyboardStripOrder.moveBy(KeyboardStripOrder.DEFAULT, KeyboardStrip.PREDICTION, -1),
         )
     }
 }

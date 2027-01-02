@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ViewQuilt
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Key
@@ -59,6 +60,12 @@ enum class SettingsSubPage(
     @StringRes val descRes: Int,
     val icon: ImageVector,
 ) {
+    STYLE_LAYOUT_STUDIO(
+        parentDeck = SettingsDeck.STYLE,
+        titleRes = R.string.sub_style_studio_title,
+        descRes = R.string.sub_style_studio_desc,
+        icon = Icons.Filled.DashboardCustomize,
+    ),
     STYLE_TOOLBAR_STRIP(
         parentDeck = SettingsDeck.STYLE,
         titleRes = R.string.sub_style_toolbar_title,

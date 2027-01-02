@@ -30,6 +30,7 @@ object UserApiKeyStore {
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
+    internal const val LOCAL_DEVICE_SLOT = "__local_device__"
 
     @Volatile
     private var appContext: Context? = null
@@ -38,25 +39,31 @@ object UserApiKeyStore {
     private var hasSyncedOnce: Boolean = false
 
     @Volatile
-    private var lastSyncedUid: String? = null
+    private var lastSyncedSlot: String = LOCAL_DEVICE_SLOT
 
     private val _apiKeyFlow = MutableStateFlow<String?>(null)
     val apiKeyFlow: StateFlow<String?> = _apiKeyFlow.asStateFlow()
 
     fun initialize(context: Context) {
         val ctx = context.applicationContext
-        val uid = GoogleAccountAuthManager.currentUid()
-        if (appContext === ctx && hasSyncedOnce && lastSyncedUid == uid) return
-        syncForUser(ctx, uid)
+        val slot = activeSlot(GoogleAccountAuthManager.currentUid())
+        if (appContext === ctx && hasSyncedOnce && lastSyncedSlot == slot) return
+        syncForUser(ctx, GoogleAccountAuthManager.currentUid())
     }
 
     fun syncForUser(context: Context, uid: String?) {
         val ctx = context.applicationContext
         appContext = ctx
-        lastSyncedUid = uid?.takeIf { it.isNotBlank() }
+        val cleanUid = uid?.takeIf { it.isNotBlank() }
+        val slot = activeSlot(cleanUid)
+        lastSyncedSlot = slot
         hasSyncedOnce = true
-        val safeUid = lastSyncedUid
-        _apiKeyFlow.value = if (safeUid == null) null else readDecryptedKey(ctx, safeUid)
+        val scopedKey = readDecryptedKey(ctx, slot)
+        _apiKeyFlow.value = scopedKey ?: if (cleanUid != null) {
+            readDecryptedKey(ctx, LOCAL_DEVICE_SLOT)
+        } else {
+            null
+        }
     }
 
     fun currentKey(): String? = _apiKeyFlow.value?.takeIf { it.isNotBlank() }
@@ -84,18 +91,20 @@ object UserApiKeyStore {
         return "${clean.take(4)}••••••${clean.takeLast(4)}"
     }
 
+    /**
+     * Saves the Gemini API key encrypted with Android Keystore AES-256-GCM.
+     * Uses the verified Google account UID slot when signed in, or the local
+     * device-scoped slot when signed out so users are never blocked by Auth failures.
+     */
     fun saveKey(context: Context, raw: String): Result<Unit> {
         val uid = GoogleAccountAuthManager.currentUid()?.takeIf { it.isNotBlank() }
-            ?: return Result.failure(
-                IllegalStateException("Verify your Google account first before saving a Gemini API key.")
-            )
-        return saveKeyForUser(context, raw, uid)
+        return saveKeyForUser(context, raw, uid ?: LOCAL_DEVICE_SLOT)
     }
 
     internal fun saveKeyForUser(context: Context, raw: String, uid: String): Result<Unit> {
         if (uid.isBlank()) {
             return Result.failure(
-                IllegalStateException("Verify your Google account first before saving a Gemini API key.")
+                IllegalArgumentException("Storage slot identifier cannot be blank.")
             )
         }
         val validationError = validateKeyFormat(raw)
@@ -116,15 +125,16 @@ object UserApiKeyStore {
                 .putString("$PREF_CIPHERTEXT_PREFIX$uid", Base64.encodeToString(encrypted, Base64.NO_WRAP))
                 .putString("$PREF_IV_PREFIX$uid", Base64.encodeToString(iv, Base64.NO_WRAP))
                 .apply()
-            lastSyncedUid = uid
+            lastSyncedSlot = uid
             hasSyncedOnce = true
             _apiKeyFlow.value = clean
         }
     }
 
     fun clearKey(context: Context? = appContext) {
-        val uid = GoogleAccountAuthManager.currentUid()?.takeIf { it.isNotBlank() } ?: lastSyncedUid
+        val uid = GoogleAccountAuthManager.currentUid()?.takeIf { it.isNotBlank() }
         clearKeyForUser(context, uid)
+        clearKeyForUser(context, LOCAL_DEVICE_SLOT)
     }
 
     internal fun clearKeyForUser(context: Context? = appContext, uid: String?) {
@@ -138,6 +148,9 @@ object UserApiKeyStore {
         }
         _apiKeyFlow.value = null
     }
+
+    private fun activeSlot(uid: String?): String =
+        uid?.takeIf { it.isNotBlank() } ?: LOCAL_DEVICE_SLOT
 
     private fun readDecryptedKey(context: Context, uid: String): String? = runCatching {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

@@ -123,6 +123,7 @@ fun PlaygroundScreen(
     onSelectHandwritingLanguage: (String) -> Unit = {},
     onSelectOcrScript: (String) -> Unit = {},
     onOpenSettingsTab: () -> Unit,
+    onOpenLayoutStudio: () -> Unit = onOpenSettingsTab,
     requestedKeyboardMode: KeyboardMode?,
     onClearRequestedMode: () -> Unit,
     pendingRichPaste: ClipboardItemEntity? = null,
@@ -370,6 +371,7 @@ fun PlaygroundScreen(
             override fun requestAudioPermission() = onRequestMic()
             override fun hasAudioPermission(): Boolean = hasMicPermission
             override fun openSettingsApp() = onOpenSettingsTab()
+            override fun openLayoutStudio() = onOpenLayoutStudio()
             override fun toggleFloatingOverlay() = onToggleFloatingOverlay()
             override fun onSelectVoiceLanguage(tag: String) = onSelectVoiceLanguage(tag)
             override fun onSelectHandwritingLanguage(tag: String) = onSelectHandwritingLanguage(tag)

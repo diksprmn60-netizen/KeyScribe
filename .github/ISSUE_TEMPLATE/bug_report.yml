@@ -44,7 +44,7 @@ body:
     id: apk_version
     attributes:
       label: APK Version / CI Run Tag
-      placeholder: "e.g., 1.3.0-debug (versionCode 4) or debug-latest CI run #"
+      placeholder: "e.g., 1.4.0-debug (versionCode 5) or debug-latest CI run #"
     validations:
       required: true
   - type: textarea

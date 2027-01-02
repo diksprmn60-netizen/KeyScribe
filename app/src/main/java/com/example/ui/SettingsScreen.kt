@@ -110,6 +110,8 @@ fun SettingsScreen(
     onRequestMic: () -> Unit,
     openUpdatesDirectly: Boolean = false,
     onClearOpenUpdatesDirectly: () -> Unit = {},
+    openLayoutStudioDirectly: Boolean = false,
+    onClearOpenLayoutStudioDirectly: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -153,6 +155,14 @@ fun SettingsScreen(
         }
     }
 
+    LaunchedEffect(openLayoutStudioDirectly) {
+        if (openLayoutStudioDirectly) {
+            activeDeckName = SettingsDeck.STYLE.name
+            activeSubPageName = SettingsSubPage.STYLE_LAYOUT_STUDIO.name
+            onClearOpenLayoutStudioDirectly()
+        }
+    }
+
     BackHandler(enabled = (activeSubPage != null || activeDeck != null) && !showThemeBuilder) {
         if (activeSubPage != null) {
             activeSubPageName = null
@@ -176,20 +186,85 @@ fun SettingsScreen(
         emptyList()
     }
 
+    var pendingFullExportPassphrase by remember { mutableStateOf<String?>(null) }
+    var showFullExportPassDialog by remember { mutableStateOf(false) }
+    var pendingFullImportPayload by remember { mutableStateOf<String?>(null) }
+    var fullPassphraseDraft by remember { mutableStateOf("") }
+    var fullPassphraseError by remember { mutableStateOf<String?>(null) }
+
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 runCatching {
-                    val json = updateCenter.buildBackupJson(historyRepository, clipboardVault)
+                    val json = updateCenter.buildBackupJson(
+                        historyRepository = historyRepository,
+                        clipboardVault = clipboardVault,
+                        shortcutsRepository = effectiveShortcutsRepo,
+                    )
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(json.toByteArray(Charsets.UTF_8))
-                    }
+                    } ?: error("Unable to open destination file.")
                 }.onSuccess {
-                    backupBanner = "Offline JSON backup exported successfully."
+                    backupBanner = "Offline JSON backup (macros + vault) exported."
                 }.onFailure { err ->
                     backupBanner = "Backup failed: ${err.localizedMessage}"
+                }
+            }
+        }
+    }
+
+    val exportEncryptedBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        val pass = pendingFullExportPassphrase
+        pendingFullExportPassphrase = null
+        if (uri != null && !pass.isNullOrEmpty()) {
+            scope.launch {
+                runCatching {
+                    val json = updateCenter.buildBackupJson(
+                        historyRepository = historyRepository,
+                        clipboardVault = clipboardVault,
+                        shortcutsRepository = effectiveShortcutsRepo,
+                    )
+                    val encrypted = com.example.data.VaultCrypto.encryptBackupWithPassphrase(json, pass).getOrThrow()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(encrypted.toByteArray(Charsets.UTF_8))
+                    } ?: error("Unable to open destination file.")
+                }.onSuccess {
+                    backupBanner = "Encrypted .ksb backup exported successfully."
+                }.onFailure { err ->
+                    backupBanner = "Encrypted export failed: ${err.localizedMessage}"
+                }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val content = context.contentResolver.openInputStream(uri)?.use { inp ->
+                        inp.readBytes().toString(Charsets.UTF_8)
+                    } ?: error("Unable to read selected backup.")
+                    if (com.example.data.VaultCrypto.isEncryptedBackup(content)) {
+                        fullPassphraseDraft = ""
+                        fullPassphraseError = null
+                        pendingFullImportPayload = content
+                    } else {
+                        val summary = com.example.data.KeyScribeBackupManager.importPayload(
+                            rawContent = content,
+                            passphrase = null,
+                            shortcutsRepository = effectiveShortcutsRepo,
+                            clipboardVault = clipboardVault,
+                        ).getOrThrow()
+                        backupBanner = "Imported ${summary.shortcutsImported} macros, ${summary.autoCorrectImported} rules, ${summary.clipboardImported} clips."
+                    }
+                }.onFailure { err ->
+                    backupBanner = "Import failed: ${err.localizedMessage}"
                 }
             }
         }
@@ -577,6 +652,13 @@ fun SettingsScreen(
                     label = "settingsSubPageTransition",
                 ) { subPage ->
                     key(deck, subPage) {
+                        if (subPage == SettingsSubPage.STYLE_LAYOUT_STUDIO) {
+                            KeyboardLayoutStudioScreen(
+                                settings = settings,
+                                settingsRepository = settingsRepository,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -651,6 +733,7 @@ fun SettingsScreen(
                                 }
                             } else {
                                 when (subPage) {
+                                    SettingsSubPage.STYLE_LAYOUT_STUDIO -> Unit
                                     SettingsSubPage.STYLE_TOOLBAR_STRIP -> StyleToolbarStripSubPage(
                                         settings = settings,
                                         settingsRepository = settingsRepository,
@@ -747,7 +830,15 @@ fun SettingsScreen(
                                         settings = settings,
                                         settingsRepository = settingsRepository,
                                         backupBanner = backupBanner,
-                                        onExportBackup = { exportBackupLauncher.launch("keyscribe_backup_v${com.example.data.KeyScribeDatabase.CURRENT_SCHEMA_VERSION}.json") },
+                                        onExportBackup = { exportBackupLauncher.launch("keyscribe_backup_v${com.example.data.BackupPayload.BACKUP_FORMAT_VERSION}.json") },
+                                        onExportEncryptedBackup = {
+                                            fullPassphraseDraft = ""
+                                            fullPassphraseError = null
+                                            showFullExportPassDialog = true
+                                        },
+                                        onImportBackup = {
+                                            importBackupLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*"))
+                                        },
                                         scope = scope,
                                     )
                                     SettingsSubPage.STORAGE_UPDATES_MODELS -> StorageUpdatesModelsSubPage(
@@ -768,6 +859,7 @@ fun SettingsScreen(
                             }
                             Spacer(modifier = Modifier.height(16.dp))
                         }
+                        }
                     }
                 }
             }
@@ -781,6 +873,61 @@ fun SettingsScreen(
         ExpressionPacksDialog(
             expressionRepo = expressionRepository,
             onDismiss = { showPacksDialog = false },
+        )
+    }
+
+    if (showFullExportPassDialog) {
+        BackupPassphraseDialog(
+            title = androidx.compose.ui.res.stringResource(com.example.R.string.backup_passphrase_title),
+            description = androidx.compose.ui.res.stringResource(com.example.R.string.backup_passphrase_export_desc),
+            confirmLabel = "Continue",
+            passphrase = fullPassphraseDraft,
+            error = fullPassphraseError,
+            onPassphraseChange = {
+                fullPassphraseDraft = it
+                fullPassphraseError = null
+            },
+            onDismiss = { showFullExportPassDialog = false },
+            onConfirm = {
+                if (fullPassphraseDraft.length < com.example.data.VaultCrypto.MIN_PASSPHRASE_LENGTH) {
+                    fullPassphraseError = "Use at least ${com.example.data.VaultCrypto.MIN_PASSPHRASE_LENGTH} characters."
+                } else {
+                    pendingFullExportPassphrase = fullPassphraseDraft
+                    showFullExportPassDialog = false
+                    exportEncryptedBackupLauncher.launch("keyscribe_backup_v${com.example.data.BackupPayload.BACKUP_FORMAT_VERSION}.ksb")
+                }
+            },
+        )
+    }
+
+    val encryptedFullImport = pendingFullImportPayload
+    if (encryptedFullImport != null) {
+        BackupPassphraseDialog(
+            title = androidx.compose.ui.res.stringResource(com.example.R.string.backup_passphrase_title),
+            description = androidx.compose.ui.res.stringResource(com.example.R.string.backup_passphrase_import_desc),
+            confirmLabel = "Unlock & Import",
+            passphrase = fullPassphraseDraft,
+            error = fullPassphraseError,
+            onPassphraseChange = {
+                fullPassphraseDraft = it
+                fullPassphraseError = null
+            },
+            onDismiss = { pendingFullImportPayload = null },
+            onConfirm = {
+                scope.launch {
+                    com.example.data.KeyScribeBackupManager.importPayload(
+                        rawContent = encryptedFullImport,
+                        passphrase = fullPassphraseDraft,
+                        shortcutsRepository = effectiveShortcutsRepo,
+                        clipboardVault = clipboardVault,
+                    ).onSuccess { summary ->
+                        pendingFullImportPayload = null
+                        backupBanner = "Unlocked & imported ${summary.shortcutsImported} macros, ${summary.autoCorrectImported} rules, ${summary.clipboardImported} clips."
+                    }.onFailure {
+                        fullPassphraseError = "Wrong passphrase or corrupted .ksb file."
+                    }
+                }
+            },
         )
     }
 }

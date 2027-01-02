@@ -14,6 +14,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 enum class HistoryType(val label: String) {
     MATH_SOLVE("Math"),
@@ -471,8 +472,22 @@ abstract class KeyScribeDatabase : RoomDatabase() {
 }
 
 class HistoryRepository(private val dao: HistoryDao) {
-    val allEntries: Flow<List<HistoryEntryEntity>> = dao.observeAll()
-    val recentEntries: Flow<List<HistoryEntryEntity>> = dao.observeRecent(16)
+    val allEntries: Flow<List<HistoryEntryEntity>> = dao.observeAll().map { list ->
+        list.map(::decryptEntry)
+    }
+    val recentEntries: Flow<List<HistoryEntryEntity>> = dao.observeRecent(16).map { list ->
+        list.map(::decryptEntry)
+    }
+
+    private fun decryptEntry(entry: HistoryEntryEntity): HistoryEntryEntity {
+        val contentDec = VaultCrypto.decryptIfEncrypted(entry.content)
+        val secondaryDec = VaultCrypto.decryptIfEncrypted(entry.secondaryText)
+        return if (contentDec === entry.content && secondaryDec === entry.secondaryText) {
+            entry
+        } else {
+            entry.copy(content = contentDec, secondaryText = secondaryDec)
+        }
+    }
 
     suspend fun save(
         type: HistoryType,
@@ -485,13 +500,13 @@ class HistoryRepository(private val dao: HistoryDao) {
             HistoryEntryEntity(
                 type = type.name,
                 title = title.ifBlank { type.label },
-                content = content.trim(),
-                secondaryText = secondaryText.trim(),
+                content = VaultCrypto.encryptForStorage(content.trim()),
+                secondaryText = VaultCrypto.encryptForStorage(secondaryText.trim()),
             )
         )
     }
 
-    suspend fun getAllSnapshot(): List<HistoryEntryEntity> = dao.getAllSnapshot()
+    suspend fun getAllSnapshot(): List<HistoryEntryEntity> = dao.getAllSnapshot().map(::decryptEntry)
     suspend fun delete(entry: HistoryEntryEntity) = dao.delete(entry)
     suspend fun clearAll() = dao.clearAll()
 }

@@ -1,8 +1,8 @@
 # KeyScribe Progress Log
 
-**Last Updated:** 2027-01-01  
-**Current Version:** `1.3.0` (`1.3.0-debug`, `versionCode = 4`, `com.aistudio.keyscribe.kvnqtx`)  
-**Verification Status:** `BUILD SUCCESSFUL` · **179 / 179** JVM/Robolectric tests passing (**41 suites**) · **5 / 5** Python bot sync tests passing · `verify-version.sh` passing
+**Last Updated:** 2027-01-02  
+**Current Version:** `1.4.0` (`1.4.0-debug`, `versionCode = 5`, `com.aistudio.keyscribe.kvnqtx`)  
+**Verification Status:** `BUILD SUCCESSFUL` · **194 / 194** JVM/Robolectric tests passing (**44 suites**) · **5 / 5** Python bot sync tests passing · `verify-version.sh` passing
 
 ---
 
@@ -10,11 +10,10 @@
 
 | Check | Command | Exact Result |
 | :--- | :--- | :--- |
-| **Version Sync** | `bash scripts/verify-version.sh` | `Version metadata consistent: 1.3.0` |
-| **Android Unit & Robolectric Tests** | `./gradlew :app:testDebugUnitTest` | `41 suites · 179 tests · 0 failures · 0 errors · 0 skipped` |
-| **Debug APK Build** | `./gradlew :app:assembleDebug` | `BUILD SUCCESSFUL` → `app/build/outputs/apk/debug/app-debug.apk` (`133 MB`) |
-| **APK Metadata** | `app/build/outputs/apk/debug/output-metadata.json` | `versionName = "1.3.0-debug"`, `versionCode = 4`, `applicationId = "com.aistudio.keyscribe.kvnqtx"`, `minSdk = 24` |
-| **Community Bot Tests** | `python3 -m unittest scripts/test_bot_sync.py` | `5 tests in 0.012s · OK` |
+| **Version Sync** | `bash scripts/verify-version.sh` | `Version metadata consistent: 1.4.0` |
+| **Android Unit & Robolectric Tests** | `./gradlew :app:testDebugUnitTest` | `44 suites · 194 tests · 0 failures · 0 errors · 0 skipped` |
+| **Applet Compilation** | `compile_applet` | `Build succeeded - the applet is compiled` |
+| **Community Bot Tests** | `python3 -m unittest scripts/test_bot_sync.py` | `5 tests · OK` |
 | **Play Policy Static Scan** | Grep for broad storage & DCL APIs | Clean (no `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `DexClassLoader`, `PathClassLoader`) |
 
 > **Honest Testing Boundary:** All checks above ran inside the cloud Linux build environment (no ADB or live physical Android device/emulator). Live IME host-app quirks, Bluetooth HID TV pairing, CameraX focus, and overlay cutout offsets remain queued for physical-device QA.
@@ -33,8 +32,9 @@
 | On-Device Voice Dictation (ID & EN built-in + downloadable packs) | **Done** | `VoiceLanguageManager.kt`, `VoiceDictationEngine.kt`, `VoicePanel.kt`, `QwertyKeyboardPanel.kt`, `SettingsVoiceStoragePanels.kt` | `VoiceDictationSupportTest` |
 | In-App Versioning (Settings Hub + Guide + Update Center) | **Done** | `SettingsScreen.kt`, `GuideScreen.kt`, `UpdateCenterRepository.kt`, `AppUpdateManager.kt` | `AppUpdateManagerTest` |
 | Dynamic Island Floating Notch HUD + Wireless Controller | **Done** | `DynamicIslandNotch.kt`, `NotchHudPanels.kt`, `FloatingOverlayService.kt`, `remote/*` | `DynamicIslandNotchTest`, `RemoteControllerTest` |
-| Offline EN↔ID Translation | Planned | — | — |
-| Room / Vault App-Level Encryption (`KS-007`) | Planned | `HistoryDatabase.kt`, `ClipboardVaultRepository.kt` | — |
+| Quick Text Snippets / Macros | **Done** | `TextShortcutsRepository.kt`, `MacrosQuickPanel.kt`, `TextShortcutsSettingsSection.kt` | `TextMacrosTest` |
+| Offline EN↔ID Phrase Translator (Inline + Clips + Macros) | **Done** | `OfflineTranslator.kt`, `InlineTranslatePanel.kt`, `ClipsHistoryPanel.kt`, `MacrosQuickPanel.kt`, `KeyScribeKeyboardRoot.kt` | `OfflineTranslatorTest` |
+| Vault AES-256-GCM Encryption & Backup/Restore (`.json` / `.ksb`) | **Done** | `VaultCrypto.kt`, `KeyScribeBackupManager.kt`, `ClipboardVaultRepository.kt`, `HistoryDatabase.kt`, `TextShortcutsSettingsSection.kt`, `SettingsScreen.kt` | `VaultCryptoAndBackupTest` |
 | Lectio / Lectio Web PWA Compatibility | Pending Spec | `GuideScreen.kt` | — |
 
 ---

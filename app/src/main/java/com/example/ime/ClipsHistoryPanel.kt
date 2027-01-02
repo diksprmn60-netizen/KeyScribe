@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.PushPin
@@ -121,6 +123,7 @@ fun ClipsHistoryPanel(
     isPrivateField: Boolean = false,
     onResolveClipboard: () -> String = { "" },
     onMacroInserted: (trigger: String, resolved: String) -> Unit = { _, _ -> },
+    onTranslateText: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -235,12 +238,17 @@ fun ClipsHistoryPanel(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 720.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
         if (shortcutsRepository != null) {
             Row(
                 modifier = Modifier
@@ -285,6 +293,7 @@ fun ClipsHistoryPanel(
                 isPrivateField = isPrivateField,
                 onResolveClipboard = onResolveClipboard,
                 onMacroInserted = onMacroInserted,
+                onTranslateText = onTranslateText,
             )
             return@Column
         }
@@ -670,6 +679,19 @@ fun ClipsHistoryPanel(
                                 modifier = Modifier.size(16.dp),
                             )
                         }
+                        if (onTranslateText != null && item.textContent.isNotBlank()) {
+                            IconButton(
+                                onClick = { onTranslateText(item.textContent) },
+                                modifier = Modifier.testTag("clips_preview_translate_btn"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Translate,
+                                    contentDescription = stringResource(R.string.translate_action_cd),
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { openEditSnippetComposer(item) },
                             modifier = Modifier.testTag("clips_preview_edit_btn"),
@@ -890,6 +912,7 @@ fun ClipsHistoryPanel(
                             onSaveNote = { item ->
                                 NoteAppExporter.openShareSheet(context, item.title, item.textContent)
                             },
+                            onTranslate = onTranslateText?.let { cb -> { item -> cb(item.textContent) } },
                         )
                     }
                 }
@@ -913,6 +936,7 @@ fun ClipsHistoryPanel(
                             onSaveNote = { item ->
                                 NoteAppExporter.openShareSheet(context, item.title, item.textContent)
                             },
+                            onTranslate = onTranslateText?.let { cb -> { item -> cb(item.textContent) } },
                         )
                     }
                 }
@@ -959,6 +983,7 @@ fun ClipsHistoryPanel(
                 }
             }
         }
+        }
     }
 }
 
@@ -984,6 +1009,7 @@ private fun ClipsGridRow(
     onTogglePin: (ClipboardItemEntity) -> Unit,
     onDelete: (ClipboardItemEntity) -> Unit,
     onSaveNote: (ClipboardItemEntity) -> Unit,
+    onTranslate: ((ClipboardItemEntity) -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -998,6 +1024,7 @@ private fun ClipsGridRow(
                 onTogglePin = { onTogglePin(item) },
                 onDelete = { onDelete(item) },
                 onSaveNote = { onSaveNote(item) },
+                onTranslate = onTranslate?.let { cb -> { cb(item) } },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -1016,6 +1043,7 @@ private fun GboardClipTile(
     onTogglePin: () -> Unit,
     onDelete: () -> Unit,
     onSaveNote: () -> Unit,
+    onTranslate: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
@@ -1147,6 +1175,19 @@ private fun GboardClipTile(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (type == ClipboardItemType.TEXT) {
+                if (onTranslate != null) {
+                    IconButton(
+                        onClick = onTranslate,
+                        modifier = Modifier.testTag("clip_translate_${item.id}"),
+                    ) {
+                        Icon(
+                            Icons.Filled.Translate,
+                            contentDescription = stringResource(R.string.translate_action_cd),
+                            tint = palette.accent,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onPreview,
                     modifier = Modifier.testTag("clip_preview_${item.id}"),

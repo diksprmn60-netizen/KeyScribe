@@ -441,6 +441,16 @@ class KeyScribeImeService : InputMethodService() {
             startActivity(intent)
         }
 
+        override fun openLayoutStudio() {
+            ImeEventBus.emit(ImeBridgeEvent.RequestOpenTab("SETTINGS"))
+            val intent = Intent(this@KeyScribeImeService, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra("extra_start_tab", "SETTINGS")
+                putExtra("extra_open_layout_studio", true)
+            }
+            startActivity(intent)
+        }
+
         override fun requestOverlayPermission() {
             TrampolineActivity.start(this@KeyScribeImeService, TrampolineActivity.ACTION_REQUEST_OVERLAY)
         }
@@ -579,72 +589,81 @@ class KeyScribeImeService : InputMethodService() {
                 }
                 val density = resources.displayMetrics.density.coerceAtLeast(1f)
                 val bottomNavDp = (bottomNavPaddingPx / density).dp
-                KeyScribeTheme(
-                    darkTheme = darkTheme,
-                    themePreset = settings.themePreset,
-                    customTheme = settings.customTheme,
-                ) {
-                    KeyScribeKeyboardRoot(
-                        controller = inputController,
-                        sessionInfo = sessionInfo,
-                        settings = settings,
-                        historyRepository = historyRepository,
-                        clipboardVault = clipboardVault,
-                        expressionRepository = expressionRepository,
-                        shortcutsRepository = shortcutsRepository,
-                        predictionEngine = predictionEngine,
-                        wordContext = wordContext,
-                        bottomNavPaddingDp = bottomNavDp,
-                        peripheralState = peripheralState,
-                        inlineSuggestionViews = inlineChipViews,
-                        requestedMode = initialModeOverride,
-                        onClearRequestedMode = { initialModeOverride = null },
-                        requestedSurfaceMode = requestedSurfaceMode,
-                        onClearRequestedSurfaceMode = { requestedSurfaceMode = null },
-                        onUpdateLayoutMode = null,
-                        onToggleClipboardHistory = { enabled ->
-                            serviceScope.launch { settingsRepository.setClipboardHistoryEnabled(enabled) }
-                        },
-                        useTopNotchWhenMinimized = true,
-                        editActions = KeyboardLayoutEditActions(
-                            onUpdateStripOrder = { order ->
-                                serviceScope.launch { settingsRepository.setStripOrder(order) }
+                com.example.data.ProvideAppLanguage(language = settings.appLanguage) {
+                    KeyScribeTheme(
+                        darkTheme = darkTheme,
+                        themePreset = settings.themePreset,
+                        customTheme = settings.customTheme,
+                    ) {
+                        KeyScribeKeyboardRoot(
+                            controller = inputController,
+                            sessionInfo = sessionInfo,
+                            settings = settings,
+                            historyRepository = historyRepository,
+                            clipboardVault = clipboardVault,
+                            expressionRepository = expressionRepository,
+                            shortcutsRepository = shortcutsRepository,
+                            predictionEngine = predictionEngine,
+                            wordContext = wordContext,
+                            bottomNavPaddingDp = bottomNavDp,
+                            peripheralState = peripheralState,
+                            inlineSuggestionViews = inlineChipViews,
+                            requestedMode = initialModeOverride,
+                            onClearRequestedMode = { initialModeOverride = null },
+                            requestedSurfaceMode = requestedSurfaceMode,
+                            onClearRequestedSurfaceMode = { requestedSurfaceMode = null },
+                            onUpdateLayoutMode = null,
+                            onToggleClipboardHistory = { enabled ->
+                                serviceScope.launch { settingsRepository.setClipboardHistoryEnabled(enabled) }
                             },
-                            onUpdateKeyHeightDp = { value ->
-                                serviceScope.launch { settingsRepository.setKeyHeightDp(value) }
+                            useTopNotchWhenMinimized = true,
+                            editActions = run {
+                                val isLandNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                                val curProfile = com.example.data.OrientationLayoutProfile(
+                                    keyHeightDp = if (isLandNow) settings.landscapeKeyHeightDp else settings.keyHeightDp,
+                                    keyboardWidthPercent = if (isLandNow) settings.landscapeKeyboardWidthPercent else settings.keyboardWidthPercent,
+                                    toolbarHeightDp = if (isLandNow) settings.landscapeToolbarHeightDp else settings.toolbarHeightDp,
+                                    toolbarIconSizeDp = if (isLandNow) settings.landscapeToolbarIconSizeDp else settings.toolbarIconSizeDp,
+                                    predictionBarHeightDp = if (isLandNow) settings.landscapePredictionBarHeightDp else settings.predictionBarHeightDp,
+                                    keyGapDp = if (isLandNow) settings.landscapeKeyGapDp else settings.keyGapDp,
+                                    keyRowGapDp = if (isLandNow) settings.landscapeKeyRowGapDp else settings.keyRowGapDp,
+                                    keyCornerRadiusDp = if (isLandNow) settings.landscapeKeyCornerRadiusDp else settings.keyCornerRadiusDp,
+                                    keyFontSizeSp = if (isLandNow) settings.landscapeKeyFontSizeSp else settings.keyFontSizeSp,
+                                    keyIconSizeDp = if (isLandNow) settings.landscapeKeyIconSizeDp else settings.keyIconSizeDp,
+                                    bottomRowScalePercent = if (isLandNow) settings.landscapeBottomRowScalePercent else settings.bottomRowScalePercent,
+                                    horizontalOffsetDp = if (isLandNow) settings.landscapeHorizontalOffsetDp else settings.keyboardHorizontalOffsetDp,
+                                    verticalOffsetDp = if (isLandNow) settings.landscapeVerticalOffsetDp else settings.keyboardVerticalOffsetDp,
+                                    showNumberRow = if (isLandNow) settings.landscapeShowNumberRow else settings.showNumberRow,
+                                    stripOrder = if (isLandNow) settings.landscapeStripOrder else settings.stripOrder,
+                                )
+                                fun saveEdit(transform: (com.example.data.OrientationLayoutProfile) -> com.example.data.OrientationLayoutProfile) {
+                                    serviceScope.launch {
+                                        settingsRepository.saveOrientationProfile(isLandNow, transform(curProfile))
+                                    }
+                                }
+                                KeyboardLayoutEditActions(
+                                    onUpdateStripOrder = { order -> saveEdit { it.copy(stripOrder = order) } },
+                                    onUpdateKeyHeightDp = { value -> saveEdit { it.copy(keyHeightDp = value) } },
+                                    onUpdateKeyboardWidthPercent = { value -> saveEdit { it.copy(keyboardWidthPercent = value) } },
+                                    onUpdateToolbarHeightDp = { value -> saveEdit { it.copy(toolbarHeightDp = value) } },
+                                    onUpdateToolbarIconSizeDp = { value -> saveEdit { it.copy(toolbarIconSizeDp = value) } },
+                                    onUpdatePredictionBarHeightDp = { value -> saveEdit { it.copy(predictionBarHeightDp = value) } },
+                                    onUpdateKeyIconSizeDp = { value -> saveEdit { it.copy(keyIconSizeDp = value) } },
+                                    onUpdateBottomExtraGapDp = { value ->
+                                        serviceScope.launch { settingsRepository.setBottomExtraGapDp(value) }
+                                    },
+                                    onUpdateLandscapeBottomExtraGapDp = { value ->
+                                        serviceScope.launch { settingsRepository.setLandscapeBottomExtraGapDp(value) }
+                                    },
+                                    onUpdateHorizontalOffsetDp = { value -> saveEdit { it.copy(horizontalOffsetDp = value) } },
+                                    onUpdateVerticalOffsetDp = { value -> saveEdit { it.copy(verticalOffsetDp = value) } },
+                                    onResetLayout = {
+                                        serviceScope.launch { settingsRepository.resetOrientationLayout(isLandNow) }
+                                    },
+                                )
                             },
-                            onUpdateKeyboardWidthPercent = { value ->
-                                serviceScope.launch { settingsRepository.setKeyboardWidthPercent(value) }
-                            },
-                            onUpdateToolbarHeightDp = { value ->
-                                serviceScope.launch { settingsRepository.setToolbarHeightDp(value) }
-                            },
-                            onUpdateToolbarIconSizeDp = { value ->
-                                serviceScope.launch { settingsRepository.setToolbarIconSizeDp(value) }
-                            },
-                            onUpdatePredictionBarHeightDp = { value ->
-                                serviceScope.launch { settingsRepository.setPredictionBarHeightDp(value) }
-                            },
-                            onUpdateKeyIconSizeDp = { value ->
-                                serviceScope.launch { settingsRepository.setKeyIconSizeDp(value) }
-                            },
-                            onUpdateBottomExtraGapDp = { value ->
-                                serviceScope.launch { settingsRepository.setBottomExtraGapDp(value) }
-                            },
-                            onUpdateLandscapeBottomExtraGapDp = { value ->
-                                serviceScope.launch { settingsRepository.setLandscapeBottomExtraGapDp(value) }
-                            },
-                            onUpdateHorizontalOffsetDp = { value ->
-                                serviceScope.launch { settingsRepository.setKeyboardHorizontalOffsetDp(value) }
-                            },
-                            onUpdateVerticalOffsetDp = { value ->
-                                serviceScope.launch { settingsRepository.setKeyboardVerticalOffsetDp(value) }
-                            },
-                            onResetLayout = {
-                                serviceScope.launch { settingsRepository.resetKeypadSizeAndLayout() }
-                            },
-                        ),
-                    )
+                        )
+                    }
                 }
             }
         }

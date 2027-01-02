@@ -1,6 +1,6 @@
 # KeyScribe (Android)
 
-> **Public Testing Build (`v1.3.0-debug`, `versionCode 4`) — Experimental Status**  
+> **Public Testing Build (`v1.4.0-debug`, `versionCode 5`) — Experimental Status**  
 > An offline-first Android keyboard (IME), quick text macros engine, messy-handwriting math solver, precision swipe trackpad, bilingual ID/EN voice dictation keyboard, ML Kit document scanner, floating Desktop Notch HUD, and Bluetooth HID / Wi-Fi LAN wireless controller built with Kotlin, Jetpack Compose, and Material 3.
 
 ---
@@ -21,10 +21,11 @@
 | :--- | :--- |
 | **Quick Text Snippets / Macros** | Plain & prefix triggers (`/sig`, `;mail`, `omw`), multi-line expansions up to 1,000 chars, categories, usage tracking, dynamic `{{date}}`/`{{time}}`/`{{day}}`/`{{datetime}}`/`{{clipboard}}` variables, 1-tap Undo, and in-keyboard **Clips \| Macros** picker + creator |
 | **Voice Dictation (ID & EN)** | On-device Indonesian (`id-ID`) and English (`en-US`) built-in with bilingual spoken commands (`Baris baru`, `Hapus kata`, `Titik`, `Koma`, `Kirim`) plus downloadable offline language packs |
-| **Offline Math Solver** | Recognizes handwritten equations locally, offers candidate fallback, and inserts answers, equations, or steps |
+| **Offline Math Solver** | Taller resizable dot-grid canvas (`120..360.dp`, drag handle + in-place expand mode), zig-zag **scribble-to-erase** with Undo snapshot, persisted **Auto-Clear** toggle, diagonal `×` vs orthogonal `+` stroke cross-check, and step-by-step **PEMDAS/BODMAS** reductions |
+| **Keyboard Layout Studio** | Drag-and-drop & pinch/drag resizing with separate saved **Portrait** and **Landscape** dimension profiles, Gboard-compact landscape mode, and EN/ID JSON UI language packs |
 | **Precision Trackpad** | Swipe cursor control with `Char` / `Word` / `Line` stepping, selection mode, speed presets, and Spacebar scrub |
 | **ML Kit Document Scanner** | In-keyboard scanner + zero-permission Photo Picker OCR fallback with PDF/DOCX export & redaction |
-| **Smart Clipboard History** | Pinned & recent clips, smart type filters (Link, Email, Phone, Code), inline snippet editor, and Quick Paste prompter |
+| **Smart Clipboard History** | Slide-up Clipboard History Drawer over the keyboard with **Pinned**, **Recent**, and **Templates** tabs, search, quick-add composers, starter macro packs, and persistent Quick Paste prompter |
 | **Contextual Expressions** | Real-time emoji, kaomoji, and sticker predictions as you type across 44 expression packs (incl. Indonesian Nano Banana GIF stickers) |
 | **Desktop Notch HUD** | Floating camera-cutout Dynamic Island overlay with quick actions, toggles, and status strip |
 | **Wireless Controller** | Bluetooth HID & Wi-Fi LAN trackpad, numpad, keyboard, dual-stick joypad, and Smart TV D-Pad |

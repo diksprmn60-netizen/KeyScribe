@@ -81,12 +81,17 @@ class OnDeviceMathEngine : MathSolverProvider {
             return solveSimplify(expr, vars.first())
         }
         val exact = tryEvalRational(ast)
+        val pemdasSteps = runCatching { buildPemdasSteps(ast, expr) }.getOrDefault(emptyList())
         if (exact != null) {
             val formatted = exact.toDisplayString()
             val latex = exact.toLatex()
             val isFraction = exact.den != BigInteger.ONE
             val steps = mutableListOf<String>()
-            steps.add("Parsed expression: $expr")
+            if (pemdasSteps.isNotEmpty()) {
+                steps.addAll(pemdasSteps)
+            } else {
+                steps.add("Parsed expression: $expr")
+            }
             if (isFraction) {
                 val approx = formatDouble(exact.toDouble())
                 steps.add("Reduced exact fraction: $formatted (≈ $approx)")
@@ -99,7 +104,9 @@ class OnDeviceMathEngine : MathSolverProvider {
                     providerId = id,
                 )
             }
-            steps.add("Evaluated exact value: $formatted")
+            if (pemdasSteps.isEmpty()) {
+                steps.add("Evaluated exact value: $formatted")
+            }
             return MathSolveResult(
                 plainText = formatted,
                 latex = latex,
@@ -110,13 +117,18 @@ class OnDeviceMathEngine : MathSolverProvider {
         }
         val value = evalDouble(ast, emptyMap())
         val formatted = formatDouble(value)
+        val fallbackSteps = if (pemdasSteps.isNotEmpty()) {
+            pemdasSteps
+        } else {
+            listOf(
+                "Parsed expression: $expr",
+                "Computed numerical value: $formatted",
+            )
+        }
         return MathSolveResult(
             plainText = formatted,
             latex = formatted,
-            steps = listOf(
-                "Parsed expression: $expr",
-                "Computed numerical value: $formatted",
-            ),
+            steps = fallbackSteps,
             warnings = listOf("Numerical approximation (transcendental or irrational result)."),
             isExact = false,
             providerId = id,
@@ -1158,6 +1170,321 @@ class OnDeviceMathEngine : MathSolverProvider {
                 inner.exactSqrt()
             } else null
         }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // PEMDAS / BODMAS Step-by-Step Reduction
+    // -----------------------------------------------------------------------------------------
+
+    private sealed interface StepNode {
+        data class Lit(val display: String, val rational: Rational?, val value: Double) : StepNode
+        data class Neg(val operand: StepNode) : StepNode
+        data class Fact(val operand: StepNode) : StepNode
+        data class Pct(val operand: StepNode) : StepNode
+        data class Bin(val op: Char, val left: StepNode, val right: StepNode, val inParens: Boolean = false) : StepNode
+        data class Fn(val fn: String, val arg: StepNode) : StepNode
+    }
+
+    private fun astPrec(node: AstNode): Int = when (node) {
+        is AstNode.Binary -> when (node.op) {
+            '+', '-' -> 1
+            '*', '/' -> 2
+            '^' -> 4
+            else -> 1
+        }
+        is AstNode.UnaryMinus -> 3
+        is AstNode.Factorial, is AstNode.Percent -> 5
+        is AstNode.Number, is AstNode.Const, is AstNode.Var, is AstNode.Call -> 6
+    }
+
+    private fun toStepNode(node: AstNode, parentPrec: Int = 0, isRightChildOfSubDiv: Boolean = false): StepNode {
+        val myPrec = astPrec(node)
+        return when (node) {
+            is AstNode.Number -> {
+                val r = Rational.parseDecimal(node.raw)
+                val disp = r?.toDisplayString() ?: formatDouble(node.value)
+                StepNode.Lit(disp, r, node.value)
+            }
+            is AstNode.Const -> when (node.name) {
+                "pi" -> StepNode.Lit("π", null, PI)
+                "e" -> StepNode.Lit("e", null, kotlin.math.E)
+                else -> StepNode.Lit(node.name, null, evalDouble(node, emptyMap()))
+            }
+            is AstNode.Var -> StepNode.Lit(node.name, null, 0.0)
+            is AstNode.UnaryMinus -> StepNode.Neg(toStepNode(node.operand, parentPrec = 3))
+            is AstNode.Factorial -> StepNode.Fact(toStepNode(node.operand, parentPrec = 5))
+            is AstNode.Percent -> StepNode.Pct(toStepNode(node.operand, parentPrec = 5))
+            is AstNode.Call -> StepNode.Fn(node.fn, toStepNode(node.arg, parentPrec = 0))
+            is AstNode.Binary -> {
+                val wrapped = myPrec < parentPrec || (isRightChildOfSubDiv && myPrec == parentPrec)
+                val subDivRight = node.op == '-' || node.op == '/'
+                val leftNode = toStepNode(node.left, parentPrec = if (node.op == '^') 5 else myPrec)
+                val rightNode = toStepNode(
+                    node.right,
+                    parentPrec = if (node.op == '^') 3 else myPrec,
+                    isRightChildOfSubDiv = subDivRight,
+                )
+                StepNode.Bin(node.op, leftNode, rightNode, inParens = wrapped)
+            }
+        }
+    }
+
+    private fun stepNodePrec(node: StepNode): Int = when (node) {
+        is StepNode.Bin -> when (node.op) {
+            '+', '-' -> 1
+            '*', '/' -> 2
+            '^' -> 4
+            else -> 1
+        }
+        is StepNode.Neg -> 3
+        is StepNode.Fact, is StepNode.Pct -> 5
+        is StepNode.Lit, is StepNode.Fn -> 6
+    }
+
+    private fun formatStepNode(node: StepNode): String = when (node) {
+        is StepNode.Lit -> {
+            val isFrac = node.rational != null && node.rational.den != BigInteger.ONE
+            if (isFrac) "(${node.display})" else node.display
+        }
+        is StepNode.Neg -> {
+            val inner = formatStepNode(node.operand)
+            if (node.operand is StepNode.Bin) "-($inner)" else "-$inner"
+        }
+        is StepNode.Fact -> "${formatStepNode(node.operand)}!"
+        is StepNode.Pct -> "${formatStepNode(node.operand)}%"
+        is StepNode.Fn -> "${node.fn}(${formatStepNode(node.arg)})"
+        is StepNode.Bin -> {
+            val l = formatStepNode(node.left)
+            val r = formatStepNode(node.right)
+            val core = if (node.op == '^') "$l^$r" else "$l ${node.op} $r"
+            if (node.inParens) "($core)" else core
+        }
+    }
+
+    private fun stepLeafValue(node: StepNode): StepNode.Lit? = when (node) {
+        is StepNode.Lit -> node
+        is StepNode.Neg -> {
+            val inner = node.operand as? StepNode.Lit ?: return null
+            val negR = inner.rational?.unaryMinus()
+            val negD = -inner.value
+            val disp = negR?.toDisplayString() ?: formatDouble(negD)
+            StepNode.Lit(disp, negR, negD)
+        }
+        else -> null
+    }
+
+    private fun evalStepBinary(op: Char, left: StepNode.Lit, right: StepNode.Lit): StepNode.Lit? {
+        val r = if (left.rational != null && right.rational != null) {
+            runCatching {
+                when (op) {
+                    '+' -> left.rational + right.rational
+                    '-' -> left.rational - right.rational
+                    '*' -> left.rational * right.rational
+                    '/' -> left.rational / right.rational
+                    '^' -> if (right.rational.isInteger() && right.rational.num.abs() <= BigInteger.valueOf(20)) {
+                        left.rational.pow(right.rational.num.toInt())
+                    } else null
+                    else -> null
+                }
+            }.getOrNull()
+        } else null
+        if (r != null) {
+            return StepNode.Lit(r.toDisplayString(), r, r.toDouble())
+        }
+        val d = when (op) {
+            '+' -> left.value + right.value
+            '-' -> left.value - right.value
+            '*' -> left.value * right.value
+            '/' -> if (abs(right.value) == 0.0) return null else left.value / right.value
+            '^' -> left.value.pow(right.value)
+            else -> return null
+        }
+        if (d.isNaN() || d.isInfinite()) return null
+        return StepNode.Lit(formatDouble(d), null, d)
+    }
+
+    private fun formatOperand(lit: StepNode.Lit): String =
+        if ((lit.rational != null && lit.rational.den != BigInteger.ONE) || lit.display.startsWith("-")) {
+            "(${lit.display})"
+        } else {
+            lit.display
+        }
+
+    private data class StepReduction(
+        val priority: Int,
+        val order: Int,
+        val label: String,
+        val detail: String,
+        val nextRoot: StepNode,
+    )
+
+    private fun buildPemdasSteps(ast: AstNode, rawExpr: String): List<String> {
+        var current = toStepNode(ast)
+        if (current is StepNode.Lit || (current is StepNode.Neg && current.operand is StepNode.Lit)) {
+            return emptyList()
+        }
+        val steps = mutableListOf<String>()
+        val startDisplay = formatStepNode(current)
+        steps.add("Expression: $startDisplay")
+        var iterations = 0
+        while (iterations < 24) {
+            iterations++
+            var orderCounter = 0
+            var best: StepReduction? = null
+
+            fun consider(cand: StepReduction) {
+                if (best == null || cand.priority < best!!.priority ||
+                    (cand.priority == best!!.priority && cand.order < best!!.order)
+                ) {
+                    best = cand
+                }
+            }
+
+            fun visit(node: StepNode, parenDepth: Int, rebuild: (StepNode) -> StepNode) {
+                val myOrder = orderCounter++
+                val nextDepth = if (node is StepNode.Bin && node.inParens) parenDepth + 1 else parenDepth
+                val depthBoost = -parenDepth * 10
+
+                when (node) {
+                    is StepNode.Lit -> Unit
+                    is StepNode.Neg -> {
+                        val innerLit = node.operand as? StepNode.Lit
+                        if (innerLit != null) {
+                            // Standalone negation of a computed value (e.g. -2^2 after 2^2 = 4)
+                            return
+                        }
+                        visit(node.operand, nextDepth) { rebuild(node.copy(operand = it)) }
+                    }
+                    is StepNode.Fact -> {
+                        val leaf = stepLeafValue(node.operand)
+                        if (leaf != null) {
+                            val v = leaf.value
+                            if (v >= 0 && abs(v - round(v)) <= 1e-9 && v <= 20) {
+                                val n = round(v).toInt()
+                                var acc = BigInteger.ONE
+                                for (k in 2..n) acc *= BigInteger.valueOf(k.toLong())
+                                val res = StepNode.Lit(acc.toString(), Rational.of(acc), acc.toDouble())
+                                consider(
+                                    StepReduction(
+                                        priority = depthBoost + 1,
+                                        order = myOrder,
+                                        label = "Factorial (PEMDAS)",
+                                        detail = "${formatOperand(leaf)}! = ${res.display}",
+                                        nextRoot = rebuild(res),
+                                    )
+                                )
+                            }
+                        } else {
+                            visit(node.operand, nextDepth) { rebuild(node.copy(operand = it)) }
+                        }
+                    }
+                    is StepNode.Pct -> {
+                        val leaf = stepLeafValue(node.operand)
+                        if (leaf != null) {
+                            val r = leaf.rational?.div(Rational.of(100))
+                            val d = leaf.value / 100.0
+                            val res = StepNode.Lit(r?.toDisplayString() ?: formatDouble(d), r, d)
+                            consider(
+                                StepReduction(
+                                    priority = depthBoost + 1,
+                                    order = myOrder,
+                                    label = "Percent (PEMDAS)",
+                                    detail = "${formatOperand(leaf)}% = ${res.display}",
+                                    nextRoot = rebuild(res),
+                                )
+                            )
+                        } else {
+                            visit(node.operand, nextDepth) { rebuild(node.copy(operand = it)) }
+                        }
+                    }
+                    is StepNode.Fn -> {
+                        val leaf = stepLeafValue(node.arg)
+                        if (leaf != null) {
+                            val res = runCatching {
+                                val r = if (node.fn == "sqrt" && leaf.rational != null && !leaf.rational.isNegative()) {
+                                    leaf.rational.exactSqrt()
+                                } else null
+                                if (r != null) {
+                                    StepNode.Lit(r.toDisplayString(), r, r.toDouble())
+                                } else {
+                                    val d = evalDouble(AstNode.Call(node.fn, AstNode.Number(leaf.display, leaf.value)), emptyMap())
+                                    StepNode.Lit(formatDouble(d), null, d)
+                                }
+                            }.getOrNull()
+                            if (res != null) {
+                                consider(
+                                    StepReduction(
+                                        priority = depthBoost + 0,
+                                        order = myOrder,
+                                        label = "Function (${node.fn})",
+                                        detail = "${node.fn}(${leaf.display}) = ${res.display}",
+                                        nextRoot = rebuild(res),
+                                    )
+                                )
+                            }
+                        } else {
+                            visit(node.arg, nextDepth + 1) { rebuild(node.copy(arg = it)) }
+                        }
+                    }
+                    is StepNode.Bin -> {
+                        val lLeaf = stepLeafValue(node.left)
+                        val rLeaf = stepLeafValue(node.right)
+                        val canReduce = lLeaf != null && rLeaf != null &&
+                            !(node.op == '^' && node.left is StepNode.Neg) // keep -2^2 as -(2^2)
+                        if (canReduce && lLeaf != null && rLeaf != null) {
+                            val res = evalStepBinary(node.op, lLeaf, rLeaf)
+                            if (res != null) {
+                                val opRank = when (node.op) {
+                                    '^' -> 2
+                                    '*', '/' -> 3
+                                    else -> 4
+                                }
+                                val opLabel = when {
+                                    node.inParens -> "Parentheses (PEMDAS)"
+                                    node.op == '^' -> "Exponent (Orders)"
+                                    node.op == '*' -> "Multiply (PEMDAS)"
+                                    node.op == '/' -> "Divide (PEMDAS)"
+                                    node.op == '+' -> "Add (PEMDAS)"
+                                    else -> "Subtract (PEMDAS)"
+                                }
+                                val detail = if (node.op == '^') {
+                                    "${formatOperand(lLeaf)}^${formatOperand(rLeaf)} = ${res.display}"
+                                } else {
+                                    "${formatOperand(lLeaf)} ${node.op} ${formatOperand(rLeaf)} = ${res.display}"
+                                }
+                                consider(
+                                    StepReduction(
+                                        priority = -nextDepth * 10 + opRank,
+                                        order = myOrder,
+                                        label = opLabel,
+                                        detail = detail,
+                                        nextRoot = rebuild(res),
+                                    )
+                                )
+                            }
+                        } else {
+                            visit(node.left, nextDepth) { rebuild(node.copy(left = it)) }
+                            visit(node.right, nextDepth) { rebuild(node.copy(right = it)) }
+                        }
+                    }
+                }
+            }
+
+            visit(current, 0) { it }
+            val chosen = best ?: break
+            current = chosen.nextRoot
+            val afterDisplay = formatStepNode(current)
+            val isDone = current is StepNode.Lit ||
+                (current is StepNode.Neg && current.operand is StepNode.Lit)
+            if (isDone) {
+                steps.add("${chosen.label}: ${chosen.detail}")
+                break
+            } else {
+                steps.add("${chosen.label}: ${chosen.detail} → $afterDisplay")
+            }
+        }
+        // Only emit PEMDAS steps when there was at least one actual reduction step
+        return if (steps.size >= 2) steps else emptyList()
     }
 
     private fun evalDouble(node: AstNode, vars: Map<String, Double>): Double = when (node) {
