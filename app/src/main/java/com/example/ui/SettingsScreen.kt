@@ -68,9 +68,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ai.HandwritingRecognizer
 import com.example.ai.TinyAsrBridgeInfo
 import com.example.ai.VoiceLanguageManager
+import com.example.data.AppUpdateManager
 import com.example.data.ClipboardVaultRepository
 import com.example.data.HistoryRepository
 import com.example.data.ImeEventBus
@@ -106,6 +108,8 @@ fun SettingsScreen(
     onOpenImeSettings: () -> Unit,
     onShowImePicker: () -> Unit,
     onRequestMic: () -> Unit,
+    openUpdatesDirectly: Boolean = false,
+    onClearOpenUpdatesDirectly: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -119,6 +123,7 @@ fun SettingsScreen(
     val voiceLangStatuses by voiceLangManager.statuses.collectAsState()
     val miniWindowState by ImeEventBus.miniWindowState.collectAsState()
     val toolVersions by updateCenter.toolVersions.collectAsState(initial = emptyList())
+    val availableAppUpdate by AppUpdateManager.availableUpdate.collectAsStateWithLifecycle()
 
     DisposableEffect(voiceLangManager) {
         onDispose { voiceLangManager.close() }
@@ -137,6 +142,14 @@ fun SettingsScreen(
     val activeSubPage = remember(activeSubPageName, activeDeck) {
         activeSubPageName?.let { name ->
             SettingsSubPage.entries.find { it.name == name && it.parentDeck == activeDeck }
+        }
+    }
+
+    LaunchedEffect(openUpdatesDirectly) {
+        if (openUpdatesDirectly) {
+            activeDeckName = SettingsDeck.STORAGE.name
+            activeSubPageName = SettingsSubPage.STORAGE_UPDATES_MODELS.name
+            onClearOpenUpdatesDirectly()
         }
     }
 
@@ -208,7 +221,11 @@ fun SettingsScreen(
         SettingsDeck.HAPTICS -> if (settings.hapticsEnabled) "On · ${settings.hapticPreset.label}" else "Off"
         SettingsDeck.TOOLBAR -> "${settings.visibleToolbarModes.size} tools · ${ExpressionPackCatalog.ALL_PACKS.size} packs"
         SettingsDeck.VOICE -> "${settings.activeVoiceLanguageTag} · ${settings.voiceEngineMode.label}"
-        SettingsDeck.STORAGE -> "${settings.totalVaultLimitMb} MB · ${if (settings.autoCheckUpdates) "Auto" else "Manual"}"
+        SettingsDeck.STORAGE -> if (availableAppUpdate != null) {
+            "Update v${availableAppUpdate?.versionName} ready!"
+        } else {
+            "${settings.totalVaultLimitMb} MB · ${if (settings.autoCheckUpdates) "Auto" else "Manual"}"
+        }
     }
 
     AnimatedContent(
@@ -329,7 +346,8 @@ fun SettingsScreen(
                                 SettingsDeckCard(
                                     deck = item,
                                     summary = deckSummary(item),
-                                    needsAttention = item == SettingsDeck.SETUP && readyCount < 3,
+                                    needsAttention = (item == SettingsDeck.SETUP && readyCount < 3) ||
+                                        (item == SettingsDeck.STORAGE && availableAppUpdate != null),
                                     onClick = {
                                         activeSubPageName = null
                                         activeDeckName = item.name

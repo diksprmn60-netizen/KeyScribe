@@ -18,4 +18,7 @@
     <cache-path
         name="screen_captures"
         path="captures/" />
+    <files-path
+        name="app_updates"
+        path="updates/" />
 </paths>

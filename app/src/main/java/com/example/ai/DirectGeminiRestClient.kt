@@ -7,7 +7,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.nio.charset.StandardCharsets
 
@@ -15,17 +17,18 @@ import java.nio.charset.StandardCharsets
  * Lightweight HTTPS client for the public Gemini REST API (`generativelanguage.googleapis.com`)
  * used ONLY when the user opts to supply their own Gemini API key instead of Firebase AI Logic.
  *
- * The API key is sent strictly via the `x-goog-api-key` HTTP header (never in the URL query string)
- * and scrubbed from all thrown error messages so it cannot leak into logs or UI banners.
+ * Uses `GeminiModelRegistry` for resilient multi-model failover across deprecated/404 or
+ * transiently overloaded models, and supports live model discovery (`v1beta/models`) so users
+ * can adapt immediately when Google releases or renames Gemini models.
  */
 class DirectGeminiRestClient {
 
     companion object {
-        const val PRIMARY_MODEL = "gemini-3.8-flash"
-        const val FALLBACK_MODEL = "gemini-3.1-flash-lite"
+        const val PRIMARY_MODEL = GeminiModelRegistry.DEFAULT_PRIMARY_MODEL
+        const val FALLBACK_MODEL = GeminiModelRegistry.DEFAULT_FALLBACK_MODEL
         private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-        private const val CONNECT_TIMEOUT_MS = 15_000
-        private const val READ_TIMEOUT_MS = 35_000
+        private const val CONNECT_TIMEOUT_MS = 12_000
+        private const val READ_TIMEOUT_MS = 28_000
     }
 
     suspend fun generateText(
@@ -37,7 +40,7 @@ class DirectGeminiRestClient {
         parts = JSONArray().put(JSONObject().put("text", prompt)),
         systemInstruction = systemInstruction,
         jsonMode = false,
-    )
+    ).second
 
     suspend fun generateJson(
         apiKey: String,
@@ -48,7 +51,7 @@ class DirectGeminiRestClient {
         parts = JSONArray().put(JSONObject().put("text", prompt)),
         systemInstruction = systemInstruction,
         jsonMode = true,
-    )
+    ).second
 
     suspend fun generateVision(
         apiKey: String,
@@ -77,7 +80,7 @@ class DirectGeminiRestClient {
             parts = parts,
             systemInstruction = systemInstruction,
             jsonMode = jsonMode,
-        )
+        ).second
     }
 
     suspend fun testApiKey(apiKey: String): Result<String> = withContext(Dispatchers.IO) {
@@ -86,14 +89,65 @@ class DirectGeminiRestClient {
             return@withContext Result.failure(IllegalArgumentException(validationError))
         }
         runCatching {
-            val reply = generateWithFallback(
+            val (usedModel, reply) = generateWithFallback(
                 apiKey = apiKey.trim(),
                 parts = JSONArray().put(JSONObject().put("text", "Reply with OK.")),
                 systemInstruction = null,
                 jsonMode = false,
             )
             if (reply.isBlank()) error("Empty response from Gemini API.")
-            "Connected · $PRIMARY_MODEL"
+            "Connected · $usedModel"
+        }
+    }
+
+    /**
+     * Fetches live available Gemini `generateContent` model IDs directly from Google's REST endpoint
+     * so users can pick newly released models (e.g. hydrogen, helium, etc.) without an APK update.
+     */
+    suspend fun fetchAvailableModels(apiKey: String): Result<List<String>> = withContext(Dispatchers.IO) {
+        val validationError = UserApiKeyStore.validateKeyFormat(apiKey)
+        if (validationError != null) {
+            return@withContext Result.failure(IllegalArgumentException(validationError))
+        }
+        runCatching {
+            val conn = (URL("$BASE_URL?pageSize=100").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = 15_000
+                instanceFollowRedirects = false
+                setRequestProperty("x-goog-api-key", apiKey.trim())
+            }
+            try {
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val rawResponse = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) {
+                    throw IllegalStateException(extractErrorMessage(rawResponse, apiKey, code))
+                }
+                val modelsArr = JSONObject(rawResponse).optJSONArray("models") ?: JSONArray()
+                val rawIds = buildList {
+                    for (i in 0 until modelsArr.length()) {
+                        val entry = modelsArr.optJSONObject(i) ?: continue
+                        val methods = entry.optJSONArray("supportedGenerationMethods")
+                        val supportsGenerate = if (methods != null) {
+                            (0 until methods.length()).any { idx ->
+                                methods.optString(idx) == "generateContent"
+                            }
+                        } else {
+                            false
+                        }
+                        if (supportsGenerate) {
+                            val name = entry.optString("name", "")
+                            if (name.isNotBlank()) add(name)
+                        }
+                    }
+                }
+                val prioritized = GeminiModelRegistry.prioritizeDiscoveredModels(rawIds)
+                GeminiModelRegistry.updateDiscoveredModels(prioritized)
+                prioritized
+            } finally {
+                conn.disconnect()
+            }
         }
     }
 
@@ -102,12 +156,18 @@ class DirectGeminiRestClient {
         parts: JSONArray,
         systemInstruction: String?,
         jsonMode: Boolean,
-    ): String = withContext(Dispatchers.IO) {
-        try {
-            callModel(apiKey, PRIMARY_MODEL, parts, systemInstruction, jsonMode)
-        } catch (e: TransientRestException) {
-            callModel(apiKey, FALLBACK_MODEL, parts, systemInstruction, jsonMode)
+    ): Pair<String, String> = withContext(Dispatchers.IO) {
+        val candidates = GeminiModelRegistry.resolveCandidateChain().take(4)
+        var lastRetryableError: Exception? = null
+        for (model in candidates) {
+            try {
+                val text = callModel(apiKey, model, parts, systemInstruction, jsonMode)
+                return@withContext model to text
+            } catch (e: RetryableModelException) {
+                lastRetryableError = e
+            }
         }
+        throw (lastRetryableError ?: IllegalStateException("No compatible Gemini model responded."))
     }
 
     private fun callModel(
@@ -167,8 +227,12 @@ class DirectGeminiRestClient {
 
             if (code !in 200..299) {
                 val safeMessage = extractErrorMessage(rawResponse, apiKey, code)
-                if (code == 429 || code == 503 || code == 504) {
-                    throw TransientRestException(safeMessage)
+                val isRetryable = code == 429 ||
+                    code == 503 ||
+                    code == 504 ||
+                    GeminiModelRegistry.isModelUnavailableError(code, safeMessage)
+                if (isRetryable) {
+                    throw RetryableModelException(safeMessage)
                 }
                 throw IllegalStateException(safeMessage)
             }
@@ -176,6 +240,13 @@ class DirectGeminiRestClient {
             extractText(rawResponse)
                 .takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Gemini API returned an empty response.")
+        } catch (e: SocketTimeoutException) {
+            throw RetryableModelException("Timed out waiting for $model.", e)
+        } catch (e: IOException) {
+            throw RetryableModelException(
+                sanitizeError(e.message ?: "Network error contacting $model.", apiKey),
+                e,
+            )
         } finally {
             conn.disconnect()
         }
@@ -208,9 +279,13 @@ class DirectGeminiRestClient {
             429 -> "Rate limit or quota reached for this API key (HTTP 429)."
             else -> "Gemini API request failed (HTTP $code)."
         }
-        val clean = (extracted ?: fallback)
-        return if (apiKey.isNotBlank()) clean.replace(apiKey.trim(), "[redacted]") else clean
+        return sanitizeError(extracted ?: fallback, apiKey)
     }
 
-    private class TransientRestException(message: String) : Exception(message)
+    private fun sanitizeError(message: String, apiKey: String): String {
+        val trimmedKey = apiKey.trim()
+        return if (trimmedKey.isNotEmpty()) message.replace(trimmedKey, "[redacted]") else message
+    }
+
+    private class RetryableModelException(message: String, cause: Throwable? = null) : Exception(message, cause)
 }

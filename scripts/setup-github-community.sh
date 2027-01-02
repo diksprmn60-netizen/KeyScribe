@@ -67,11 +67,19 @@ trap 'rm -rf "$TMP_WIKI"' EXIT
 
 if git clone "https://github.com/${REPO}.wiki.git" "$TMP_WIKI/wiki" >/dev/null 2>&1; then
   cp "${WIKI_SRC_DIR}"/*.md "$TMP_WIKI/wiki/"
+  if command -v python3 >/dev/null 2>&1 && [ -f "$(dirname "$0")/bot_sync_wiki.py" ]; then
+    GH_TOKEN="" python3 -c "
+import pathlib, sys
+sys.path.insert(0, '$(cd "$(dirname "$0")" && pwd)')
+from bot_sync_wiki import sync_wiki_directory
+sync_wiki_directory(pathlib.Path('.').resolve(), pathlib.Path('$TMP_WIKI/wiki'), '$REPO')
+"
+  fi
   (
     cd "$TMP_WIKI/wiki"
     if [ -n "$(git status --porcelain)" ]; then
       git add *.md
-      git commit -m "docs(wiki): publish KeyScribe testing wiki and feature guides"
+      git commit -m "docs(wiki): publish KeyScribe testing wiki and auto-synced changelog"
       git push origin HEAD
       echo "   Wiki pushed successfully!"
     else
@@ -83,8 +91,26 @@ else
   echo "   Open https://github.com/${REPO}/wiki -> click 'Create the first page' -> Save, then re-run this script."
 fi
 
-echo "5/5 Done! Quick links:"
+echo "5/6 Checking Actions secrets (GOOGLE_SERVICES_JSON & PROJECT_BOT_TOKEN)..."
+LOCAL_GS_JSON="$(cd "$(dirname "$0")/.." && pwd)/app/google-services.json"
+if [ -s "$LOCAL_GS_JSON" ]; then
+  gh secret set GOOGLE_SERVICES_JSON --repo "$REPO" < "$LOCAL_GS_JSON" >/dev/null
+  echo "   Uploaded GOOGLE_SERVICES_JSON secret from local app/google-services.json."
+else
+  echo "   NOTE: Local app/google-services.json not found. Set GOOGLE_SERVICES_JSON in GitHub Actions Secrets before running CI on main."
+fi
+
+if [ -n "${PROJECT_BOT_TOKEN:-}" ]; then
+  printf '%s' "$PROJECT_BOT_TOKEN" | gh secret set PROJECT_BOT_TOKEN --repo "$REPO" >/dev/null
+  echo "   Uploaded PROJECT_BOT_TOKEN secret for automatic Project v2 board column sync."
+else
+  echo "   TIP: To let the free bot update GitHub Project v2 columns automatically, run:"
+  echo "        gh secret set PROJECT_BOT_TOKEN --repo ${REPO}  # paste a PAT with repo+project scopes"
+fi
+
+echo "6/6 Done! Quick links:"
 echo "   Repo:        https://github.com/${REPO}"
+echo "   Secrets:     https://github.com/${REPO}/settings/secrets/actions"
 echo "   Discussions: https://github.com/${REPO}/discussions"
 echo "   Wiki:        https://github.com/${REPO}/wiki"
 echo "   Project #${EXISTING_NUM}: https://github.com/users/${OWNER}/projects/${EXISTING_NUM}"

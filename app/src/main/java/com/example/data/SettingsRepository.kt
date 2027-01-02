@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.ai.GeminiModelPreset
+import com.example.ai.GeminiModelRegistry
 import com.example.ime.HapticPreset
 import com.example.ime.KeyHapticCategory
 import com.example.remote.RemoteControllerMode
@@ -149,6 +151,8 @@ data class KeyboardSettings(
     val preferredRemoteMode: RemoteControllerMode = RemoteControllerMode.MOUSE,
     val remoteSwapAB: Boolean = false,
     val remoteInvertRightY: Boolean = false,
+    val aiModelPresetId: String = GeminiModelPreset.AUTO.id,
+    val customAiModelId: String = "",
     val isLoaded: Boolean = false,
 )
 
@@ -270,6 +274,8 @@ class SettingsRepository(private val context: Context) {
         val PREFERRED_REMOTE_MODE = stringPreferencesKey("preferred_remote_mode")
         val REMOTE_SWAP_AB = booleanPreferencesKey("remote_swap_ab")
         val REMOTE_INVERT_RIGHT_Y = booleanPreferencesKey("remote_invert_right_y")
+        val AI_MODEL_PRESET_ID = stringPreferencesKey("ai_model_preset_id")
+        val CUSTOM_AI_MODEL_ID = stringPreferencesKey("custom_ai_model_id")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyScribeDataStore.data
@@ -418,8 +424,15 @@ class SettingsRepository(private val context: Context) {
                 } ?: RemoteControllerMode.MOUSE,
                 remoteSwapAB = prefs[Keys.REMOTE_SWAP_AB] ?: false,
                 remoteInvertRightY = prefs[Keys.REMOTE_INVERT_RIGHT_Y] ?: false,
+                aiModelPresetId = GeminiModelPreset.fromId(prefs[Keys.AI_MODEL_PRESET_ID]).id,
+                customAiModelId = GeminiModelRegistry.normalizeModelId(prefs[Keys.CUSTOM_AI_MODEL_ID]),
                 isLoaded = true,
-            )
+            ).also { loaded ->
+                GeminiModelRegistry.updateSelection(
+                    preset = GeminiModelPreset.fromId(loaded.aiModelPresetId),
+                    customModelId = loaded.customAiModelId,
+                )
+            }
         }
 
     suspend fun setLayoutMode(mode: KeyboardLayoutMode) {
@@ -1095,6 +1108,15 @@ class SettingsRepository(private val context: Context) {
         context.keyScribeDataStore.edit {
             it[Keys.REMOTE_SWAP_AB] = swapAB
             it[Keys.REMOTE_INVERT_RIGHT_Y] = invertRightY
+        }
+    }
+
+    suspend fun setGeminiModelSelection(preset: GeminiModelPreset, customModelId: String) {
+        val normalizedCustom = GeminiModelRegistry.normalizeModelId(customModelId)
+        GeminiModelRegistry.updateSelection(preset, normalizedCustom)
+        context.keyScribeDataStore.edit {
+            it[Keys.AI_MODEL_PRESET_ID] = preset.id
+            it[Keys.CUSTOM_AI_MODEL_ID] = normalizedCustom
         }
     }
 }

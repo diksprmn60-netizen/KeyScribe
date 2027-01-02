@@ -3,6 +3,7 @@ package com.example
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -14,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,7 +66,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AUTO_CHECK_INTERVAL_MS
+import com.example.data.AppUpdateInstallState
+import com.example.data.AppUpdateManager
 import com.example.data.ClipboardVaultRepository
 import com.example.data.HistoryRepository
 import com.example.data.ImeBridgeEvent
@@ -83,6 +88,7 @@ import com.example.scanner.ScanMode
 import com.example.scanner.SmartScannerActivity
 import com.example.text.TextPredictionEngine
 import com.example.text.TextShortcutsRepository
+import com.example.ui.AppUpdateBannerCard
 import com.example.ui.GuideScreen
 import com.example.ui.HistoryScreen
 import com.example.ui.MathAndScanStudioScreen
@@ -93,6 +99,7 @@ import com.example.ui.isKeyScribeSelected
 import com.example.ui.showSystemImePicker
 import com.example.ui.theme.KeyScribeTheme
 import kotlinx.coroutines.launch
+import java.io.File
 
 private enum class AppTab(
     val labelRes: Int,
@@ -108,16 +115,19 @@ private enum class AppTab(
 
 class MainActivity : ComponentActivity() {
     private var requestedStartTab by mutableStateOf<String?>(null)
+    private var requestedOpenUpdate by mutableStateOf(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         requestedStartTab = intent.getStringExtra("extra_start_tab")
+        requestedOpenUpdate = intent.getBooleanExtra("extra_open_update", false)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedStartTab = intent?.getStringExtra("extra_start_tab")
+        requestedOpenUpdate = intent?.getBooleanExtra("extra_open_update", false) == true
 
         // STEP 1: Configure Firebase App Check with launch intent before UI or Firebase calls.
         configureAppCheck(this, intent)
@@ -192,6 +202,8 @@ class MainActivity : ComponentActivity() {
                         updateCenter = updateCenter,
                         requestedStartTab = requestedStartTab,
                         onClearRequestedStartTab = { requestedStartTab = null },
+                        requestedOpenUpdate = requestedOpenUpdate,
+                        onClearRequestedOpenUpdate = { requestedOpenUpdate = false },
                     )
                 }
             }
@@ -211,6 +223,8 @@ private fun KeyScribeAppShell(
     updateCenter: UpdateCenterRepository,
     requestedStartTab: String? = null,
     onClearRequestedStartTab: () -> Unit = {},
+    requestedOpenUpdate: Boolean = false,
+    onClearRequestedOpenUpdate: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -270,6 +284,17 @@ private fun KeyScribeAppShell(
                 imeSelected = isKeyScribeSelected(context)
                 hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                     PackageManager.PERMISSION_GRANTED
+                val pendingInstall = AppUpdateManager.installState.value
+                if (pendingInstall is AppUpdateInstallState.NeedsInstallPermission &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    context.packageManager.canRequestPackageInstalls()
+                ) {
+                    AppUpdateManager.triggerApkInstall(
+                        context = context,
+                        apkFile = File(pendingInstall.apkFilePath),
+                        versionLabel = pendingInstall.versionLabel,
+                    )
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -374,14 +399,21 @@ private fun KeyScribeAppShell(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .widthIn(max = 1200.dp)
                             .fillMaxWidth()
                             .fillMaxSize()
                             .align(Alignment.TopCenter),
                     ) {
-                        when (currentTab) {
+                        if (currentTab != AppTab.GUIDE && currentTab != AppTab.SETTINGS) {
+                            AppUpdateBannerCard(
+                                compact = true,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            when (currentTab) {
                             AppTab.PLAYGROUND -> PlaygroundScreen(
                                 settings = settings,
                                 historyRepository = historyRepository,
@@ -522,8 +554,11 @@ private fun KeyScribeAppShell(
                                 onOpenImeSettings = openImeSettings,
                                 onShowImePicker = openImePicker,
                                 onRequestMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                                openUpdatesDirectly = requestedOpenUpdate,
+                                onClearOpenUpdatesDirectly = onClearRequestedOpenUpdate,
                                 modifier = Modifier.fillMaxSize(),
                             )
+                        }
                         }
                     }
                 }

@@ -55,8 +55,32 @@ class UpdateCenterRepository(
         val now = System.currentTimeMillis()
         val localItems = buildLocalRegistry(onlineAiEnabled, handwritingLang, now).toMutableMap()
 
-        var remoteFeedStatus = "Local check complete (no remote manifest URL configured)"
+        var remoteFeedStatus = "Checked GitHub Releases · up to date"
         var usedRemote = false
+
+        val githubUpdateResult = AppUpdateManager.checkForAppUpdate(
+            context = context,
+            installedVersionName = BuildConfig.VERSION_NAME,
+            installedVersionCode = BuildConfig.VERSION_CODE,
+            notifyUser = true,
+        )
+        githubUpdateResult.onSuccess { update ->
+            usedRemote = true
+            if (update != null) {
+                val core = localItems["app_core"]
+                if (core != null) {
+                    localItems["app_core"] = core.copy(
+                        latestVersion = update.versionName,
+                        status = ToolVersionStatus.UPDATE_AVAILABLE,
+                        notes = "${update.releaseTitle} ready — tap Download & Install.",
+                        lastCheckedAt = now,
+                    )
+                }
+                remoteFeedStatus = "Update available: v${update.versionName} (${update.releaseTitle})"
+            }
+        }.onFailure { err ->
+            remoteFeedStatus = "GitHub Releases unreachable (${err.localizedMessage ?: "offline"}) — using local registry"
+        }
 
         if (customFeedUrl.startsWith("https://")) {
             val remoteResult = fetchRemoteManifest(customFeedUrl)
@@ -79,7 +103,7 @@ class UpdateCenterRepository(
                         )
                     }
                 }
-                remoteFeedStatus = "Manifest checked · $matched tools compared"
+                remoteFeedStatus = "$remoteFeedStatus · Custom manifest checked ($matched tools)"
             }.onFailure { err ->
                 remoteFeedStatus = "Remote manifest unreachable (${err.localizedMessage ?: "offline"}) — using local registry"
             }
@@ -196,14 +220,14 @@ class UpdateCenterRepository(
                 toolKey = "online_gemini_ai",
                 displayName = "Online Gemini Math & Doc AI",
                 category = "Optional Online",
-                installedVersion = "4.0-hydrogen",
-                latestVersion = "4.0-hydrogen",
+                installedVersion = com.example.ai.GeminiModelRegistry.primaryModel(),
+                latestVersion = com.example.ai.GeminiModelRegistry.DEFAULT_PRIMARY_MODEL,
                 status = ToolVersionStatus.OPTIONAL_ONLINE,
                 sizeLabel = "Cloud API",
                 notes = if (onlineAiEnabled) {
-                    "Enabled by user for messy math solver & document cleanup"
+                    "Active chain: ${com.example.ai.GeminiModelRegistry.activeSummaryLabel()}"
                 } else {
-                    "Disabled (Offline-First mode active)"
+                    "Disabled (Offline-First mode · fallback chain: ${com.example.ai.GeminiModelRegistry.activeSummaryLabel()})"
                 },
                 lastCheckedAt = now,
             ),

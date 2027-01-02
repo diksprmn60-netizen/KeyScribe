@@ -38,16 +38,23 @@ jobs:
           set -euo pipefail
           bash scripts/verify-version.sh
 
-      - name: Configure Firebase (fail-fast if missing)
+      - name: Configure Firebase (fail-fast if missing on push/release)
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO_SLUG: ${{ github.repository }}
         run: |
           set -euo pipefail
           if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           elif [ ! -f app/google-services.json ]; then
-            echo "ERROR: GOOGLE_SERVICES_JSON secret is missing and app/google-services.json is absent. Terminating CI until configured." >&2
-            exit 1
+            if [ "${EVENT_NAME}" = "pull_request" ]; then
+              echo "::warning::GOOGLE_SERVICES_JSON secret is unavailable on pull_request (expected for fork PRs); building without Firebase Google Services plugin."
+            else
+              echo "ERROR: GOOGLE_SERVICES_JSON secret is missing and app/google-services.json is absent. Terminating CI until configured." >&2
+              echo "Fix: Open https://github.com/${REPO_SLUG}/settings/secrets/actions -> New repository secret -> Name: GOOGLE_SERVICES_JSON -> paste the JSON contents of app/google-services.json." >&2
+              exit 1
+            fi
           fi
 
       - name: Set up JDK 17

@@ -1,0 +1,97 @@
+name: KeyScribe Wiki & Project Sync Bot
+
+on:
+  push:
+    branches:
+      - main
+  release:
+    types:
+      - published
+      - edited
+  issues:
+    types:
+      - opened
+      - edited
+      - reopened
+      - closed
+  pull_request_target:
+    types:
+      - opened
+      - reopened
+      - closed
+  workflow_run:
+    workflows:
+      - Android CI
+    types:
+      - completed
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: keyscribe-sync-bot-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-wiki-and-changelog:
+    name: Auto-sync Wiki & Release Changelog
+    if: |
+      github.event_name == 'push' ||
+      github.event_name == 'release' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted main branch with commit history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 30
+
+      - name: Sync GitHub Wiki pages and commit-based changelog
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          CI_NOTE=""
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            CI_NOTE="Verified by Android CI Run #${{ github.event.workflow_run.run_number }} (${{ github.event.workflow_run.html_url }})"
+          elif [ "${{ github.event_name }}" = "release" ]; then
+            CI_NOTE="Triggered by release ${{ github.event.release.tag_name }}"
+          fi
+          python3 scripts/bot_sync_wiki.py --repo "${{ github.repository }}" --ci-note "${CI_NOTE}"
+
+  sync-project-and-issues:
+    name: Auto-triage Issues, PRs & Project Board
+    if: |
+      github.event_name == 'push' ||
+      github.event_name == 'release' ||
+      github.event_name == 'issues' ||
+      github.event_name == 'pull_request_target' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted main branch with commit history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 30
+
+      - name: Sync Tracking Card, Labels & GitHub Project v2
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROJECT_BOT_TOKEN: ${{ secrets.PROJECT_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "issues" ] || [ "${{ github.event_name }}" = "pull_request_target" ]; then
+            python3 scripts/bot_sync_project.py --mode event --repo "${{ github.repository }}"
+          elif [ "${{ github.event_name }}" = "workflow_run" ]; then
+            CI_NOTE="Android CI #${{ github.event.workflow_run.run_number }} (${{ github.event.workflow_run.html_url }})"
+            python3 scripts/bot_sync_project.py --mode ci-success --repo "${{ github.repository }}" --ci-note "${CI_NOTE}"
+          else
+            python3 scripts/bot_sync_project.py --mode push --repo "${{ github.repository }}"
+          fi

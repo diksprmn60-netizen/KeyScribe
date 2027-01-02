@@ -267,6 +267,11 @@ internal fun TypingAiAndKeysSubPage(
             }
         }
 
+        GeminiModelSelectorCard(
+            settings = settings,
+            settingsRepository = settingsRepository,
+        )
+
         CustomApiKeySection(
             settings = settings,
             settingsRepository = settingsRepository,

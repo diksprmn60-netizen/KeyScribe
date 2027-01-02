@@ -2,6 +2,14 @@ package com.example.ai
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.example.scanner.ChartSeries
+import com.example.scanner.DetectedChart
+import com.example.scanner.DetectedTable
+import com.example.scanner.LayoutAlignment
+import com.example.scanner.LayoutBlock
+import com.example.scanner.LayoutBlockType
+import com.example.scanner.LayoutSource
+import com.example.scanner.PageLayoutAnalysis
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -21,20 +29,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
-import com.example.scanner.ChartSeries
-import com.example.scanner.DetectedChart
-import com.example.scanner.DetectedTable
-import com.example.scanner.LayoutAlignment
-import com.example.scanner.LayoutBlock
-import com.example.scanner.LayoutBlockType
-import com.example.scanner.LayoutSource
-import com.example.scanner.PageLayoutAnalysis
+import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "KeyScribeAi"
-private const val PRIMARY_MODEL = "gemini-4-hydrogen"
-private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val FALLBACK_TIMEOUT_BUDGET_MS = 35_000L
 
 private val TRANSIENT_HTTP_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -84,6 +83,14 @@ class KeyScribeAiRepository(
     private val directClient: DirectGeminiRestClient = DirectGeminiRestClient(),
 ) {
 
+    private enum class ModelTaskKind {
+        MATH,
+        TEXT,
+        LAYOUT,
+    }
+
+    private val modelCache = ConcurrentHashMap<Pair<ModelTaskKind, String>, GenerativeModel>()
+
     private val mathSchema = Schema.obj(
         properties = mapOf(
             "recognizedEquation" to Schema.string(
@@ -127,50 +134,6 @@ class KeyScribeAiRepository(
         thinkingConfig = thinkingConfig {
             thinkingLevel = level
         }
-    }
-
-    private val primaryMathModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = PRIMARY_MODEL,
-            generationConfig = mathConfig(ThinkingLevel.LOW),
-            systemInstruction = content {
-                text(
-                    "You are an expert mathematical handwriting decoder and solver. " +
-                        "Carefully read messy, slanted, hurried, or low-contrast handwritten math equations, " +
-                        "fractions, exponents, radicals, integrals, derivatives, and matrices. " +
-                        "Solve accurately and show clean step-by-step derivations."
-                )
-            },
-        )
-    }
-
-    private val fallbackMathModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = FALLBACK_MODEL,
-            generationConfig = mathConfig(ThinkingLevel.MINIMAL),
-            systemInstruction = content {
-                text(
-                    "You are an expert mathematical handwriting decoder and solver. " +
-                        "Carefully read messy, slanted, hurried, or low-contrast handwritten math equations, " +
-                        "fractions, exponents, radicals, integrals, derivatives, and matrices. " +
-                        "Solve accurately and show clean step-by-step derivations."
-                )
-            },
-        )
-    }
-
-    private val primaryTextModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = PRIMARY_MODEL,
-            generationConfig = textConfig(ThinkingLevel.LOW),
-        )
-    }
-
-    private val fallbackTextModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = FALLBACK_MODEL,
-            generationConfig = textConfig(ThinkingLevel.MINIMAL),
-        )
     }
 
     private val layoutSchema = Schema.obj(
@@ -247,61 +210,97 @@ class KeyScribeAiRepository(
         }
     }
 
-    private val primaryLayoutModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = PRIMARY_MODEL,
-            generationConfig = layoutConfig(ThinkingLevel.LOW),
-            systemInstruction = content {
-                text(
-                    "You are an expert document layout analyst. Inspect the scanned page image and extract " +
-                        "its exact reading-order layout: headings, paragraphs, list items, captions, bold styling, " +
-                        "column index, alignment, every table with headers and rows, and every chart/graph with its " +
-                        "type, title, axes, summary, and numeric series values. Never invent data not visible on the page."
+    private fun getOrCreateModel(kind: ModelTaskKind, modelName: String): GenerativeModel {
+        val level = GeminiModelRegistry.resolveThinkingLevel(modelName)
+        return modelCache.getOrPut(kind to modelName) {
+            when (kind) {
+                ModelTaskKind.MATH -> Firebase.ai.generativeModel(
+                    modelName = modelName,
+                    generationConfig = mathConfig(level),
+                    systemInstruction = content {
+                        text(
+                            "You are an expert mathematical handwriting decoder and solver. " +
+                                "Carefully read messy, slanted, hurried, or low-contrast handwritten math equations, " +
+                                "fractions, exponents, radicals, integrals, derivatives, and matrices. " +
+                                "Solve accurately and show clean step-by-step derivations."
+                        )
+                    },
                 )
-            },
-        )
+                ModelTaskKind.TEXT -> Firebase.ai.generativeModel(
+                    modelName = modelName,
+                    generationConfig = textConfig(level),
+                )
+                ModelTaskKind.LAYOUT -> Firebase.ai.generativeModel(
+                    modelName = modelName,
+                    generationConfig = layoutConfig(level),
+                    systemInstruction = content {
+                        text(
+                            "You are an expert document layout analyst. Inspect the scanned page image and extract " +
+                                "its exact reading-order layout: headings, paragraphs, list items, captions, bold styling, " +
+                                "column index, alignment, every table with headers and rows, and every chart/graph with its " +
+                                "type, title, axes, summary, and numeric series values. Never invent data not visible on the page."
+                        )
+                    },
+                )
+            }
+        }
     }
 
-    private val fallbackLayoutModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = FALLBACK_MODEL,
-            generationConfig = layoutConfig(ThinkingLevel.MINIMAL),
-            systemInstruction = content {
-                text(
-                    "You are an expert document layout analyst. Extract structured layout blocks, tables, and charts " +
-                        "as valid JSON matching the provided schema without inventing missing values."
-                )
-            },
-        )
-    }
-
-    private fun isTransientFailure(e: Exception): Boolean {
+    private fun isRetryableWithNextModel(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) return true
         if (e is ServerException) {
             val msg = e.message.orEmpty().lowercase()
-            if ("app check" in msg || NON_TRANSIENT_HTTP_REGEX.containsMatchIn(msg)) return false
+            if ("app check" in msg) return false
+            if (GeminiModelRegistry.isModelUnavailableError(httpCode = null, rawMessage = msg)) {
+                return true
+            }
+            if (NON_TRANSIENT_HTTP_REGEX.containsMatchIn(msg)) return false
             return TRANSIENT_HTTP_REGEX.containsMatchIn(msg) || TRANSIENT_PHRASES.any { it in msg }
         }
         return false
     }
 
     private suspend fun <T> runWithFallback(
-        primary: GenerativeModel,
-        fallback: GenerativeModel,
+        kind: ModelTaskKind,
         block: suspend (GenerativeModel) -> T,
     ): T {
-        try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; trying fallback", e)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isTransientFailure(e)) throw e
-            Log.w(TAG, "Primary model hit transient error; trying fallback", e)
+        val candidates = GeminiModelRegistry.resolveCandidateChain().take(4)
+        var remainingFallbackBudgetMs = FALLBACK_TIMEOUT_BUDGET_MS
+        var lastError: Exception? = null
+
+        for ((index, modelName) in candidates.withIndex()) {
+            val isPrimary = index == 0
+            val timeoutMs = if (isPrimary) {
+                PRIMARY_TIMEOUT_MS
+            } else {
+                val remainingAttempts = (candidates.size - index).coerceAtLeast(1)
+                (remainingFallbackBudgetMs / remainingAttempts).coerceAtLeast(5_000L)
+            }
+            val startedAt = System.currentTimeMillis()
+            val model = getOrCreateModel(kind, modelName)
+            try {
+                return withTimeout(timeoutMs) { block(model) }
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                lastError = e
+                Log.w(TAG, "Model $modelName timed out after ${timeoutMs}ms; trying next candidate", e)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isRetryableWithNextModel(e)) throw e
+                lastError = e
+                Log.w(TAG, "Model $modelName unavailable/overloaded; trying next candidate", e)
+            } finally {
+                if (!isPrimary) {
+                    val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                    remainingFallbackBudgetMs = (remainingFallbackBudgetMs - elapsed).coerceAtLeast(0L)
+                }
+            }
+            if (!isPrimary && remainingFallbackBudgetMs < 5_000L) {
+                break
+            }
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
+        throw (lastError ?: IllegalStateException("No available Gemini model succeeded."))
     }
 
     suspend fun solveHandwrittenMath(
@@ -351,7 +350,7 @@ class KeyScribeAiRepository(
                     text(promptText)
                 }
 
-                runWithFallback(primaryMathModel, fallbackMathModel) { model ->
+                runWithFallback(ModelTaskKind.MATH) { model ->
                     val buffer = StringBuilder()
                     model.generateContentStream(prompt).collect { chunk ->
                         val delta = chunk.text
@@ -378,7 +377,7 @@ class KeyScribeAiRepository(
                 systemInstruction = "Return ONLY valid JSON with keys: recognizedEquation, latex, finalAnswer, subject, handwritingNote, steps (array of strings).",
             )
         } else {
-            runWithFallback(primaryMathModel, fallbackMathModel) { model ->
+            runWithFallback(ModelTaskKind.MATH) { model ->
                 val buffer = StringBuilder()
                 model.generateContentStream(
                     "Solve or simplify this math expression with step-by-step work:\n$equationText"
@@ -412,7 +411,7 @@ class KeyScribeAiRepository(
                     image(scaledBitmap)
                     text(instruction)
                 }
-                runWithFallback(primaryTextModel, fallbackTextModel) { model ->
+                runWithFallback(ModelTaskKind.TEXT) { model ->
                     val buffer = StringBuilder()
                     model.generateContentStream(prompt).collect { chunk ->
                         val delta = chunk.text
@@ -459,7 +458,7 @@ class KeyScribeAiRepository(
                     image(scaledBitmap)
                     text(promptText)
                 }
-                runWithFallback(primaryLayoutModel, fallbackLayoutModel) { model ->
+                runWithFallback(ModelTaskKind.LAYOUT) { model ->
                     val buffer = StringBuilder()
                     model.generateContentStream(prompt).collect { chunk ->
                         val delta = chunk.text
@@ -678,7 +677,7 @@ class KeyScribeAiRepository(
             emit(text)
             return@flow
         }
-        val result = runWithFallback(primaryTextModel, fallbackTextModel) { model ->
+        val result = runWithFallback(ModelTaskKind.TEXT) { model ->
             val buffer = StringBuilder()
             model.generateContentStream(promptText).collect { chunk ->
                 val delta = chunk.text

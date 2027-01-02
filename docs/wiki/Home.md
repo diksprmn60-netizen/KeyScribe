@@ -12,6 +12,7 @@
 
 ## Wiki Guide Sections
 
+- **[Latest Updates & Changelog](Latest-Updates-and-Changelog)** — Auto-synced feed of recent bug fixes, new features, CI verification status, and direct APK links.
 - **[Getting Started & Permissions](Getting-Started-and-Permissions)** — Downloading the CI debug APK, uninstalling prior builds, enabling the IME, and optional permissions.
 - **[Desktop Notch HUD](Desktop-Notch-HUD)** — Pull-off/fling camera-cutout notch, live status strip, and `Actions` / `Toggles` / `Status` quick panel (inspired by Nochu).
 - **[Wireless Controller & Receiver](Wireless-Controller-and-Receiver)** — Using your phone or tablet as a Mouse/Trackpad, Numpad, Smart TV D-Pad, Dual-Stick Joypad, or Keyboard via Bluetooth HID and Wi-Fi LAN.

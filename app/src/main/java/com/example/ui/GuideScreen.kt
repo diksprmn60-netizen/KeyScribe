@@ -30,16 +30,19 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.OfflineBolt
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -47,6 +50,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,11 +72,14 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.AppUpdateManager
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.MonoFontFamily
+import kotlinx.coroutines.launch
 
 private enum class GuideFilter(val label: String) {
     ALL("All"),
+    SHOWCASE("Demos & SS"),
     FEATURES("Features"),
     HOW_TO("How to Use"),
     COMPANION("Lectio Suite"),
@@ -84,8 +92,8 @@ private data class GuideFeatureItem(
 )
 
 /**
- * Illustrated in-app guide introducing KeyScribe features, step-by-step usage,
- * live APK version details, and the companion Lectio / Lectio Web PWA ecosystem.
+ * Illustrated in-app guide introducing KeyScribe features, animated GIF & screenshot showcases,
+ * step-by-step usage, live APK update checks, and the companion Lectio ecosystem.
  */
 @Composable
 fun GuideScreen(
@@ -97,13 +105,38 @@ fun GuideScreen(
     onOpenSettingsTab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
     var activeFilterName by rememberSaveable { mutableStateOf(GuideFilter.ALL.name) }
     val activeFilter = GuideFilter.entries.find { it.name == activeFilterName } ?: GuideFilter.ALL
 
+    val showShowcase = activeFilter == GuideFilter.ALL || activeFilter == GuideFilter.SHOWCASE
     val showFeatures = activeFilter == GuideFilter.ALL || activeFilter == GuideFilter.FEATURES
     val showHowTo = activeFilter == GuideFilter.ALL || activeFilter == GuideFilter.HOW_TO
     val showCompanion = activeFilter == GuideFilter.ALL || activeFilter == GuideFilter.COMPANION
+    var isCheckingUpdates by remember { mutableStateOf(false) }
+    var updateCheckMessage by remember { mutableStateOf<String?>(null) }
+
+    val triggerManualUpdateCheck = {
+        isCheckingUpdates = true
+        updateCheckMessage = null
+        scope.launch {
+            AppUpdateManager.checkForAppUpdate(
+                context = context,
+                notifyUser = true,
+            ).onSuccess { found ->
+                updateCheckMessage = if (found != null) {
+                    "Update v${found.versionName} ready to install above!"
+                } else {
+                    "You are on the latest release (v${BuildConfig.VERSION_NAME})."
+                }
+            }.onFailure { err ->
+                updateCheckMessage = "Update check failed: ${err.localizedMessage ?: "offline"}"
+            }
+            isCheckingUpdates = false
+        }
+    }
 
     Column(
         modifier = modifier
@@ -150,6 +183,16 @@ fun GuideScreen(
             }
         }
 
+        // Live App Update Banner (when a newer GitHub release is available)
+        AppUpdateBannerCard(
+            onCheckNowRequested = { triggerManualUpdateCheck() },
+            isChecking = isCheckingUpdates,
+        )
+
+        if (showShowcase) {
+            GuideShowcaseGallerySection()
+        }
+
         if (showFeatures) {
             FeaturesSection()
         }
@@ -169,8 +212,12 @@ fun GuideScreen(
             CompanionEcosystemSection()
         }
 
-        // Live Build & Privacy Info Card
-        AppVersionCard()
+        // Live Build, Update Check & Privacy Info Card
+        AppVersionCard(
+            isCheckingUpdates = isCheckingUpdates,
+            updateCheckMessage = updateCheckMessage,
+            onCheckUpdates = { triggerManualUpdateCheck() },
+        )
 
         // Dynamic Island Concept Credit (Nochu by u/Abster2970 on r/SideProject)
         DynamicIslandCreditCard()
@@ -283,14 +330,24 @@ private fun FeaturesSection() {
             icon = Icons.Filled.Lock,
         ),
         GuideFeatureItem(
-            title = "Dynamic Island & Gestures",
-            summary = "Pull-off top-notch overlay with live waveform, voice, capture, math & scan, plus swipe left/down keyboard shortcuts.",
+            title = "Floating Desktop Notch HUD",
+            summary = "Pull-off camera cutout capsule with live telemetry strip plus Actions, 8 live Toggles & Status tabs.",
             icon = Icons.Filled.AutoFixHigh,
+        ),
+        GuideFeatureItem(
+            title = "Wireless Laptop & TV Controller",
+            summary = "Use phone/tablet as Trackpad, Numpad, Smart TV D-Pad, Dual-Stick Joypad or Keyboard over Bluetooth HID & Wi-Fi LAN.",
+            icon = Icons.Filled.Gamepad,
         ),
         GuideFeatureItem(
             title = "Gen Z Dictionary & 44 Packs",
             summary = "Custom shortcuts, auto-correct with Indonesian Gen Z slang, plus 44 emoji, kaomoji & animated Nano Banana GIF packs.",
             icon = Icons.Filled.Language,
+        ),
+        GuideFeatureItem(
+            title = "Resilient Gemini Model Switcher",
+            summary = "Auto-failover across Hydrogen, Helium, 3.8 Flash & 3.5 Lite plus Custom Model IDs & live REST discovery.",
+            icon = Icons.Filled.AutoAwesome,
         ),
     )
 
@@ -481,6 +538,26 @@ private fun HowToSection(
                 Text("Try Smart Scanner")
             }
         }
+
+        // Step 4: Wireless Laptop & Smart TV Controller
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.outlineVariant, RoundedCornerShape(20.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GuideStepHeader(
+                stepNumber = "4",
+                title = "Control Your Laptop or Smart TV Wirelessly",
+                done = false,
+            )
+            BulletTip("Open the Trackpad tool on the keyboard or launch Remote Studio on tablets for a side-by-side split view.")
+            BulletTip("Switch effortlessly between Mouse/Trackpad, Numpad, Smart TV D-Pad + Media Keys, Dual-Stick Joypad, and Keyboard.")
+            BulletTip("Pair over Bluetooth HID or use Wi-Fi LAN with the copyable Python receiver script inside the Host Sheet.")
+        }
     }
 }
 
@@ -597,41 +674,73 @@ private fun CompanionAppRow(
 }
 
 @Composable
-private fun AppVersionCard() {
+private fun AppVersionCard(
+    isCheckingUpdates: Boolean,
+    updateCheckMessage: String?,
+    onCheckUpdates: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surfaceVariant.copy(alpha = 0.65f))
             .border(1.dp, colors.outlineVariant, RoundedCornerShape(16.dp))
             .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Filled.Info, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Filled.Info, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "KeyScribe v${BuildConfig.VERSION_NAME} · Code ${BuildConfig.VERSION_CODE}",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                )
+                Text(
+                    text = "Product version names the release; Code orders Android updates. The -debug suffix marks a test build.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                Text(
+                    text = "Google on-device tools handle supported OCR and barcode tasks. Gemini is optional online AI and runs only when enabled.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                Text(
+                    text = "Build type: ${BuildConfig.BUILD_TYPE}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = onCheckUpdates,
+            enabled = !isCheckingUpdates,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("guide_check_updates_btn"),
+        ) {
+            if (isCheckingUpdates) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(if (isCheckingUpdates) "Checking GitHub Releases..." else "Check for App Updates", fontSize = 12.sp)
+        }
+        updateCheckMessage?.let { msg ->
             Text(
-                text = "KeyScribe v${BuildConfig.VERSION_NAME} · Code ${BuildConfig.VERSION_CODE}",
+                text = msg,
                 fontFamily = MonoFontFamily,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.onSurface,
-            )
-            Text(
-                text = "Product version names the release; Code orders Android updates. The -debug suffix marks a test build.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
-            Text(
-                text = "Google on-device tools handle supported OCR and barcode tasks. Gemini is optional online AI and runs only when enabled.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
-            Text(
-                text = "Build type: ${BuildConfig.BUILD_TYPE}",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
+                fontSize = 11.sp,
+                color = colors.primary,
             )
         }
     }

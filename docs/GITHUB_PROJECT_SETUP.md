@@ -42,5 +42,21 @@ Create and pin a Welcome announcement in **Discussions -> Announcements**:
 ### 3. Configure the GitHub Project Board
 Open **Projects -> New project -> Board**, name it **`KeyScribe Public Testing`**, link repository **`diksprmn60-netizen/KeyScribe`**, and configure:
 - **Status options:** `Inbox`, `Needs Repro`, `Confirmed`, `In Progress`, `Fixed in CI`, `Verified on Device`
-- **Subsystem field:** `IME & Typing`, `Desktop Notch HUD`, `Wireless Controller`, `Pro Scanner & OCR`, `Clipboard`, `Expression Packs`, `AI / Auth`, `CI / Build`
+- **Subsystem field:** `IME & Typing`, `Desktop Notch HUD`, `Wireless Controller`, `Pro Scanner & OCR`, `Clipboard`, `Expression Packs`, `AI & Auth`, `CI & Build`
 - **Device Form Factor field:** `Phone`, `Tablet (>=600dp)`, `Foldable`, `Laptop / Smart TV Host`
+
+---
+
+## Option C: Automatic Free Bot Sync (Zero Cost via GitHub Actions)
+
+The workflow **`.github/workflows/community-wiki-project-bot.yml`** runs `github-actions[bot]` for free on every push to `main`, release, issue/PR event, and completed `Android CI` run:
+
+1. **Wiki Auto-Sync (Zero extra setup after creating the first Wiki page once):**
+   - Copies all `docs/wiki/*.md` pages and auto-generates **`Latest-Updates-and-Changelog.md`** grouped into **Recent Fixes**, **Recent New Features**, and **CI Status** from git commits + `CHANGELOG.md` + `VERSION` + `versionCode`.
+2. **Issue & PR Auto-Triage (Zero extra setup):**
+   - Labels incoming Issues/PRs by subsystem (`hardware`, `notch-hud`, `scanner-ocr`, `ai-auth`, etc.) and type (`bug`, `enhancement`).
+   - Maintains **`[Bot] Live Sync: Latest Fixes, Features & CI Builds`** issue with the latest changelog & `debug-latest` APK link.
+   - When commits mention `Fixes #123` / `Closes #123` and `Android CI` succeeds, automatically adds `fixed-in-ci` and comments with the new APK link.
+3. **GitHub Project v2 Column Auto-Updates (`PROJECT_BOT_TOKEN` secret):**
+   - Because GitHub's built-in `GITHUB_TOKEN` cannot write to user-level Projects v2 boards, create a free Personal Access Token with **`repo`** + **`project`** scope and save it in **Settings -> Secrets and variables -> Actions -> `PROJECT_BOT_TOKEN`** (or pass `PROJECT_BOT_TOKEN=<token> bash scripts/setup-github-community.sh`).
+   - Once set, the bot automatically adds Issues/PRs & `[Bot] Live Sync` to **`KeyScribe Public Testing`** and updates **`Status`**, **`Subsystem`**, and **`Form Factor`**.

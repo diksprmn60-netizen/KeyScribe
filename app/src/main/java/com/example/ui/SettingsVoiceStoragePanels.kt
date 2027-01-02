@@ -1,8 +1,13 @@
 package com.example.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +31,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Storage
@@ -42,6 +48,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,12 +61,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ai.TinyAsrBridgeInfo
 import com.example.ai.VoiceLanguageCatalog
 import com.example.ai.VoiceLanguageManager
 import com.example.ai.VoiceLanguageStatus
 import com.example.ai.VoicePackStatus
+import com.example.data.AppUpdateManager
 import com.example.data.KeyboardSettings
 import com.example.data.MiniWindowState
 import com.example.data.SettingsRepository
@@ -492,6 +505,11 @@ internal fun StorageAndUpdatesDeckPanel(
         it.status == ToolVersionStatus.UPDATE_AVAILABLE || it.status == ToolVersionStatus.NOT_INSTALLED
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AppUpdateBannerCard(
+            compact = false,
+            onCheckNowRequested = onCheckUpdates,
+            isChecking = isCheckingUpdates,
+        )
         SectionCard(title = "Quick Storage & Updates", icon = Icons.Filled.Storage) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -518,6 +536,7 @@ internal fun StorageAndUpdatesDeckPanel(
                     Text(if (isCheckingUpdates) "Checking..." else "Check Now", fontSize = 12.sp)
                 }
             }
+            UpdateNotificationPermissionPrompt()
             AnimatedVisibility(visible = updateStatusBanner != null) {
                 Text(
                     text = updateStatusBanner.orEmpty(),
@@ -646,11 +665,19 @@ internal fun StorageUpdatesModelsSubPage(
     updateStatusBanner: String?,
     scope: CoroutineScope,
 ) {
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val availableAppUpdate by AppUpdateManager.availableUpdate.collectAsStateWithLifecycle()
+
+    AppUpdateBannerCard(
+        compact = false,
+        onCheckNowRequested = onCheckUpdates,
+        isChecking = isCheckingUpdates,
+    )
     SectionCard(title = "Versions & Updates", icon = Icons.Filled.SystemUpdate) {
         ToggleRow(
             title = "Auto-check for updates",
-            subtitle = "Checks data, offline ML models & tools every 6h on launch",
+            subtitle = "Checks data, offline ML models & GitHub APK releases every 6h on launch",
             checked = settings.autoCheckUpdates,
             onCheckedChange = { scope.launch { settingsRepository.setAutoCheckUpdates(it) } },
         )
@@ -679,6 +706,7 @@ internal fun StorageUpdatesModelsSubPage(
                 Text(if (isCheckingUpdates) "Checking..." else "Check Now", fontSize = 12.sp)
             }
         }
+        UpdateNotificationPermissionPrompt()
         OutlinedTextField(
             value = feedUrlDraft,
             onValueChange = onFeedUrlChange,
@@ -750,6 +778,23 @@ internal fun StorageUpdatesModelsSubPage(
                     }
                 }
                 Text(tool.notes, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                if (tool.toolKey == "app_core" &&
+                    tool.status == ToolVersionStatus.UPDATE_AVAILABLE &&
+                    availableAppUpdate != null
+                ) {
+                    val readyUpdate = availableAppUpdate!!
+                    Button(
+                        onClick = { scope.launch { AppUpdateManager.downloadAndInstall(context, readyUpdate) } },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_app_core_download_install"),
+                    ) {
+                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Download & Install v${readyUpdate.versionName}", fontSize = 12.sp)
+                    }
+                }
                 if (tool.toolKey.startsWith("mlkit_ink_") && tool.status != ToolVersionStatus.INSTALLED) {
                     OutlinedButton(
                         onClick = onDownloadInkModel,
@@ -762,6 +807,36 @@ internal fun StorageUpdatesModelsSubPage(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UpdateNotificationPermissionPrompt() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    var granted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { isGranted ->
+        granted = isGranted
+    }
+    if (!granted) {
+        OutlinedButton(
+            onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("settings_allow_update_notifications"),
+        ) {
+            Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.size(6.dp))
+            Text("Allow Update Notifications", fontSize = 12.sp)
         }
     }
 }
