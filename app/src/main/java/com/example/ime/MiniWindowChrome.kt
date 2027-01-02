@@ -66,6 +66,7 @@ fun CollapsedCornerPill(
     isPasswordField: Boolean,
     reasonLabel: String,
     isPinnedOpen: Boolean,
+    isCustomApiKeyActive: Boolean = false,
     showTopNotchPrompt: Boolean = false,
     onRequestTopNotchPermission: () -> Unit = {},
     onExpand: () -> Unit,
@@ -77,6 +78,7 @@ fun CollapsedCornerPill(
     onOpenSettings: () -> Unit = {},
     onCopy: (String) -> Unit = {},
     onInsert: (String) -> Unit = {},
+    quickToggles: NotchQuickToggleCallbacks = NotchQuickToggleCallbacks(),
     modifier: Modifier = Modifier,
 ) {
     val state by ImeEventBus.miniWindowState.collectAsState()
@@ -99,6 +101,9 @@ fun CollapsedCornerPill(
             isExpanded = isExpanded,
             reasonLabel = statusBadge,
             isPinnedOpen = isPinnedOpen,
+            settings = settings,
+            peripheralState = peripheralState,
+            isCustomApiKeyActive = isCustomApiKeyActive,
             showDockPermissionAction = showTopNotchPrompt,
             onRequestDockPermission = onRequestTopNotchPermission,
             onToggleExpand = { isExpanded = !isExpanded },
@@ -112,6 +117,7 @@ fun CollapsedCornerPill(
                 onOpenSettings = onOpenSettings,
                 onCopy = onCopy,
                 onInsert = onInsert,
+                quickToggles = quickToggles,
             ),
         )
     }

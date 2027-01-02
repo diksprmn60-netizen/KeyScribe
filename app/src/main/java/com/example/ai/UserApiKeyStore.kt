@@ -15,17 +15,18 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Local-only store for an optional user-entered Gemini API key (BYOK).
+ * Local-only store for an optional user-entered Gemini API key (BYOK), gated by a
+ * verified Google account UID from Firebase Auth.
  *
  * Keys are encrypted with an Android Keystore AES-256-GCM hardware-backed key before
- * writing to private SharedPreferences. They are never logged, never placed in URL
- * query strings, and never included in JSON backups.
+ * writing to private SharedPreferences scoped by the verified Google user's UID.
+ * They are never logged, never placed in URL query strings, and never included in JSON backups.
  */
 object UserApiKeyStore {
     private const val PREFS_NAME = "keyscribe_secure_prefs"
     private const val KEY_ALIAS = "keyscribe_user_gemini_key_v1"
-    private const val PREF_CIPHERTEXT = "gemini_api_key_ct"
-    private const val PREF_IV = "gemini_api_key_iv"
+    private const val PREF_CIPHERTEXT_PREFIX = "gemini_api_key_ct_"
+    private const val PREF_IV_PREFIX = "gemini_api_key_iv_"
     private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
@@ -33,14 +34,29 @@ object UserApiKeyStore {
     @Volatile
     private var appContext: Context? = null
 
+    @Volatile
+    private var hasSyncedOnce: Boolean = false
+
+    @Volatile
+    private var lastSyncedUid: String? = null
+
     private val _apiKeyFlow = MutableStateFlow<String?>(null)
     val apiKeyFlow: StateFlow<String?> = _apiKeyFlow.asStateFlow()
 
     fun initialize(context: Context) {
         val ctx = context.applicationContext
-        if (appContext === ctx && _apiKeyFlow.value != null) return
+        val uid = GoogleAccountAuthManager.currentUid()
+        if (appContext === ctx && hasSyncedOnce && lastSyncedUid == uid) return
+        syncForUser(ctx, uid)
+    }
+
+    fun syncForUser(context: Context, uid: String?) {
+        val ctx = context.applicationContext
         appContext = ctx
-        _apiKeyFlow.value = readDecryptedKey(ctx)
+        lastSyncedUid = uid?.takeIf { it.isNotBlank() }
+        hasSyncedOnce = true
+        val safeUid = lastSyncedUid
+        _apiKeyFlow.value = if (safeUid == null) null else readDecryptedKey(ctx, safeUid)
     }
 
     fun currentKey(): String? = _apiKeyFlow.value?.takeIf { it.isNotBlank() }
@@ -69,6 +85,19 @@ object UserApiKeyStore {
     }
 
     fun saveKey(context: Context, raw: String): Result<Unit> {
+        val uid = GoogleAccountAuthManager.currentUid()?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(
+                IllegalStateException("Verify your Google account first before saving a Gemini API key.")
+            )
+        return saveKeyForUser(context, raw, uid)
+    }
+
+    internal fun saveKeyForUser(context: Context, raw: String, uid: String): Result<Unit> {
+        if (uid.isBlank()) {
+            return Result.failure(
+                IllegalStateException("Verify your Google account first before saving a Gemini API key.")
+            )
+        }
         val validationError = validateKeyFormat(raw)
         if (validationError != null) {
             return Result.failure(IllegalArgumentException(validationError))
@@ -84,27 +113,36 @@ object UserApiKeyStore {
             val iv = cipher.iv
             val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit()
-                .putString(PREF_CIPHERTEXT, Base64.encodeToString(encrypted, Base64.NO_WRAP))
-                .putString(PREF_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                .putString("$PREF_CIPHERTEXT_PREFIX$uid", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                .putString("$PREF_IV_PREFIX$uid", Base64.encodeToString(iv, Base64.NO_WRAP))
                 .apply()
+            lastSyncedUid = uid
+            hasSyncedOnce = true
             _apiKeyFlow.value = clean
         }
     }
 
     fun clearKey(context: Context? = appContext) {
+        val uid = GoogleAccountAuthManager.currentUid()?.takeIf { it.isNotBlank() } ?: lastSyncedUid
+        clearKeyForUser(context, uid)
+    }
+
+    internal fun clearKeyForUser(context: Context? = appContext, uid: String?) {
         val ctx = context?.applicationContext ?: appContext
-        ctx?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            ?.edit()
-            ?.remove(PREF_CIPHERTEXT)
-            ?.remove(PREF_IV)
-            ?.apply()
+        if (!uid.isNullOrBlank()) {
+            ctx?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                ?.edit()
+                ?.remove("$PREF_CIPHERTEXT_PREFIX$uid")
+                ?.remove("$PREF_IV_PREFIX$uid")
+                ?.apply()
+        }
         _apiKeyFlow.value = null
     }
 
-    private fun readDecryptedKey(context: Context): String? = runCatching {
+    private fun readDecryptedKey(context: Context, uid: String): String? = runCatching {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val ctB64 = prefs.getString(PREF_CIPHERTEXT, null) ?: return null
-        val ivB64 = prefs.getString(PREF_IV, null) ?: return null
+        val ctB64 = prefs.getString("$PREF_CIPHERTEXT_PREFIX$uid", null) ?: return null
+        val ivB64 = prefs.getString("$PREF_IV_PREFIX$uid", null) ?: return null
         val secretKey = getOrCreateSecretKey()
         val cipher = Cipher.getInstance(TRANSFORMATION)
         val spec = GCMParameterSpec(GCM_TAG_BITS, Base64.decode(ivB64, Base64.NO_WRAP))

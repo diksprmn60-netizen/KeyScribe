@@ -1,0 +1,13 @@
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Propose improvements for KeyScribe IME, Desktop Notch HUD, Wireless Controller modes, Pro Scanner, or Lectio integration.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Feature Proposal & Use Case
+    validations:
+      required: true

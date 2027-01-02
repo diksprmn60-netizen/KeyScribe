@@ -145,10 +145,16 @@ class MainActivity : ComponentActivity() {
                 KeyboardThemeMode.AUTO -> isSystemInDarkTheme()
             }
 
-            // Sweep orphaned vault files, seed starter expression packs on launch
+            // Sweep orphaned vault files, seed starter expression packs on launch, and sync BYOK key store
             LaunchedEffect(Unit) {
+                com.example.ai.UserApiKeyStore.initialize(context)
                 clipboardVault.sweepOrphansAndStaleCaptures()
                 expressionRepository.ensureStarterPacksSeeded()
+            }
+            LaunchedEffect(context) {
+                com.example.ai.GoogleAccountAuthManager.observeAccount().collect { account ->
+                    com.example.ai.UserApiKeyStore.syncForUser(context, account?.uid)
+                }
             }
 
             // Automatic update & version registry check ONLY after DataStore emits real settings

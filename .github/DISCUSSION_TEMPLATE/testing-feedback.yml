@@ -1,0 +1,14 @@
+title: "[Feedback] Testing Impressions: "
+labels: ["feedback", "testing"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Tell us what feels great, confusing, or rough while using KeyScribe `v1.2.0-debug`.
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Your Experience & Suggestions
+      placeholder: "Share ergonomics notes, keyboard height/preset thoughts, notch physics feel, or documentation gaps..."
+    validations:
+      required: true

@@ -174,6 +174,16 @@
     <string name="dict_reset_autocorrect_btn">Restore starter auto-corrections</string>
     <string name="dict_badge_genz">Gen Z ID</string>
     <string name="notch_credit_title">Dynamic Island Concept Credit</string>
-    <string name="notch_credit_body">Inspired by Nochu (nochu.app) by u/Abster2970 on r/SideProject — pull-off notch &amp; fling physics.</string>
-    <string name="notch_credit_link_label">View Original Reddit Post</string>
+    <string name="notch_credit_body">Inspired by Nochu (nochu.app) by u/Abster2970 — a pull-off, flingable notch with edge-snapping, live audio/media controls, screen capture, and quick tools.</string>
+    <string name="notch_credit_link_label">View r/windowsapps Post</string>
+    <string name="notch_credit_site_label">Visit nochu.app</string>
+    <string name="notch_credit_creator_label">u/Abster2970 on Reddit</string>
+    <string name="remote_console_title">Wireless Controller</string>
+    <string name="remote_host_local_label">Local Device</string>
+    <string name="remote_host_sheet_title">Target Device &amp; Connection</string>
+    <string name="remote_open_full_console">Full Remote Console</string>
+    <string name="remote_bt_permission_btn">Allow Nearby Devices (Bluetooth)</string>
+    <string name="remote_lan_discover_btn">Scan Wi-Fi LAN</string>
+    <string name="remote_lan_connect_btn">Connect LAN</string>
+    <string name="remote_receiver_copy_btn">Copy PC Receiver Script</string>
 </resources>

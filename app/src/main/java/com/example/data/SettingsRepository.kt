@@ -13,6 +13,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.ime.HapticPreset
 import com.example.ime.KeyHapticCategory
+import com.example.remote.RemoteControllerMode
+import com.example.remote.RemoteTargetProfile
 import com.example.ui.theme.CustomThemeConfig
 import com.example.ui.theme.KeyboardThemePreset
 import kotlinx.coroutines.flow.Flow
@@ -142,6 +144,11 @@ data class KeyboardSettings(
     val swipeRightAction: SwipeGestureAction = SwipeGestureAction.NONE,
     val swipeUpAction: SwipeGestureAction = SwipeGestureAction.NONE,
     val swipeDownAction: SwipeGestureAction = SwipeGestureAction.MINIMIZE_ISLAND,
+    val remoteProfiles: List<RemoteTargetProfile> = RemoteTargetProfile.DEFAULT_PRESETS,
+    val activeRemoteProfileId: String = RemoteTargetProfile.LOCAL_PROFILE_ID,
+    val preferredRemoteMode: RemoteControllerMode = RemoteControllerMode.MOUSE,
+    val remoteSwapAB: Boolean = false,
+    val remoteInvertRightY: Boolean = false,
     val isLoaded: Boolean = false,
 )
 
@@ -258,6 +265,11 @@ class SettingsRepository(private val context: Context) {
         val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
         val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
         val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
+        val REMOTE_PROFILES_JSON = stringPreferencesKey("remote_profiles_json")
+        val ACTIVE_REMOTE_PROFILE_ID = stringPreferencesKey("active_remote_profile_id")
+        val PREFERRED_REMOTE_MODE = stringPreferencesKey("preferred_remote_mode")
+        val REMOTE_SWAP_AB = booleanPreferencesKey("remote_swap_ab")
+        val REMOTE_INVERT_RIGHT_Y = booleanPreferencesKey("remote_invert_right_y")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyScribeDataStore.data
@@ -398,6 +410,14 @@ class SettingsRepository(private val context: Context) {
                 swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION]?.let { name ->
                     SwipeGestureAction.entries.find { it.name == name }
                 } ?: SwipeGestureAction.MINIMIZE_ISLAND,
+                remoteProfiles = RemoteTargetProfile.decodeList(prefs[Keys.REMOTE_PROFILES_JSON].orEmpty()),
+                activeRemoteProfileId = prefs[Keys.ACTIVE_REMOTE_PROFILE_ID]
+                    ?: RemoteTargetProfile.LOCAL_PROFILE_ID,
+                preferredRemoteMode = prefs[Keys.PREFERRED_REMOTE_MODE]?.let { name ->
+                    RemoteControllerMode.entries.find { it.name == name }
+                } ?: RemoteControllerMode.MOUSE,
+                remoteSwapAB = prefs[Keys.REMOTE_SWAP_AB] ?: false,
+                remoteInvertRightY = prefs[Keys.REMOTE_INVERT_RIGHT_Y] ?: false,
                 isLoaded = true,
             )
         }
@@ -1038,6 +1058,43 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.SWIPE_RIGHT_ACTION] = SwipeGestureAction.NONE.name
             prefs[Keys.SWIPE_UP_ACTION] = SwipeGestureAction.NONE.name
             prefs[Keys.SWIPE_DOWN_ACTION] = SwipeGestureAction.MINIMIZE_ISLAND.name
+        }
+    }
+
+    suspend fun upsertRemoteProfile(profile: RemoteTargetProfile) {
+        context.keyScribeDataStore.edit { prefs ->
+            val current = RemoteTargetProfile.decodeList(prefs[Keys.REMOTE_PROFILES_JSON].orEmpty()).toMutableList()
+            val idx = current.indexOfFirst { it.id == profile.id }
+            if (idx >= 0) current[idx] = profile else current.add(profile)
+            prefs[Keys.REMOTE_PROFILES_JSON] = RemoteTargetProfile.encodeList(current.take(16))
+        }
+    }
+
+    suspend fun deleteRemoteProfile(profileId: String) {
+        context.keyScribeDataStore.edit { prefs ->
+            val filtered = RemoteTargetProfile.decodeList(prefs[Keys.REMOTE_PROFILES_JSON].orEmpty())
+                .filterNot { it.id == profileId }
+            prefs[Keys.REMOTE_PROFILES_JSON] = RemoteTargetProfile.encodeList(
+                filtered.ifEmpty { RemoteTargetProfile.DEFAULT_PRESETS }
+            )
+            if (prefs[Keys.ACTIVE_REMOTE_PROFILE_ID] == profileId) {
+                prefs[Keys.ACTIVE_REMOTE_PROFILE_ID] = RemoteTargetProfile.LOCAL_PROFILE_ID
+            }
+        }
+    }
+
+    suspend fun setActiveRemoteProfileId(profileId: String) {
+        context.keyScribeDataStore.edit { it[Keys.ACTIVE_REMOTE_PROFILE_ID] = profileId }
+    }
+
+    suspend fun setPreferredRemoteMode(mode: RemoteControllerMode) {
+        context.keyScribeDataStore.edit { it[Keys.PREFERRED_REMOTE_MODE] = mode.name }
+    }
+
+    suspend fun setRemoteGamepadOptions(swapAB: Boolean, invertRightY: Boolean) {
+        context.keyScribeDataStore.edit {
+            it[Keys.REMOTE_SWAP_AB] = swapAB
+            it[Keys.REMOTE_INVERT_RIGHT_Y] = invertRightY
         }
     }
 }

@@ -19,6 +19,10 @@ concurrency:
   group: android-ci-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify-and-build:
     name: Verify and build debug APK
@@ -28,6 +32,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Verify version metadata
+        run: |
+          set -euo pipefail
+          bash scripts/verify-version.sh
+
+      - name: Configure Firebase (fail-fast if missing)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          elif [ ! -f app/google-services.json ]; then
+            echo "ERROR: GOOGLE_SERVICES_JSON secret is missing and app/google-services.json is absent. Terminating CI until configured." >&2
+            exit 1
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -48,10 +69,13 @@ jobs:
 
       - name: Install Android platform
         # API 37 is published as android-37.0 (not android-37).
-        run: sdkmanager "platforms;android-37.0"
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-37.0"
 
       - name: Create ephemeral debug signing key
         run: |
+          set -euo pipefail
           keytool -genkeypair -v \
             -keystore "${GITHUB_WORKSPACE}/debug.keystore" \
             -storepass android \
@@ -60,19 +84,6 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=KeyScribe,C=US"
 
-      - name: Configure Firebase (optional)
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          else
-            echo "GOOGLE_SERVICES_JSON is not configured; build will use the repository's missing-config fallback."
-          fi
-
-      - name: Verify version metadata
-        run: bash scripts/verify-version.sh
-
       - name: Cache Robolectric SDK 35 runtime
         uses: actions/cache@v5
         with:
@@ -80,7 +91,6 @@ jobs:
           key: ${{ runner.os }}-robolectric-4.16.1-sdk35-13954326-i7
 
       - name: Pre-fetch Robolectric SDK 35 runtime
-        shell: bash
         run: |
           set -euo pipefail
           ROBO_VERSION="15-robolectric-13954326-i7"
@@ -90,7 +100,7 @@ jobs:
 
           if [ -s "${ROBO_DIR}/android-all-instrumented-${ROBO_VERSION}.jar" ]; then
             if ! unzip -tq "${ROBO_DIR}/android-all-instrumented-${ROBO_VERSION}.jar" >/dev/null 2>&1; then
-              echo "Cached Robolectric JAR failed integrity check; re-downloading."
+              echo "Cached Robolectric JAR failed integrity check; removing and failing fast." >&2
               rm -f "${ROBO_DIR}/android-all-instrumented-${ROBO_VERSION}.jar"
             fi
           fi
@@ -100,7 +110,6 @@ jobs:
             if [ ! -s "${ROBO_DIR}/${FILE}" ]; then
               echo "Downloading ${FILE}..."
               curl --fail --location --silent --show-error \
-                --retry 5 --retry-delay 5 --retry-all-errors \
                 --connect-timeout 30 --max-time 300 \
                 -o "${ROBO_DIR}/${FILE}.tmp" \
                 "${BASE_URL}/${FILE}"
@@ -110,18 +119,21 @@ jobs:
           unzip -tq "${ROBO_DIR}/android-all-instrumented-${ROBO_VERSION}.jar" >/dev/null
           echo "ROBOLECTRIC_DEP_DIR=${ROBO_DIR}" >> "$GITHUB_ENV"
 
-      - name: Run unit tests
+      - name: Run unit tests (fail-fast)
         run: |
+          set -euo pipefail
           gradle --no-daemon testDebugUnitTest --stacktrace \
             -Drobolectric.offline=true \
             -Drobolectric.dependency.dir="${ROBOLECTRIC_DEP_DIR}"
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug --stacktrace
+      - name: Build debug APK (fail-fast)
+        run: |
+          set -euo pipefail
+          gradle --no-daemon assembleDebug --stacktrace
 
       - name: Package versioned debug APK
+        if: success()
         id: package-debug
-        shell: bash
         run: |
           set -euo pipefail
           APP_VERSION="$(tr -d '\r\n' < VERSION)"
@@ -146,6 +158,7 @@ jobs:
           echo "artifact_name=KeyScribe-v${APP_VERSION}-debug-ci${BUILD_NUMBER}-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Upload versioned debug APK
+        if: success()
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.package-debug.outputs.artifact_name }}
@@ -156,10 +169,9 @@ jobs:
           retention-days: 14
 
       - name: Publish Debug APK to GitHub Releases
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+        if: success() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
         run: |
           set -euo pipefail
           APP_VERSION="$(tr -d '\r\n' < VERSION)"

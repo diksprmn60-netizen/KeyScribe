@@ -361,16 +361,60 @@ internal fun VoiceNotchOverlaySubPage(
                 color = colors.onSurfaceVariant,
             )
             Text(
-                text = "https://www.reddit.com/r/SideProject/s/9Qznu84riw",
+                text = "https://nochu.app/ · https://www.reddit.com/user/Abster2970/",
                 fontFamily = MonoFontFamily,
                 fontSize = 10.sp,
                 color = colors.primary,
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://nochu.app/"))
+                        runCatching { context.startActivity(intent) }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_notch_site_link"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text(stringResource(R.string.notch_credit_site_label), fontSize = 11.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://www.reddit.com/user/Abster2970/"),
+                        )
+                        runCatching { context.startActivity(intent) }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_notch_creator_link"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text(stringResource(R.string.notch_credit_creator_label), fontSize = 11.sp)
+                }
+            }
             OutlinedButton(
                 onClick = {
                     val intent = Intent(
                         Intent.ACTION_VIEW,
-                        Uri.parse("https://www.reddit.com/r/SideProject/s/9Qznu84riw"),
+                        Uri.parse("https://www.reddit.com/r/windowsapps/comments/1yuhb02/i_made_a_notch_for_windows_you_can_pull_off_fling/"),
                     )
                     runCatching { context.startActivity(intent) }
                 },

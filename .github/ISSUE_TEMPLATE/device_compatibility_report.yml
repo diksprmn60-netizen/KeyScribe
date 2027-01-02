@@ -1,0 +1,49 @@
+name: Hardware & TV Compatibility Report
+description: Report test results for Phone, Tablet, Desktop Notch, Bluetooth HID, or Wi-Fi LAN Remote pairing.
+title: "[Compat]: "
+labels: ["testing-matrix", "hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share whether KeyScribe features worked on your specific Android device, Laptop OS, or Smart TV! Both **Pass** and **Fail** reports are huge help.
+  - type: input
+    id: android_device
+    attributes:
+      label: Android Device (Model + OS + ROM)
+      placeholder: "e.g., Samsung Galaxy Tab S9 / Android 14"
+    validations:
+      required: true
+  - type: input
+    id: target_host
+    attributes:
+      label: Target Laptop / Smart TV (if testing Wireless Controller)
+      placeholder: "e.g., Windows 11 Laptop, LG webOS C3, Google TV Chromecast, None"
+  - type: dropdown
+    id: connection_mode
+    attributes:
+      label: Connection Mode Tested
+      options:
+        - N/A (On-Device Keyboard / Notch / Scanner Only)
+        - Bluetooth HID
+        - Wi-Fi LAN (NsdManager / Python Receiver)
+        - Both Bluetooth HID and Wi-Fi LAN
+    validations:
+      required: true
+  - type: dropdown
+    id: overall_result
+    attributes:
+      label: Overall Result
+      options:
+        - Pass — All tested features worked
+        - Partial — Worked with minor quirks
+        - Fail — Pairing, overlay, or input blocked
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Test Observations & Real Screenshots
+      description: Note notch cutout alignment, Bluetooth HID latency, Smart TV D-Pad key response, or attach real device captures.
+    validations:
+      required: true

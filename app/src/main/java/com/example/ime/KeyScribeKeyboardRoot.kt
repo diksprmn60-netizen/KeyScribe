@@ -380,6 +380,7 @@ fun KeyScribeKeyboardRoot(
             Spacer(modifier = Modifier.height(1.dp))
             return
         }
+        val savedCustomKey by UserApiKeyStore.apiKeyFlow.collectAsState()
         val reasonLabel = when {
             peripheralState.hasHardwareKeyboard && peripheralState.hasExternalMouse -> "KB + Mouse"
             peripheralState.hasHardwareKeyboard -> "HW Keyboard"
@@ -393,6 +394,7 @@ fun KeyScribeKeyboardRoot(
             isPasswordField = sessionInfo.isPasswordField,
             reasonLabel = reasonLabel,
             isPinnedOpen = isPinnedOpen,
+            isCustomApiKeyActive = !savedCustomKey.isNullOrBlank(),
             showTopNotchPrompt = useTopNotchWhenMinimized && !canDrawOverlay,
             onRequestTopNotchPermission = { controller.requestOverlayPermission() },
             onExpand = { manualSurface = KeyboardSurfaceMode.FULL },
@@ -416,6 +418,39 @@ fun KeyScribeKeyboardRoot(
                 cb?.setPrimaryClip(android.content.ClipData.newPlainText("KeyScribe", text))
             },
             onInsert = { text -> controller.commitText(text) },
+            quickToggles = NotchQuickToggleCallbacks(
+                onToggleHaptics = {
+                    scope.launch { fallbackSettingsRepo.setHapticsEnabled(!settings.hapticsEnabled) }
+                },
+                onToggleIncognito = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    scope.launch { fallbackSettingsRepo.setIncognitoMode(!settings.incognitoMode) }
+                },
+                onToggleOnlineAi = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    scope.launch { fallbackSettingsRepo.setOnlineAiEnabled(!settings.onlineAiEnabled) }
+                },
+                onToggleNumberRow = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    scope.launch { fallbackSettingsRepo.setShowNumberRow(!settings.showNumberRow) }
+                },
+                onToggleAutocorrect = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    scope.launch { fallbackSettingsRepo.setAutocorrectEnabled(!settings.autocorrectEnabled) }
+                },
+                onToggleSwipeGestures = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    scope.launch { fallbackSettingsRepo.setSwipeGesturesEnabled(!settings.swipeGesturesEnabled) }
+                },
+                onToggleClipboardHistory = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    scope.launch { fallbackSettingsRepo.setClipboardHistoryEnabled(!settings.clipboardHistoryEnabled) }
+                },
+                onCycleLayoutMode = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    scope.launch { fallbackSettingsRepo.setLayoutMode(nextKeyboardLayoutMode(settings.layoutMode)) }
+                },
+            ),
             modifier = modifier.padding(bottom = bottomNavPaddingDp + 8.dp),
         )
         return

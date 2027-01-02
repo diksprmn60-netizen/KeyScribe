@@ -1,68 +1,118 @@
 # KeyScribe
 
-KeyScribe is a native Android keyboard / Input Method Editor (IME) and offline-first document scanning suite built with Kotlin, Jetpack Compose, and Material 3.
+KeyScribe is a native Android **Keyboard (IME)**, **Floating Desktop Notch HUD**, **Wireless Bluetooth HID / Wi-Fi LAN Controller** for Laptops & Smart TVs, and **Offline-First Pro Document Scanner** built with Kotlin, Jetpack Compose, and Material 3.
 
-> This repository is under active development. Debug builds from GitHub Actions use an ephemeral signing key and are intended for testing rather than store publication.
+> [!WARNING]
+> **Public Testing Build & Full Disclosure (`v1.2.0-debug`)**  
+> KeyScribe is an **experimental testing build** created with **human-directed AI-assisted engineering (Google AI Studio / Gemini)** and verified via Gradle compilation and 141 local JVM/Robolectric tests—**not** live physical-device ADB runs. Every CI debug APK uses an ephemeral signing key (uninstall prior CI builds before updating).  
+> **[Read Full Disclosure, AI Provenance & Known Limitations ->](docs/DISCLOSURE_AND_LIMITATIONS.md)**
 
-## Current version
+## Quick Links for Testers
 
-- **Product version (`VERSION`)**: `1.2.0`
-- **Android `versionName`**: `1.2.0` (`1.2.0-debug` for debug APKs)
-- **Android `versionCode`**: `3`
+| Debug APK (`debug-latest`) | Community & Testing Hub | Documentation |
+| :--- | :--- | :--- |
+| [Download KeyScribe-debug-latest.apk](https://github.com/diksprmn60-netizen/KeyScribe/releases/download/debug-latest/KeyScribe-debug-latest.apk) | [GitHub Discussions](https://github.com/diksprmn60-netizen/KeyScribe/discussions) | [Wiki Index (Repo Source)](docs/wiki/Home.md) |
+| [All Releases & `build-info.txt`](https://github.com/diksprmn60-netizen/KeyScribe/releases) | [Report a Bug / Device Compatibility](https://github.com/diksprmn60-netizen/KeyScribe/issues/new/choose) | [Full Disclosure & Limitations](docs/DISCLOSURE_AND_LIMITATIONS.md) |
+| [CI Workflow Runs](https://github.com/diksprmn60-netizen/KeyScribe/actions/workflows/android-ci.yml) | [Wiki / Discussions / Project Setup Guide](docs/GITHUB_PROJECT_SETUP.md) | [Static Audit Register](docs/AUDIT_REMEDIATION_REGISTER.md) |
+
+- **Product version (`VERSION`)**: `1.2.0` · **Android `versionName`**: `1.2.0-debug` · **`versionCode`**: `3` · **Package ID**: `com.aistudio.keyscribe.kvnqtx`
 - **CI artifact naming**: `KeyScribe-v1.2.0-debug+ci.<run>-<sha>.apk` + `build-info.txt`
 
-The canonical version lives in root [VERSION](VERSION) and must match `versionName` in `app/build.gradle.kts` (`bash scripts/verify-version.sh`). In Help / About, the product version names the release baseline, `versionCode` orders Android updates, and `-debug` marks a test build.
+---
 
-## Debug APK download
+## Animated Feature Demos *(Illustrative GIF Showcases)*
 
-- **Direct Debug APK (GitHub `debug-latest` Release)**: [Download KeyScribe-debug-latest.apk](https://github.com/diksprmn60-netizen/KeyScribe/releases/download/debug-latest/KeyScribe-debug-latest.apk) *(auto-published by Android CI on pushes to `main` or manual dispatch)*
-- **All GitHub Releases & Build Info**: [KeyScribe Releases](https://github.com/diksprmn60-netizen/KeyScribe/releases) · [CI Workflow Runs](https://github.com/diksprmn60-netizen/KeyScribe/actions/workflows/android-ci.yml)
-- **Package ID**: `com.aistudio.keyscribe.kvnqtx` · **Version**: `1.2.0-debug` (`versionCode` `3`)
+*Notice: These looping GIFs were synthesized from Nano Banana (Gemini) UI concept frames and stitched with FFmpeg to illustrate KeyScribe's flagship flows. Community physical-device captures are welcomed in [GitHub Discussions](https://github.com/diksprmn60-netizen/KeyScribe/discussions)!*
 
-> Note: CI debug APKs are signed with an ephemeral debug key—uninstall any earlier CI debug build before installing a newer one.
+| Desktop Notch HUD & Live Telemetry | Wireless Multi-Mode Controller (Bluetooth HID & LAN) | Pro Scanner, Clipboard & 44 Expression Packs |
+| :---: | :---: | :---: |
+| ![Desktop Notch HUD Animated Demo](src/assets/images/demo_desktop_notch.gif) | ![Wireless Controller Animated Demo](src/assets/images/demo_wireless_controller.gif) | ![Scanner, Clipboard & Nano Banana Packs Demo](src/assets/images/demo_scanner_packs.gif) |
+| Pull-off & flingable camera-cutout HUD with `Actions`, `Toggles`, and `Status` tabs | Trackpad, Numpad, Smart TV D-Pad, Dual-Stick Joypad & Keyboard across Laptop/TV presets | ML Kit OCR perspective crop, Pinned/Recent Clipboard grid, and Indonesian Nano Banana GIF packs |
 
-## Screenshots & features
+---
 
-| Dynamic Island Floating Notch | Keyboard & Indonesian Nano Banana GIF Stickers |
+## Phone & Tablet Showcase Screenshots *(Illustrative Renders)*
+
+### Phone vs. Tablet Adaptive Layouts (`>= 600.dp` Split View & Navigation Rail)
+
+| Phone Portrait (Notch HUD + Stickers + Keyboard) | Tablet Landscape (Wireless Remote Studio Split View) |
 | :---: | :---: |
-| ![KeyScribe Dynamic Island Overlay](src/assets/images/screenshot_dynamic_island_1798857871354.jpg) | ![KeyScribe Keyboard & Stickers](src/assets/images/screenshot_keyboard_stickers_1798857873520.jpg) |
-| **Smart Scanner & Math Solver** | **Deck Settings, Swipe Gestures & Gen Z Dictionary** |
-| ![KeyScribe Scanner & Math Solver](src/assets/images/screenshot_scanner_math_1798857873688.jpg) | ![KeyScribe Settings & Sub-Pages](src/assets/images/screenshot_settings_subpages_1798857873625.jpg) |
+| ![KeyScribe Phone Notch HUD & Keyboard](src/assets/images/phone_notch_keyboard.jpg) | ![KeyScribe Tablet Wireless Remote Studio](src/assets/images/tablet_remote_studio.jpg) |
 
-## Progress & implemented features
+| Tablet Landscape (3-Column Settings & Pro Scanner-to-PDF) | Dynamic Island, Stickers, Scanner & Sub-Settings |
+| :---: | :---: |
+| ![KeyScribe Tablet Scanner & Settings Deck](src/assets/images/tablet_scanner_decks.jpg) | ![Dynamic Island Overlay](src/assets/images/screenshot_dynamic_island_1798857871354.jpg) |
 
-### Keyboard & Personalization
-- **Dynamic Island Floating Notch**: Top-notch floating overlay anchored near the front camera cutout with pull-off/fling drag physics, live voice waveform, status indicator, and one-tap **Expand**, **Voice**, **Capture & Pin**, **Scan**, **Math Solver**, and **Settings** actions (with safe fallback when System Overlay permission is off).
-- **Deck-based Settings & Calm Sub-Settings**: 8 focused setup decks (`Setup & Privacy`, `Layout & Style`, `Themes & Width`, `Typing & AI`, `Haptics`, `Toolbar & Packs`, `Voice & Mini`, `Storage & Updates`) with dedicated drill-down sub-pages for dense tuning controls.
-- **Custom Directional Swipe Gestures**: Configurable per-direction keyboard gestures (swipe left to delete word, swipe down to collapse into the Dynamic Island, swipe sensitivity threshold, and Backspace slide-to-delete-word).
-- **User Dictionary & Gen Z Indonesian Lexicon**: Dedicated custom Shortcut Words & Auto-Correction manager (add, edit, rename, search, delete) plus one-tap **Gen Z Indo Kekinian** slang & shorthand pack alongside bilingual EN/ID next-word predictions.
-- **44 Offline Expression Packs (incl. Nano Banana Animated GIFs)**: **13 Emoji**, **18 Sticker** (static PNG & looping GIF89a), and **13 Emoticon** packs—featuring 8 Nano Banana GIF packs including 4 Indonesian youth packs (**Kantoran ID GIF**, **Anak Kuliahan GIF**, **Budak Korporat GIF**, and **Pengangguran GIF**).
-- **Layout Presets & T9**: Resize the keyboard pad and keys, including a **Large Thumb** preset; reorder toolbar tools and switch between Google, Samsung, iOS, Fleksy, and **T9 nine-key** presets.
-- **Phone & Tablet Layouts**: The app uses a navigation rail on wider windows, a three-column Settings hub on tablet-sized windows, and adaptive split keyboard rows on wide touch layouts. Extra-wide keyboards are centered and capped; a connected physical keyboard keeps KeyScribe's quick-action mini pill available by default.
-- **Quick Paste & Mini Prompter**: Reposition the temporary clipboard preview bar and keep the Quick Paste action wherever it fits in the toolbar order.
-- **Gboard-Style Clipboard Manager**: Auto-save copied text with an **ON/OFF toggle**, separate **Pinned** and **Recent** 2-column snippet grids, live search, bulk export of selected/all clips through Android sharing, keep-or-remove cleanup choice, Clear Unpinned confirmation, Delete with Undo, duplicate bumping, and automatic password/incognito/sensitive-clip skipping.
-- **Google on-device backup**: Google ML Kit and supported Android on-device services handle local OCR, QR/barcode, and installed recognition packs. These are task-specific offline tools, not a Google Cloud AI provider or general-purpose solver.
-- **Optional Gemini AI (BYOK)**: Gemini is a user-invoked online assistant for supported tasks. It is not required for offline keyboard or scanner basics; the planned translation and local math providers stay primary, with Gemini secondary and only used when Online AI is enabled.
+<details>
+<summary>View additional feature screenshots (Keyboard Stickers, Scanner Math & Settings Sub-Pages)</summary>
 
-### Pro Scanner-to-PDF & Offline AI OCR
-- **Capture & Cleanup**: Edge detection, 4-corner perspective crop, curved book-page de-warp, shadow removal & B&W filters, and a **Magic Eraser** brush with Undo/Redo/Clear.
-- **Offline AI OCR & Handwriting Packs**: Built-in offline Latin print OCR plus downloadable Play Services script packs (Chinese, Japanese, Korean, Devanagari) and downloadable ML Kit Digital Ink handwriting models.
-- **Scanner status**: Photo/image capture, local OCR, QR/barcode scanning, and searchable PDF text layers are implemented. Offline Indonesian/English translation and an integrated local math solver are planned; handwritten formula-to-LaTeX recognition needs a separate math-specific recognizer.
-- **Editing, Markup & Security**: Pen, translucent Highlighter, **permanent Redaction Box** (removes pixels and intersecting OCR text from exports), reusable **Drawable Signature Stamp**, **AES-128-CBC** password-locked searchable PDFs (`3 Tr` invisible text layer), and optional **AES-256-GCM** encrypted on-device scan vault.
-- **Smart Export & Cloud Routing**: Auto-suggested filenames (dates, invoice/ref numbers, headings) with category tags, watermark-free export to **PDF, DOCX, TXT, and JPG** with compression presets & live size estimates, and one-tap **Share / Cloud** & **Save As** (SAF) routing.
+| Keyboard & Indonesian Nano Banana GIF Stickers | Smart Scanner & Math Solver | Calm Settings Sub-Pages |
+| :---: | :---: | :---: |
+| ![KeyScribe Keyboard & Stickers](src/assets/images/screenshot_keyboard_stickers_1798857873520.jpg) | ![KeyScribe Scanner & Math Solver](src/assets/images/screenshot_scanner_math_1798857873688.jpg) | ![KeyScribe Settings & Sub-Pages](src/assets/images/screenshot_settings_subpages_1798857873625.jpg) |
 
-### In-App Guide & Companion Apps
-- **Guide tab (`Guide`)**: Illustrated overview of KeyScribe features, step-by-step how-to walkthroughs, live version info, and companion app details for **Lectio** and **Lectio Web PWA**.
-- **Offline scanner roadmap**: See [Scanner implementation plan](docs/SCANNER_IMPLEMENTATION_PLAN.md) for the planned translation and offline math pipeline, and [Math Solver design](docs/MATH_SOLVER_DESIGN.md) for solver provider status.
+</details>
 
-### Pending / Next Up
-- **Lectio & Lectio Web PWA Data Compatibility (Pending)**: Align KeyScribe's file naming pattern, database schema, and folder structure with **Lectio** and **Lectio Web PWA** so exported/saved items can be read directly as native Lectio data. *(Waiting on exact Lectio schema, naming, and folder specification.)*
+---
+
+## Implemented Features
+
+### 1. Floating Desktop Notch HUD & Dynamic Island
+- **Pull-Off & Fling Physics**: Camera-cutout notch pill with spring/fling drag physics, live audio waveform, and fallback in-app controls when `SYSTEM_ALERT_WINDOW` is disabled.
+- **3-Tab Notch HUD (`Actions` / `Toggles` / `Status`)**:
+  - **Live Telemetry Strip**: Shows active AI mode (`Offline` / `Firebase AI` / `BYOK Key`), hardware input state (`Touch` / `HW Keyboard` / `Ext Mouse` / `KB + Mouse`), privacy state (`Incognito` / `Clips ON` / `Clips OFF`), and current `Layout · Style`.
+  - **8 Live Settings Toggles**: Toggle Clipboard auto-save, Incognito mode, Online AI, Haptics, Notch lock, Swipe gestures, Quick Paste, and Mini Pill directly from the notch or mini window HUD.
+
+### 2. Wireless Multi-Mode External Controller (Laptop & Smart TV)
+- **Unified 5-Mode Switcher + Adaptive Tablet Split View (`>= 600.dp`)**: Turn your phone or tablet into an external **Trackpad / Mouse**, **Numpad**, **Smart TV D-Pad + Media Keys**, **Dual-Stick Gamepad (Joypad)** (with A/B swap & right-Y inversion), or **Compact Keyboard**—inside either the Keyboard Trackpad drawer or the edge-to-edge **Remote Console**.
+- **Dual Transport (Bluetooth HID + Wi-Fi LAN)**:
+  - **Bluetooth HID (`BluetoothHidDevice`)**: Composite HID descriptor supporting Mouse (Report ID 1), Keyboard/Numpad (ID 2), Consumer Control TV Media (ID 3), and Dual-Stick Gamepad (ID 4).
+  - **Wi-Fi LAN (`NsdManager` + UDP/TCP)**: Zero-pairing LAN fallback with one-tap **Copy Python Receiver Script** inside KeyScribe's Remote Host sheet for instant Desktop/Laptop testing.
+- **Device Presets**: Pre-configured **`Work Laptop`** and **`Living Room TV`** profiles with quick connection shortcuts.
+
+### 3. Keyboard, Personalization & 44 Expression Packs
+- **Deck-Based Settings & Calm Sub-Settings**: 8 focused setup decks (`Setup & Privacy`, `Layout & Style`, `Themes & Width`, `Typing & AI`, `Haptics`, `Toolbar & Packs`, `Voice & Mini`, `Storage & Updates`) with dedicated drill-down sub-pages.
+- **Custom Directional Swipe Gestures & User Dictionary**: Configurable per-direction gestures, Backspace slide-to-delete-word, Shortcut Words / Auto-Correction CRUD, and **Gen Z Indo Kekinian** slang & bilingual EN/ID predictions.
+- **44 Offline Expression Packs**: **13 Emoji**, **18 Sticker** (static PNG & looping GIF89a), and **13 Emoticon** packs—featuring Indonesian Nano Banana animated GIF packs (**Kantoran ID GIF**, **Anak Kuliahan GIF**, **Budak Korporat GIF**, and **Pengangguran GIF**).
+- **Layout Presets, T9 & Clipboard Manager**: Google, Samsung, iOS, Fleksy, and **T9 nine-key** presets; Large Thumb resize; **Quick Paste** prompter strip; and Gboard-style Pinned/Recent 2-column Clipboard Vault with password/incognito suppression and bulk export.
+
+### 4. Pro Scanner-to-PDF, Offline ML Kit OCR & Optional Gemini AI
+- **Capture, Markup & Redaction**: Edge detection, 4-corner perspective crop, curved page de-warp, shadow removal, **Magic Eraser** brush, Pen/Highlighter, **permanent Redaction Box** (strips pixels and intersecting OCR text), and **Drawable Signature Stamp**.
+- **Offline OCR & Export**: Built-in Latin print OCR + downloadable Play Services script packs (Chinese, Japanese, Korean, Devanagari) + Digital Ink handwriting packs; watermark-free export to **PDF, DOCX, TXT, and JPG**; **AES-128-CBC** password-locked searchable PDFs; and optional **AES-256-GCM** encrypted Scan Vault.
+- **Optional Online AI**: Offline by default; supports optional **Firebase AI Logic** (with Google Sign-In via Credential Manager & App Check) or a local **BYOK Gemini API key**. *(Offline EN↔ID translation and integrated CAS Math Solver remain roadmap items.)*
+
+---
+
+## Full Disclosure Summary (How It Was Made & Key Limitations)
+
+| Topic | Summary |
+| :--- | :--- |
+| **Development Provenance** | Built via human-directed AI-assisted development in **Google AI Studio (Gemini models)** with Kotlin, Jetpack Compose, Material 3, Room, DataStore, ML Kit, Firebase AI Logic, and Android Bluetooth/NSD APIs. |
+| **Media Provenance** | Showcase renders & GIF animations were generated with **Nano Banana** and stitched with **FFmpeg**; they illustrate intended UI/UX rather than real hardware `adb screencap` captures. |
+| **Verification Scope** | Passed Gradle `assembleDebug`, `scripts/verify-version.sh`, and **141 unit & Robolectric (SDK 35) tests**. **Zero** physical-device, Smart TV, CameraX, or live emulator QA runs occurred inside the cloud sandbox. |
+| **Install & Signing Caveat** | CI signs with an ephemeral disposable `debug.keystore` per run—**uninstall earlier CI debug APKs** before installing a newer build. |
+| **Hardware & Security Caveats** | `BluetoothHidDevice` varies by OEM ROM & Smart TV model; Wi-Fi LAN JSON sockets are unencrypted on your local subnet; Room/Clipboard DBs use Android sandbox protection rather than app-level DB encryption. |
+
+See **[docs/DISCLOSURE_AND_LIMITATIONS.md](docs/DISCLOSURE_AND_LIMITATIONS.md)** for the full breakdown.
+
+---
+
+## GitHub Discussions, Project & Wiki Setup (Repo Maintainer)
+
+All community files are committed in this repository (`.github/ISSUE_TEMPLATE/`, `.github/DISCUSSION_TEMPLATE/`, and `docs/wiki/`). To activate Discussions, link the **`KeyScribe Public Testing`** Project board, and publish the Wiki pages to `KeyScribe.wiki.git` after pushing:
+
+```bash
+bash scripts/setup-github-community.sh
+```
+
+Or follow the quick step-by-step GitHub Web UI checklist in **[docs/GITHUB_PROJECT_SETUP.md](docs/GITHUB_PROJECT_SETUP.md)**.
+
+---
 
 ## Credits & Attribution
 
-- **Dynamic Island Pull-Off Notch Concept**: Inspired by **Nochu** ([nochu.app](https://nochu.app) · [Original Reddit r/SideProject post](https://www.reddit.com/r/SideProject/s/9Qznu84riw)) created by **u/Abster2970** (`r/SideProject`). Full attribution and the clickable link are also included inside the app on the **Guide** tab and in **Settings → Voice & Mini → Dynamic Island & Auto-Collapse**.
+- **Dynamic Island & Pull-Off Notch Concept**: Inspired by **Nochu** ([nochu.app](https://nochu.app/) · [r/windowsapps post](https://www.reddit.com/r/windowsapps/comments/1yuhb02/i_made_a_notch_for_windows_you_can_pull_off_fling/) · [r/SideProject post](https://www.reddit.com/r/SideProject/s/9Qznu84riw)) by [**u/Abster2970**](https://www.reddit.com/user/Abster2970/).
 
-## Local verification & GitHub CI
+## Local Verification & Project Docs
 
 ```bash
 bash scripts/verify-version.sh
@@ -70,23 +120,7 @@ bash scripts/verify-version.sh
 ./gradlew :app:assembleDebug
 ```
 
-GitHub Actions (`.github/workflows/android-ci.yml`) validates version metadata, runs unit/Robolectric tests offline using cached SDK 35 runtime artifacts, builds the debug APK, and uploads the versioned APK alongside `build-info.txt`.
-
-## Project documentation
-
-- [Build instructions](docs/BUILDING.md)
-- [Development and change-control workflow](docs/DEVELOPMENT_WORKFLOW.md)
-- [Versioning policy](docs/VERSIONING.md)
-- [Changelog](CHANGELOG.md)
-- [Static audit and remediation register](docs/AUDIT_REMEDIATION_REGISTER.md)
-
-## Development rules
-
-- Work on a dedicated branch; do not make routine commits directly to `main`.
-- Open a Pull Request for every coherent change; keep work-in-progress PRs in Draft.
-- Add regression tests and update documentation/changelog as applicable.
-- Do not commit Firebase configuration, API keys, tokens, keystores, or passwords.
-- Do not publish an APK as a production release until CI, device validation, privacy/security checks, and release signing are complete.
-
-See [Development Workflow](docs/DEVELOPMENT_WORKFLOW.md) for the full process.
-
+- [Full Disclosure & Known Limitations](docs/DISCLOSURE_AND_LIMITATIONS.md)
+- [GitHub Discussions, Project & Wiki Setup](docs/GITHUB_PROJECT_SETUP.md)
+- [Build instructions](docs/BUILDING.md) · [Development workflow](docs/DEVELOPMENT_WORKFLOW.md) · [Versioning policy](docs/VERSIONING.md) · [Changelog](CHANGELOG.md)
+- [Static audit & remediation register](docs/AUDIT_REMEDIATION_REGISTER.md) · [Scanner plan](docs/SCANNER_IMPLEMENTATION_PLAN.md) · [Math Solver design](docs/MATH_SOLVER_DESIGN.md)

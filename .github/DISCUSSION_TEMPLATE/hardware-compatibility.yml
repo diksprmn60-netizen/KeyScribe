@@ -1,0 +1,34 @@
+title: "[Compat] Device / TV / Laptop Test Log: "
+labels: ["hardware", "testing-matrix"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share how KeyScribe behaves on your physical phone, tablet, laptop, or Smart TV! Real device screenshots and short screen recordings are super welcome here.
+  - type: input
+    id: device_info
+    attributes:
+      label: Android Phone / Tablet & Android Version
+      placeholder: "e.g., Pixel Tablet (Android 15), Poco F6 (HyperOS)"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature Area Tested
+      options:
+        - Desktop Notch HUD & Pull-Off Physics
+        - Wireless Controller (Bluetooth HID)
+        - Wireless Controller (Wi-Fi LAN)
+        - Tablet Split-View / Navigation Rail
+        - Pro Scanner-to-PDF & Offline OCR
+        - Keyboard, Swipe Gestures & Nano Banana Stickers
+    validations:
+      required: true
+  - type: textarea
+    id: findings
+    attributes:
+      label: What worked well & what broke?
+      description: Include target host OS/TV model if testing Remote Controller, plus any screenshots or clips.
+    validations:
+      required: true

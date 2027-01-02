@@ -174,6 +174,16 @@
     <string name="dict_reset_autocorrect_btn">Pulihkan koreksi bawaan</string>
     <string name="dict_badge_genz">Gen Z ID</string>
     <string name="notch_credit_title">Kredit Konsep Dynamic Island</string>
-    <string name="notch_credit_body">Terinspirasi oleh Nochu (nochu.app) karya u/Abster2970 di r/SideProject — konsep notch yang bisa ditarik &amp; dilempar.</string>
-    <string name="notch_credit_link_label">Lihat Postingan Reddit Asli</string>
+    <string name="notch_credit_body">Terinspirasi oleh Nochu (nochu.app) karya u/Abster2970 — notch yang bisa ditarik, dilempar, menempel ke tepi layar, dengan kontrol media &amp; alat cepat.</string>
+    <string name="notch_credit_link_label">Lihat Postingan r/windowsapps</string>
+    <string name="notch_credit_site_label">Kunjungi nochu.app</string>
+    <string name="notch_credit_creator_label">Profil u/Abster2970</string>
+    <string name="remote_console_title">Kontroler Nirkabel</string>
+    <string name="remote_host_local_label">Perangkat Lokal</string>
+    <string name="remote_host_sheet_title">Perangkat Target &amp; Koneksi</string>
+    <string name="remote_open_full_console">Konsol Layar Penuh</string>
+    <string name="remote_bt_permission_btn">Izinkan Perangkat Terdekat (Bluetooth)</string>
+    <string name="remote_lan_discover_btn">Pindai Wi-Fi LAN</string>
+    <string name="remote_lan_connect_btn">Hubungkan LAN</string>
+    <string name="remote_receiver_copy_btn">Salin Skrip Penerima PC</string>
 </resources>

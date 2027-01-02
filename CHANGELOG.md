@@ -4,8 +4,15 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 
 ## [Unreleased]
 
+### Added
+- **Floating Desktop Notch HUD Overlay (`NotchHudPanels`)**: upgraded Dynamic Island notch and mini window chrome with `Actions`, `Toggles` (8 live switches synced to `SettingsRepository`), and `Status` telemetry tabs (`Offline`/`Firebase AI`/`BYOK Key`, input device state, clipboard/incognito badge, and active layout/style).
+- **Wireless Multi-Mode External Controller (`com.example.remote`)**: phone & tablet remote studio turning Android devices into an external **Trackpad / Mouse**, **Numpad**, **Smart TV D-Pad + Media Keys**, **Dual-Stick Gamepad (Joypad)**, or **Compact Keyboard** via **Bluetooth HID** (`BluetoothHidDevice` composite descriptor) and **Wi-Fi LAN** (`NsdManager` + UDP/TCP + copyable Python companion receiver), with unified phone switcher, tablet split view (`>= 600.dp`), `RemoteConsoleActivity`, and `Work Laptop` / `Living Room TV` presets.
+- **Phone & Tablet Showcase Renders & Animated Feature GIFs**: added `phone_notch_keyboard.jpg`, `tablet_remote_studio.jpg`, `tablet_scanner_decks.jpg`, and Nano Banana + FFmpeg stitched GIFs (`demo_desktop_notch.gif`, `demo_wireless_controller.gif`, `demo_scanner_packs.gif`) in `src/assets/images/`.
+- **Full Disclosure & Public Testing Community Pack**: added `docs/DISCLOSURE_AND_LIMITATIONS.md`, GitHub Issue & Discussion forms (`.github/ISSUE_TEMPLATE/`, `.github/DISCUSSION_TEMPLATE/`), complete GitHub Wiki Markdown source (`docs/wiki/`), `docs/GITHUB_PROJECT_SETUP.md`, and `scripts/setup-github-community.sh`.
+
 ### Pending
 - **Lectio & Lectio Web PWA compatibility**: align file naming, database schema, and folder structure once the Lectio specification is supplied.
+- **Physical device & Smart TV QA matrix**: validate Bluetooth HID, Wi-Fi LAN receiver, CameraX OCR, and Notch camera-cutout overlays on physical devices via GitHub Discussions & Issue compatibility reports.
 
 ## [1.2.0] - 2027-01-01
 

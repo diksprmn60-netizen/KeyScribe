@@ -1,0 +1,80 @@
+name: Bug Report (Public Testing)
+description: Report a crash, visual overlap, IME bug, or controller issue on a physical device or emulator.
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing KeyScribe! Remember that CI debug APKs use an ephemeral signing key, so uninstall earlier CI builds before installing a newer APK.
+  - type: dropdown
+    id: subsystem
+    attributes:
+      label: Subsystem
+      options:
+        - Keyboard / IME & Predictions
+        - Desktop Notch HUD Overlay
+        - Wireless Controller (Trackpad / Numpad / D-Pad / Joypad)
+        - Pro Scanner-to-PDF & Offline OCR
+        - Clipboard Manager & Quick Paste
+        - 44 Expression Packs / Nano Banana Stickers
+        - Firebase Sign-In / BYOK Gemini AI
+        - Build / CI / APK Install
+    validations:
+      required: true
+  - type: dropdown
+    id: form_factor
+    attributes:
+      label: Device Form Factor
+      options:
+        - Phone (Portrait / Compact)
+        - Tablet (Landscape / Split View >= 600dp)
+        - Foldable
+        - Android Emulator
+    validations:
+      required: true
+  - type: input
+    id: device_os
+    attributes:
+      label: Device Model, OEM Skin & Android Version
+      placeholder: "e.g., Pixel 8 (Android 15), Galaxy Tab S9 (OneUI 6.1), Xiaomi 14 (HyperOS)"
+    validations:
+      required: true
+  - type: input
+    id: apk_version
+    attributes:
+      label: APK Version / CI Run Tag
+      placeholder: "e.g., 1.2.0-debug (versionCode 3) or debug-latest CI run #"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the expected behavior vs. what actually occurred.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open...
+        2. Tap...
+        3. Observe...
+    validations:
+      required: true
+  - type: checkboxes
+    id: permissions
+    attributes:
+      label: Permissions enabled during test
+      options:
+        - label: Input Method (IME) active
+        - label: Display over other apps (SYSTEM_ALERT_WINDOW)
+        - label: Bluetooth Nearby Devices (BLUETOOTH_CONNECT / SCAN / ADVERTISE)
+        - label: Camera / Microphone
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots, Screen Recording, or Logcat (Optional)
+      description: Drag and drop real screenshots/videos or paste relevant logcat lines (strip any API keys or personal clipboard text).

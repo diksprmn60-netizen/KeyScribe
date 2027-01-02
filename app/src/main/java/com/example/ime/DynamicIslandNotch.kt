@@ -58,6 +58,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +82,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.KeyboardSettings
 import com.example.data.MiniWindowState
 import com.example.data.MiniWindowTool
 import com.example.ui.theme.DisplayFontFamily
@@ -273,6 +277,7 @@ data class DynamicIslandCallbacks(
     val onInsert: (String) -> Unit = {},
     val onDockTop: () -> Unit = {},
     val onClose: (() -> Unit)? = null,
+    val quickToggles: NotchQuickToggleCallbacks = NotchQuickToggleCallbacks(),
 )
 
 @Composable
@@ -282,6 +287,9 @@ fun DynamicIslandNotchContent(
     isExpanded: Boolean,
     reasonLabel: String,
     isPinnedOpen: Boolean,
+    settings: KeyboardSettings = KeyboardSettings(),
+    peripheralState: PeripheralState = PeripheralState(),
+    isCustomApiKeyActive: Boolean = false,
     cutoutHeightDp: Dp = 28.dp,
     pullStretchDp: Dp = 0.dp,
     showDockPermissionAction: Boolean = false,
@@ -294,6 +302,14 @@ fun DynamicIslandNotchContent(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
+    var selectedTab by remember { mutableStateOf(NotchHudTab.ACTIONS) }
+    val hudStatus = remember(settings, peripheralState, isCustomApiKeyActive) {
+        buildNotchHudStatus(
+            settings = settings,
+            peripheralState = peripheralState,
+            isCustomApiKeyActive = isCustomApiKeyActive,
+        )
+    }
     val dockProgress by animateFloatAsState(
         targetValue = if (dockState == NotchDockState.DOCKED) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
@@ -301,9 +317,9 @@ fun DynamicIslandNotchContent(
     )
     val islandWidth by animateDpAsState(
         targetValue = when {
-            isExpanded -> 336.dp
-            state.isListening || state.mathAnswer.isNotBlank() || state.partialText.isNotBlank() -> 246.dp
-            else -> 214.dp
+            isExpanded -> 348.dp
+            state.isListening || state.mathAnswer.isNotBlank() || state.partialText.isNotBlank() -> 252.dp
+            else -> 222.dp
         },
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
         label = "notchWidth",
@@ -350,7 +366,8 @@ fun DynamicIslandNotchContent(
         state.partialText.isNotBlank() -> state.partialText
         state.finalText.isNotBlank() -> state.finalText
         state.errorMessage != null -> state.errorMessage.orEmpty()
-        else -> reasonLabel
+        hudStatus.isIncognito -> "Incognito · $reasonLabel"
+        else -> "$reasonLabel · ${hudStatus.aiModeLabel}"
     }
 
     val actionValue = when {
@@ -396,6 +413,7 @@ fun DynamicIslandNotchContent(
                     PulsingStatusDot(
                         color = when {
                             state.isListening -> palette.accentVoice
+                            hudStatus.isIncognito -> palette.accentMath
                             state.activeTool == MiniWindowTool.MATH -> palette.accentMath
                             else -> palette.accent
                         },
@@ -449,7 +467,7 @@ fun DynamicIslandNotchContent(
                 }
             }
 
-            // Expanded Dynamic Island Action Hub
+            // Expanded Desktop Notch HUD Hub
             AnimatedVisibility(
                 visible = isExpanded,
                 enter = expandVertically(spring(dampingRatio = 0.76f, stiffness = 420f)) + fadeIn(tween(150)),
@@ -459,180 +477,232 @@ fun DynamicIslandNotchContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // Live status / waveform / dictation / math answer box
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF101622))
-                            .border(0.6.dp, hairlineColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = when (state.activeTool) {
-                                MiniWindowTool.MATH -> Icons.Filled.Functions
-                                MiniWindowTool.CAPTURE -> Icons.Filled.Screenshot
-                                else -> Icons.Filled.Mic
-                            },
-                            contentDescription = null,
-                            tint = if (state.activeTool == MiniWindowTool.MATH) palette.accentMath else palette.accentVoice,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${state.activeTool.label} · ${state.voiceLanguageTag}",
-                                fontFamily = MonoFontFamily,
-                                fontSize = 9.sp,
-                                color = Color(0xFF94A3B8),
-                            )
-                            Text(
-                                text = statusPreview,
-                                fontFamily = if (state.activeTool == MiniWindowTool.MATH) MonoFontFamily else DisplayFontFamily,
-                                fontSize = 11.sp,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (actionValue.isNotBlank()) {
-                            IslandMiniPill(
-                                label = "Copy",
-                                icon = Icons.Filled.ContentCopy,
-                                highlight = false,
-                                testTag = "island_copy",
-                                onClick = { callbacks.onCopy(actionValue) },
-                            )
-                            IslandMiniPill(
-                                label = "Insert",
-                                icon = null,
-                                highlight = true,
-                                testTag = "island_insert",
-                                onClick = { callbacks.onInsert(actionValue) },
-                            )
-                        }
-                    }
+                    NotchStatusTelemetryStrip(hudStatus = hudStatus)
 
-                    // Primary 4-column action grid: Expand, Voice, Math Solver, Scan
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        IslandActionTile(
-                            icon = Icons.Filled.Keyboard,
-                            label = "Expand",
-                            tint = palette.accent,
-                            highlighted = true,
-                            testTag = "island_action_expand",
-                            onClick = callbacks.onExpandKeyboard,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IslandActionTile(
-                            icon = Icons.Filled.Mic,
-                            label = "Voice",
-                            tint = palette.accentVoice,
-                            highlighted = state.isListening,
-                            testTag = "island_action_voice",
-                            onClick = callbacks.onVoice,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IslandActionTile(
-                            icon = Icons.Filled.Functions,
-                            label = "Math",
-                            tint = palette.accentMath,
-                            highlighted = state.activeTool == MiniWindowTool.MATH,
-                            testTag = "island_action_math",
-                            onClick = callbacks.onMathSolver,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IslandActionTile(
-                            icon = Icons.Filled.DocumentScanner,
-                            label = "Scan",
-                            tint = Color(0xFF60A5FA),
-                            highlighted = false,
-                            testTag = "island_action_scan",
-                            onClick = callbacks.onScan,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    NotchHudTabBar(
+                        selectedTab = selectedTab,
+                        onSelectTab = { selectedTab = it },
+                    )
 
-                    // Secondary row: Screenshot (SS), Pin, Settings, Dock Top / Close
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IslandActionTile(
-                            icon = Icons.Filled.Screenshot,
-                            label = "SS",
-                            tint = Color(0xFFFBBF24),
-                            highlighted = state.activeTool == MiniWindowTool.CAPTURE,
-                            testTag = "island_action_ss",
-                            onClick = callbacks.onScreenshot,
-                            modifier = Modifier.width(68.dp),
-                        )
-                        IslandActionTile(
-                            icon = if (isPinnedOpen) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                            label = if (isPinnedOpen) "Pinned" else "Pin",
-                            tint = if (isPinnedOpen) palette.accentMath else Color(0xFFCBD5E1),
-                            highlighted = isPinnedOpen,
-                            testTag = "island_action_pin",
-                            onClick = callbacks.onTogglePin,
-                            modifier = Modifier.width(68.dp),
-                        )
-                        IslandActionTile(
-                            icon = Icons.Filled.Settings,
-                            label = "Setting",
-                            tint = Color(0xFFCBD5E1),
-                            highlighted = false,
-                            testTag = "island_action_settings",
-                            onClick = callbacks.onOpenSettings,
-                            modifier = Modifier.width(68.dp),
-                        )
-                        if (dockState != NotchDockState.DOCKED) {
-                            IslandActionTile(
-                                icon = Icons.Filled.VerticalAlignTop,
-                                label = "Dock Top",
-                                tint = palette.accent,
-                                highlighted = false,
-                                testTag = "island_action_dock_top",
-                                onClick = callbacks.onDockTop,
-                                modifier = Modifier.width(74.dp),
-                            )
-                        } else if (showDockPermissionAction && onRequestDockPermission != null) {
-                            IslandActionTile(
-                                icon = Icons.Filled.VerticalAlignTop,
-                                label = "Top Notch",
-                                tint = palette.accent,
-                                highlighted = true,
-                                testTag = "island_action_grant_overlay",
-                                onClick = onRequestDockPermission,
-                                modifier = Modifier.width(78.dp),
-                            )
-                        }
-                        if (callbacks.onClose != null) {
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .height(48.dp)
-                                    .width(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF161D2B))
-                                    .clickable(onClick = callbacks.onClose)
-                                    .testTag("island_action_close"),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Hide Dynamic Island",
-                                    tint = Color(0xFF94A3B8),
-                                    modifier = Modifier.size(16.dp),
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        label = "notchHudTabContent",
+                    ) { tab ->
+                        when (tab) {
+                            NotchHudTab.ACTIONS -> {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    // Live status / waveform / dictation / math answer box
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFF101622))
+                                            .border(0.6.dp, hairlineColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = when (state.activeTool) {
+                                                MiniWindowTool.MATH -> Icons.Filled.Functions
+                                                MiniWindowTool.CAPTURE -> Icons.Filled.Screenshot
+                                                else -> Icons.Filled.Mic
+                                            },
+                                            contentDescription = null,
+                                            tint = if (state.activeTool == MiniWindowTool.MATH) palette.accentMath else palette.accentVoice,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${state.activeTool.label} · ${state.voiceLanguageTag}",
+                                                fontFamily = MonoFontFamily,
+                                                fontSize = 9.sp,
+                                                color = Color(0xFF94A3B8),
+                                            )
+                                            Text(
+                                                text = statusPreview,
+                                                fontFamily = if (state.activeTool == MiniWindowTool.MATH) MonoFontFamily else DisplayFontFamily,
+                                                fontSize = 11.sp,
+                                                color = Color.White,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (actionValue.isNotBlank()) {
+                                            IslandMiniPill(
+                                                label = "Copy",
+                                                icon = Icons.Filled.ContentCopy,
+                                                highlight = false,
+                                                testTag = "island_copy",
+                                                onClick = { callbacks.onCopy(actionValue) },
+                                            )
+                                            IslandMiniPill(
+                                                label = "Insert",
+                                                icon = null,
+                                                highlight = true,
+                                                testTag = "island_insert",
+                                                onClick = { callbacks.onInsert(actionValue) },
+                                            )
+                                        }
+                                    }
+
+                                    // Primary 4-column action grid: Expand, Voice, Math Solver, Scan
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        IslandActionTile(
+                                            icon = Icons.Filled.Keyboard,
+                                            label = "Expand",
+                                            tint = palette.accent,
+                                            highlighted = true,
+                                            testTag = "island_action_expand",
+                                            onClick = callbacks.onExpandKeyboard,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        IslandActionTile(
+                                            icon = Icons.Filled.Mic,
+                                            label = "Voice",
+                                            tint = palette.accentVoice,
+                                            highlighted = state.isListening,
+                                            testTag = "island_action_voice",
+                                            onClick = callbacks.onVoice,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        IslandActionTile(
+                                            icon = Icons.Filled.Functions,
+                                            label = "Math",
+                                            tint = palette.accentMath,
+                                            highlighted = state.activeTool == MiniWindowTool.MATH,
+                                            testTag = "island_action_math",
+                                            onClick = callbacks.onMathSolver,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        IslandActionTile(
+                                            icon = Icons.Filled.DocumentScanner,
+                                            label = "Scan",
+                                            tint = Color(0xFF60A5FA),
+                                            highlighted = false,
+                                            testTag = "island_action_scan",
+                                            onClick = callbacks.onScan,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+
+                                    // Secondary row: Screenshot (SS), Pin, Settings, Dock Top / Close
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        IslandActionTile(
+                                            icon = Icons.Filled.Screenshot,
+                                            label = "SS",
+                                            tint = Color(0xFFFBBF24),
+                                            highlighted = state.activeTool == MiniWindowTool.CAPTURE,
+                                            testTag = "island_action_ss",
+                                            onClick = callbacks.onScreenshot,
+                                            modifier = Modifier.width(68.dp),
+                                        )
+                                        IslandActionTile(
+                                            icon = if (isPinnedOpen) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                            label = if (isPinnedOpen) "Pinned" else "Pin",
+                                            tint = if (isPinnedOpen) palette.accentMath else Color(0xFFCBD5E1),
+                                            highlighted = isPinnedOpen,
+                                            testTag = "island_action_pin",
+                                            onClick = callbacks.onTogglePin,
+                                            modifier = Modifier.width(68.dp),
+                                        )
+                                        IslandActionTile(
+                                            icon = Icons.Filled.Settings,
+                                            label = "Setting",
+                                            tint = Color(0xFFCBD5E1),
+                                            highlighted = false,
+                                            testTag = "island_action_settings",
+                                            onClick = callbacks.onOpenSettings,
+                                            modifier = Modifier.width(68.dp),
+                                        )
+                                        if (dockState != NotchDockState.DOCKED) {
+                                            IslandActionTile(
+                                                icon = Icons.Filled.VerticalAlignTop,
+                                                label = "Dock Top",
+                                                tint = palette.accent,
+                                                highlighted = false,
+                                                testTag = "island_action_dock_top",
+                                                onClick = callbacks.onDockTop,
+                                                modifier = Modifier.width(74.dp),
+                                            )
+                                        } else if (showDockPermissionAction && onRequestDockPermission != null) {
+                                            IslandActionTile(
+                                                icon = Icons.Filled.VerticalAlignTop,
+                                                label = "Top Notch",
+                                                tint = palette.accent,
+                                                highlighted = true,
+                                                testTag = "island_action_grant_overlay",
+                                                onClick = onRequestDockPermission,
+                                                modifier = Modifier.width(78.dp),
+                                            )
+                                        }
+                                        if (callbacks.onClose != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .height(48.dp)
+                                                    .width(44.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(Color(0xFF161D2B))
+                                                    .clickable(onClick = callbacks.onClose)
+                                                    .testTag("island_action_close"),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Close,
+                                                    contentDescription = "Hide Dynamic Island",
+                                                    tint = Color(0xFF94A3B8),
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            NotchHudTab.TOGGLES -> {
+                                NotchQuickTogglesGrid(
+                                    settings = settings,
+                                    callbacks = callbacks.quickToggles,
+                                )
+                            }
+
+                            NotchHudTab.STATUS -> {
+                                NotchStatusMonitorPanel(
+                                    state = state,
+                                    settings = settings,
+                                    peripheralState = peripheralState,
+                                    hudStatus = hudStatus,
+                                    dockState = dockState,
                                 )
                             }
                         }
+                    }
+
+                    // Desktop notch pull-off handle indicator
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(34.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White.copy(alpha = 0.24f)),
+                        )
                     }
                 }
             }

@@ -1,5 +1,7 @@
 package com.example.ime
 
+import com.example.data.KeyboardLayoutMode
+import com.example.data.KeyboardSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -82,5 +84,59 @@ class DynamicIslandNotchTest {
         )
         assertFalse(sideFling.shouldDock)
         assertEquals(1080 - 300 - NotchPhysics.SCREEN_EDGE_MARGIN_PX, sideFling.targetX)
+    }
+
+    @Test
+    fun cyclesKeyboardLayoutModesInExpectedOrder() {
+        assertEquals(KeyboardLayoutMode.SPLIT, nextKeyboardLayoutMode(KeyboardLayoutMode.STANDARD))
+        assertEquals(KeyboardLayoutMode.FLOATING, nextKeyboardLayoutMode(KeyboardLayoutMode.SPLIT))
+        assertEquals(KeyboardLayoutMode.STANDARD, nextKeyboardLayoutMode(KeyboardLayoutMode.FLOATING))
+    }
+
+    @Test
+    fun buildNotchHudStatusReflectsAiPeripheralAndPrivacyStates() {
+        val offlineTouch = buildNotchHudStatus(
+            settings = KeyboardSettings(
+                onlineAiEnabled = false,
+                incognitoMode = false,
+                clipboardHistoryEnabled = true,
+            ),
+            peripheralState = PeripheralState(),
+            isCustomApiKeyActive = true,
+        )
+        assertEquals("Offline", offlineTouch.aiModeLabel)
+        assertFalse(offlineTouch.aiActive)
+        assertEquals("Touch", offlineTouch.peripheralLabel)
+        assertEquals("Clips ON", offlineTouch.privacyLabel)
+
+        val firebaseHw = buildNotchHudStatus(
+            settings = KeyboardSettings(
+                onlineAiEnabled = true,
+                incognitoMode = false,
+                clipboardHistoryEnabled = false,
+                layoutMode = KeyboardLayoutMode.SPLIT,
+            ),
+            peripheralState = PeripheralState(hasHardwareKeyboard = true),
+            isCustomApiKeyActive = false,
+        )
+        assertEquals("Firebase AI", firebaseHw.aiModeLabel)
+        assertTrue(firebaseHw.aiActive)
+        assertEquals("HW Keyboard", firebaseHw.peripheralLabel)
+        assertTrue(firebaseHw.hasHardwarePeripheral)
+        assertEquals("Clips OFF", firebaseHw.privacyLabel)
+        assertEquals(KeyboardLayoutMode.FLOATING, firebaseHw.nextLayoutMode)
+
+        val byokIncognito = buildNotchHudStatus(
+            settings = KeyboardSettings(
+                onlineAiEnabled = true,
+                incognitoMode = true,
+            ),
+            peripheralState = PeripheralState(hasHardwareKeyboard = true, hasExternalMouse = true),
+            isCustomApiKeyActive = true,
+        )
+        assertEquals("BYOK Key", byokIncognito.aiModeLabel)
+        assertEquals("KB + Mouse", byokIncognito.peripheralLabel)
+        assertEquals("Incognito", byokIncognito.privacyLabel)
+        assertTrue(byokIncognito.isIncognito)
     }
 }

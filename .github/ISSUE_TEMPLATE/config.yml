@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Tester Discussions & Q&A
+    url: https://github.com/diksprmn60-netizen/KeyScribe/discussions
+    about: Ask questions, share real-device screenshots, or discuss Bluetooth/TV compatibility before filing an issue.
+  - name: KeyScribe Wiki & Guides
+    url: https://github.com/diksprmn60-netizen/KeyScribe/wiki
+    about: Setup walkthroughs for the Desktop Notch HUD, Wireless Controller receiver, and Pro Scanner.
+  - name: Full Disclosure & Known Limitations
+    url: https://github.com/diksprmn60-netizen/KeyScribe/blob/main/docs/DISCLOSURE_AND_LIMITATIONS.md
+    about: Read known sandbox verification gaps, ephemeral APK signing notes, and hardware caveats first.
