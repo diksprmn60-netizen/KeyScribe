@@ -16,8 +16,10 @@ enum class ScanExportFormat(
     val mimeType: String,
     val subtitle: String,
 ) {
-    PDF("PDF", "pdf", "application/pdf", "Searchable OCR text layer"),
-    DOCX("DOCX", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Editable Word doc"),
+    PDF("PDF", "pdf", "application/pdf", "Searchable OCR + layout"),
+    DOCX("DOCX", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Word doc with tables"),
+    MARKDOWN("MD", "md", "text/markdown", "Structured layout & tables"),
+    CSV("CSV", "csv", "text/csv", "Extracted tables & charts"),
     TXT("TXT", "txt", "text/plain", "Plain extracted text"),
     JPG("JPG", "jpg", "image/jpeg", "Page image(s) · ZIP if multi"),
 }
@@ -40,6 +42,7 @@ data class ExportRequest(
     val compression: ExportCompression,
     val password: String? = null,
     val saveEncryptedLocally: Boolean = false,
+    val includeStructuredSummary: Boolean = true,
 )
 
 data class ExportOutput(
@@ -63,7 +66,9 @@ object DocumentExportEngine {
         return when (format) {
             ScanExportFormat.PDF -> count * compression.kbPerPageEstimate * 1024L + 8_192L
             ScanExportFormat.JPG -> count * compression.kbPerPageEstimate * 1024L
-            ScanExportFormat.DOCX -> count * 6_400L + 4_096L
+            ScanExportFormat.DOCX -> count * 7_600L + 4_096L
+            ScanExportFormat.MARKDOWN -> count * 3_200L
+            ScanExportFormat.CSV -> count * 2_400L
             ScanExportFormat.TXT -> count * 2_048L
         }
     }
@@ -103,6 +108,7 @@ object DocumentExportEngine {
                                 imageWidthPx = bmp.width,
                                 imageHeightPx = bmp.height,
                                 safeOcrLines = safeLines,
+                                layoutAnalysis = page.layoutAnalysis ?: DocumentLayoutAnalyzer.analyzeOffline(safeLines),
                             )
                         } finally {
                             if (!bmp.isRecycled) bmp.recycle()
@@ -117,6 +123,7 @@ object DocumentExportEngine {
                             output = fos,
                             userPassword = request.password?.takeIf { it.isNotEmpty() },
                             documentTitle = cleanBase,
+                            includeStructuredSummary = request.includeStructuredSummary,
                         )
                     }
                     ExportOutput(outFile, ScanExportFormat.PDF.mimeType, fileName)
@@ -126,14 +133,36 @@ object DocumentExportEngine {
                     val fileName = "$cleanBase.docx"
                     val outFile = File(outDir, fileName)
                     val pageTexts = pages.map { SmartNamingHelper.filterRedactedPageText(it) }
+                    val layouts = pages.map {
+                        it.layoutAnalysis ?: DocumentLayoutAnalyzer.analyzeOffline(
+                            SmartNamingHelper.filterRedactedOcrLines(it.ocrLines, it.redactions)
+                        )
+                    }
                     FileOutputStream(outFile).use { fos ->
                         writeDocx(
                             title = "$cleanBase · ${request.categoryTag.label}",
                             pageTexts = pageTexts,
+                            layouts = layouts,
                             output = fos,
                         )
                     }
                     ExportOutput(outFile, ScanExportFormat.DOCX.mimeType, fileName)
+                }
+
+                ScanExportFormat.MARKDOWN -> {
+                    val fileName = "$cleanBase.md"
+                    val outFile = File(outDir, fileName)
+                    val content = DocumentLayoutAnalyzer.toMarkdown(cleanBase, pages)
+                    outFile.writeText(content, Charsets.UTF_8)
+                    ExportOutput(outFile, ScanExportFormat.MARKDOWN.mimeType, fileName)
+                }
+
+                ScanExportFormat.CSV -> {
+                    val fileName = "$cleanBase.csv"
+                    val outFile = File(outDir, fileName)
+                    val content = DocumentLayoutAnalyzer.toCsv(pages)
+                    outFile.writeText(content, Charsets.UTF_8)
+                    ExportOutput(outFile, ScanExportFormat.CSV.mimeType, fileName)
                 }
 
                 ScanExportFormat.TXT -> {
@@ -223,6 +252,7 @@ object DocumentExportEngine {
         title: String,
         pageTexts: List<String>,
         output: java.io.OutputStream,
+        layouts: List<PageLayoutAnalysis?> = emptyList(),
     ) {
         val contentTypes = """
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -257,14 +287,73 @@ object DocumentExportEngine {
                 if (pageTexts.size > 1) {
                     append("<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"22\"/></w:rPr><w:t>Page ${idx + 1}</w:t></w:r></w:p>")
                 }
-                val lines = pageText.lines()
-                if (lines.all { it.isBlank() }) {
-                    append("<w:p><w:r><w:t>[Scanned page - no readable text]</w:t></w:r></w:p>")
-                } else {
-                    lines.forEach { line ->
-                        append("<w:p><w:r><w:t xml:space=\"preserve\">")
-                        append(escapeXml(line))
+                val layout = layouts.getOrNull(idx)
+                if (layout != null && (layout.blocks.isNotEmpty() || layout.tables.isNotEmpty() || layout.charts.isNotEmpty())) {
+                    layout.blocks.forEach { block ->
+                        val jc = when (block.alignment) {
+                            LayoutAlignment.CENTER -> "center"
+                            LayoutAlignment.RIGHT -> "right"
+                            LayoutAlignment.LEFT -> "left"
+                        }
+                        val sz = (block.fontScale * 22f).toInt().coerceIn(16, 40)
+                        val boldTag = if (block.isBold || block.type == LayoutBlockType.HEADING) "<w:b/>" else ""
+                        val prefix = if (block.type == LayoutBlockType.LIST_ITEM) "• " else ""
+                        append("<w:p><w:pPr><w:jc w:val=\"$jc\"/></w:pPr><w:r><w:rPr>$boldTag<w:sz w:val=\"$sz\"/></w:rPr><w:t xml:space=\"preserve\">")
+                        append(escapeXml(prefix + block.text))
                         append("</w:t></w:r></w:p>")
+                    }
+                    layout.tables.forEach { table ->
+                        if (table.title.isNotBlank()) {
+                            append("<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"22\"/></w:rPr><w:t xml:space=\"preserve\">")
+                            append(escapeXml(table.title))
+                            append("</w:t></w:r></w:p>")
+                        }
+                        append("<w:tbl><w:tblPr><w:tblBorders>")
+                        append("<w:top w:val=\"single\" w:sz=\"4\" w:color=\"94A3B8\"/>")
+                        append("<w:left w:val=\"single\" w:sz=\"4\" w:color=\"94A3B8\"/>")
+                        append("<w:bottom w:val=\"single\" w:sz=\"4\" w:color=\"94A3B8\"/>")
+                        append("<w:right w:val=\"single\" w:sz=\"4\" w:color=\"94A3B8\"/>")
+                        append("<w:insideH w:val=\"single\" w:sz=\"4\" w:color=\"CBD5E1\"/>")
+                        append("<w:insideV w:val=\"single\" w:sz=\"4\" w:color=\"CBD5E1\"/>")
+                        append("</w:tblBorders></w:tblPr>")
+                        val allRows = buildList {
+                            if (table.headers.isNotEmpty()) add(true to table.headers)
+                            table.rows.forEach { add(false to it) }
+                        }
+                        allRows.forEach { (isHeader, row) ->
+                            append("<w:tr>")
+                            row.forEach { cell ->
+                                val bTag = if (isHeader) "<w:b/>" else ""
+                                append("<w:tc><w:p><w:r><w:rPr>$bTag</w:rPr><w:t xml:space=\"preserve\">")
+                                append(escapeXml(cell))
+                                append("</w:t></w:r></w:p></w:tc>")
+                            }
+                            append("</w:tr>")
+                        }
+                        append("</w:tbl><w:p/>")
+                    }
+                    layout.charts.forEach { chart ->
+                        append("<w:p><w:r><w:rPr><w:b/><w:sz w:val=\"22\"/></w:rPr><w:t xml:space=\"preserve\">")
+                        append(escapeXml("Chart (${chart.chartType}): ${chart.title}"))
+                        append("</w:t></w:r></w:p>")
+                        if (chart.summary.isNotBlank()) {
+                            append("<w:p><w:r><w:t xml:space=\"preserve\">${escapeXml(chart.summary)}</w:t></w:r></w:p>")
+                        }
+                        chart.series.forEach { s ->
+                            val data = s.labels.zip(s.values).joinToString(", ") { (l, v) -> "$l: $v" }
+                            append("<w:p><w:r><w:t xml:space=\"preserve\">${escapeXml("${s.name} — $data")}</w:t></w:r></w:p>")
+                        }
+                    }
+                } else {
+                    val lines = pageText.lines()
+                    if (lines.all { it.isBlank() }) {
+                        append("<w:p><w:r><w:t>[Scanned page - no readable text]</w:t></w:r></w:p>")
+                    } else {
+                        lines.forEach { line ->
+                            append("<w:p><w:r><w:t xml:space=\"preserve\">")
+                            append(escapeXml(line))
+                            append("</w:t></w:r></w:p>")
+                        }
                     }
                 }
             }

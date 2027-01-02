@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.ime.HapticPreset
 import com.example.ime.KeyHapticCategory
+import com.example.ui.theme.CustomThemeConfig
 import com.example.ui.theme.KeyboardThemePreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -66,6 +67,10 @@ data class KeyboardSettings(
     val bottomRowScalePercent: Int = 100,
     val keyFontBold: Boolean = false,
     val bottomExtraGapDp: Int = 0,
+    val landscapeBottomExtraGapDp: Int = 0,
+    val keyIconSizeDp: Int = 20,
+    val keyboardHorizontalOffsetDp: Int = 0,
+    val keyboardVerticalOffsetDp: Int = 0,
     val landscapeAutoAdjust: Boolean = true,
     val showPredictionBar: Boolean = true,
     val autoExpandShortcuts: Boolean = true,
@@ -114,6 +119,7 @@ data class KeyboardSettings(
     val showClipboardPrompter: Boolean = true,
     val clipboardPrompterPosition: ClipboardPrompterPosition = ClipboardPrompterPosition.BELOW_TOOLBAR,
     val toolbarToolOrder: List<ToolbarTool> = ToolbarToolOrder.DEFAULT,
+    val stripOrder: List<KeyboardStrip> = KeyboardStripOrder.DEFAULT,
     val clipboardHistoryEnabled: Boolean = true,
     val selectedOcrScript: String = "LATIN",
     val encryptScansOnDevice: Boolean = false,
@@ -121,6 +127,14 @@ data class KeyboardSettings(
     val defaultNoteExportFormat: String = "txt",
     val showClipsDownloaderAction: Boolean = true,
     val showClipboardNoteAction: Boolean = true,
+    val customTheme: CustomThemeConfig = CustomThemeConfig(),
+    val savedCustomThemes: List<CustomThemeConfig> = emptyList(),
+    val appLanguage: AppLanguage = AppLanguage.ENGLISH,
+    val activeLanguages: Set<String> = setOf("en-US", "id-ID"),
+    val autocorrectEnabled: Boolean = true,
+    val autoApplyAutocorrectOnSpace: Boolean = false,
+    val tinyAsrCustomUrl: String = "",
+    val preferAiLayoutOnScan: Boolean = false,
     val isLoaded: Boolean = false,
 )
 
@@ -163,6 +177,11 @@ class SettingsRepository(private val context: Context) {
         val BOTTOM_ROW_SCALE_PCT = intPreferencesKey("bottom_row_scale_pct")
         val KEY_FONT_BOLD = booleanPreferencesKey("key_font_bold")
         val BOTTOM_EXTRA_GAP_DP = intPreferencesKey("bottom_extra_gap_dp")
+        val LANDSCAPE_BOTTOM_EXTRA_GAP_DP = intPreferencesKey("landscape_bottom_extra_gap_dp")
+        val KEY_ICON_SIZE_DP = intPreferencesKey("key_icon_size_dp")
+        val KEYBOARD_OFFSET_X_DP = intPreferencesKey("keyboard_offset_x_dp")
+        val KEYBOARD_OFFSET_Y_DP = intPreferencesKey("keyboard_offset_y_dp")
+        val STRIP_ORDER = stringPreferencesKey("keyboard_strip_order")
         val LANDSCAPE_AUTO_ADJUST = booleanPreferencesKey("landscape_auto_adjust")
         val SHOW_PREDICTION_BAR = booleanPreferencesKey("show_prediction_bar")
         val AUTO_EXPAND_SHORTCUTS = booleanPreferencesKey("auto_expand_shortcuts")
@@ -217,6 +236,14 @@ class SettingsRepository(private val context: Context) {
         val DEFAULT_NOTE_FORMAT = stringPreferencesKey("default_note_export_format")
         val SHOW_CLIPS_DOWNLOADER = booleanPreferencesKey("show_clips_downloader_action")
         val SHOW_CLIPBOARD_NOTE = booleanPreferencesKey("show_clipboard_note_action")
+        val CUSTOM_THEME_JSON = stringPreferencesKey("custom_theme_json")
+        val SAVED_CUSTOM_THEMES_JSON = stringPreferencesKey("saved_custom_themes_json")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val ACTIVE_LANGUAGES = stringSetPreferencesKey("active_languages")
+        val AUTOCORRECT_ENABLED = booleanPreferencesKey("autocorrect_enabled")
+        val AUTO_APPLY_AUTOCORRECT_ON_SPACE = booleanPreferencesKey("auto_apply_autocorrect_on_space")
+        val TINYASR_CUSTOM_URL = stringPreferencesKey("tinyasr_custom_url")
+        val PREFER_AI_LAYOUT_ON_SCAN = booleanPreferencesKey("prefer_ai_layout_on_scan")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyScribeDataStore.data
@@ -251,18 +278,22 @@ class SettingsRepository(private val context: Context) {
                 keyboardWidthMode = prefs[Keys.WIDTH_MODE]?.let { name ->
                     KeyboardWidthMode.entries.find { it.name == name }
                 } ?: KeyboardWidthMode.FULL,
-                keyboardWidthPercent = (prefs[Keys.KEYBOARD_WIDTH_PCT] ?: 100).coerceIn(80, 100),
-                keyHeightDp = (prefs[Keys.KEY_HEIGHT_DP] ?: 48).coerceIn(40, 72),
+                keyboardWidthPercent = (prefs[Keys.KEYBOARD_WIDTH_PCT] ?: 100).coerceIn(70, 100),
+                keyHeightDp = (prefs[Keys.KEY_HEIGHT_DP] ?: 48).coerceIn(32, 80),
                 keyFontSizeSp = (prefs[Keys.KEY_FONT_SP] ?: 18).coerceIn(13, 26),
                 keyGapDp = (prefs[Keys.KEY_GAP_DP] ?: 4).coerceIn(2, 12),
                 keyRowGapDp = (prefs[Keys.KEY_ROW_GAP_DP] ?: 5).coerceIn(2, 12),
                 keyCornerRadiusDp = (prefs[Keys.KEY_CORNER_DP] ?: 10).coerceIn(4, 16),
-                toolbarHeightDp = (prefs[Keys.TOOLBAR_HEIGHT_DP] ?: 48).coerceIn(36, 64),
-                toolbarIconSizeDp = (prefs[Keys.TOOLBAR_ICON_DP] ?: 18).coerceIn(14, 26),
-                predictionBarHeightDp = (prefs[Keys.PREDICTION_BAR_HEIGHT_DP] ?: 36).coerceIn(28, 48),
+                toolbarHeightDp = (prefs[Keys.TOOLBAR_HEIGHT_DP] ?: 48).coerceIn(28, 76),
+                toolbarIconSizeDp = (prefs[Keys.TOOLBAR_ICON_DP] ?: 18).coerceIn(12, 32),
+                predictionBarHeightDp = (prefs[Keys.PREDICTION_BAR_HEIGHT_DP] ?: 36).coerceIn(24, 64),
                 bottomRowScalePercent = (prefs[Keys.BOTTOM_ROW_SCALE_PCT] ?: 100).coerceIn(85, 120),
                 keyFontBold = prefs[Keys.KEY_FONT_BOLD] ?: false,
-                bottomExtraGapDp = (prefs[Keys.BOTTOM_EXTRA_GAP_DP] ?: 0).coerceIn(0, 32),
+                bottomExtraGapDp = (prefs[Keys.BOTTOM_EXTRA_GAP_DP] ?: 0).coerceIn(0, 50),
+                landscapeBottomExtraGapDp = (prefs[Keys.LANDSCAPE_BOTTOM_EXTRA_GAP_DP] ?: 0).coerceIn(0, 50),
+                keyIconSizeDp = (prefs[Keys.KEY_ICON_SIZE_DP] ?: 20).coerceIn(14, 28),
+                keyboardHorizontalOffsetDp = (prefs[Keys.KEYBOARD_OFFSET_X_DP] ?: 0).coerceIn(-48, 48),
+                keyboardVerticalOffsetDp = (prefs[Keys.KEYBOARD_OFFSET_Y_DP] ?: 0).coerceIn(0, 40),
                 landscapeAutoAdjust = prefs[Keys.LANDSCAPE_AUTO_ADJUST] ?: true,
                 showPredictionBar = prefs[Keys.SHOW_PREDICTION_BAR] ?: true,
                 autoExpandShortcuts = prefs[Keys.AUTO_EXPAND_SHORTCUTS] ?: true,
@@ -302,6 +333,7 @@ class SettingsRepository(private val context: Context) {
                 overlayYFraction = (prefs[Keys.OVERLAY_Y_FRAC] ?: 0.25f).coerceIn(0.05f, 0.9f),
                 visibleToolbarModes = prefs[Keys.VISIBLE_TOOLBAR_MODES] ?: DEFAULT_VISIBLE_TOOLBAR_MODES,
                 toolbarToolOrder = ToolbarToolOrder.decode(prefs[Keys.TOOLBAR_TOOL_ORDER]),
+                stripOrder = KeyboardStripOrder.decode(prefs[Keys.STRIP_ORDER]),
                 enabledExpressionTabs = prefs[Keys.ENABLED_EXPRESSION_TABS]
                     ?.takeIf { it.isNotEmpty() }
                     ?: DEFAULT_EXPRESSION_TABS,
@@ -325,6 +357,16 @@ class SettingsRepository(private val context: Context) {
                 defaultNoteExportFormat = prefs[Keys.DEFAULT_NOTE_FORMAT] ?: "txt",
                 showClipsDownloaderAction = prefs[Keys.SHOW_CLIPS_DOWNLOADER] ?: true,
                 showClipboardNoteAction = prefs[Keys.SHOW_CLIPBOARD_NOTE] ?: true,
+                customTheme = CustomThemeConfig.fromJson(prefs[Keys.CUSTOM_THEME_JSON].orEmpty()) ?: CustomThemeConfig(),
+                savedCustomThemes = CustomThemeConfig.decodeList(prefs[Keys.SAVED_CUSTOM_THEMES_JSON].orEmpty()),
+                appLanguage = AppLanguage.fromCode(prefs[Keys.APP_LANGUAGE]),
+                activeLanguages = prefs[Keys.ACTIVE_LANGUAGES]
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: (selectedLangs + "id-ID"),
+                autocorrectEnabled = prefs[Keys.AUTOCORRECT_ENABLED] ?: true,
+                autoApplyAutocorrectOnSpace = prefs[Keys.AUTO_APPLY_AUTOCORRECT_ON_SPACE] ?: false,
+                tinyAsrCustomUrl = prefs[Keys.TINYASR_CUSTOM_URL] ?: "",
+                preferAiLayoutOnScan = prefs[Keys.PREFER_AI_LAYOUT_ON_SCAN] ?: false,
                 isLoaded = true,
             )
         }
@@ -352,6 +394,50 @@ class SettingsRepository(private val context: Context) {
                 KeyboardThemePreset.PAPER -> KeyboardThemeMode.LIGHT.name
                 else -> KeyboardThemeMode.DARK.name
             }
+            val existing = CustomThemeConfig.fromJson(it[Keys.CUSTOM_THEME_JSON].orEmpty())
+            if (existing != null && existing.enabled) {
+                it[Keys.CUSTOM_THEME_JSON] = existing.copy(enabled = false).toJsonObject().toString()
+            }
+        }
+    }
+
+    suspend fun setCustomTheme(config: CustomThemeConfig) {
+        context.keyScribeDataStore.edit {
+            it[Keys.CUSTOM_THEME_JSON] = config.toJsonObject().toString()
+        }
+    }
+
+    suspend fun setCustomThemeEnabled(enabled: Boolean) {
+        context.keyScribeDataStore.edit {
+            val current = CustomThemeConfig.fromJson(it[Keys.CUSTOM_THEME_JSON].orEmpty()) ?: CustomThemeConfig()
+            it[Keys.CUSTOM_THEME_JSON] = current.copy(enabled = enabled).toJsonObject().toString()
+        }
+    }
+
+    suspend fun saveCustomThemePreset(config: CustomThemeConfig) {
+        context.keyScribeDataStore.edit { prefs ->
+            val current = CustomThemeConfig.decodeList(prefs[Keys.SAVED_CUSTOM_THEMES_JSON].orEmpty()).toMutableList()
+            val entry = config.copy(
+                id = if (config.id == "active" || config.id.isBlank()) "custom_${System.currentTimeMillis()}" else config.id,
+                enabled = true,
+                name = config.name.trim().ifBlank { "Custom ${current.size + 1}" },
+            )
+            val existingIdx = current.indexOfFirst { it.id == entry.id || it.name.equals(entry.name, ignoreCase = true) }
+            if (existingIdx >= 0) {
+                current[existingIdx] = entry
+            } else {
+                current.add(0, entry)
+            }
+            prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = CustomThemeConfig.encodeList(current.take(24))
+            prefs[Keys.CUSTOM_THEME_JSON] = entry.toJsonObject().toString()
+        }
+    }
+
+    suspend fun deleteCustomThemePreset(id: String) {
+        context.keyScribeDataStore.edit { prefs ->
+            val filtered = CustomThemeConfig.decodeList(prefs[Keys.SAVED_CUSTOM_THEMES_JSON].orEmpty())
+                .filterNot { it.id == id }
+            prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = CustomThemeConfig.encodeList(filtered)
         }
     }
 
@@ -361,7 +447,7 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setKeyboardWidthPercent(value: Int) {
         context.keyScribeDataStore.edit {
-            it[Keys.KEYBOARD_WIDTH_PCT] = value.coerceIn(80, 100)
+            it[Keys.KEYBOARD_WIDTH_PCT] = value.coerceIn(70, 100)
             it[Keys.STYLE_PRESET] = inferStylePreset(it).name
         }
     }
@@ -401,7 +487,7 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setKeyHeightDp(value: Int) {
         context.keyScribeDataStore.edit {
-            it[Keys.KEY_HEIGHT_DP] = value.coerceIn(40, 72)
+            it[Keys.KEY_HEIGHT_DP] = value.coerceIn(32, 80)
             it[Keys.STYLE_PRESET] = inferStylePreset(it).name
         }
     }
@@ -436,21 +522,21 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setToolbarHeightDp(value: Int) {
         context.keyScribeDataStore.edit {
-            it[Keys.TOOLBAR_HEIGHT_DP] = value.coerceIn(36, 64)
+            it[Keys.TOOLBAR_HEIGHT_DP] = value.coerceIn(28, 76)
             it[Keys.STYLE_PRESET] = inferStylePreset(it).name
         }
     }
 
     suspend fun setToolbarIconSizeDp(value: Int) {
         context.keyScribeDataStore.edit {
-            it[Keys.TOOLBAR_ICON_DP] = value.coerceIn(14, 26)
+            it[Keys.TOOLBAR_ICON_DP] = value.coerceIn(12, 32)
             it[Keys.STYLE_PRESET] = inferStylePreset(it).name
         }
     }
 
     suspend fun setPredictionBarHeightDp(value: Int) {
         context.keyScribeDataStore.edit {
-            it[Keys.PREDICTION_BAR_HEIGHT_DP] = value.coerceIn(28, 48)
+            it[Keys.PREDICTION_BAR_HEIGHT_DP] = value.coerceIn(24, 64)
             it[Keys.STYLE_PRESET] = inferStylePreset(it).name
         }
     }
@@ -467,7 +553,40 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setBottomExtraGapDp(value: Int) {
-        context.keyScribeDataStore.edit { it[Keys.BOTTOM_EXTRA_GAP_DP] = value.coerceIn(0, 32) }
+        context.keyScribeDataStore.edit { it[Keys.BOTTOM_EXTRA_GAP_DP] = value.coerceIn(0, 50) }
+    }
+
+    suspend fun setLandscapeBottomExtraGapDp(value: Int) {
+        context.keyScribeDataStore.edit { it[Keys.LANDSCAPE_BOTTOM_EXTRA_GAP_DP] = value.coerceIn(0, 50) }
+    }
+
+    suspend fun setKeyIconSizeDp(value: Int) {
+        context.keyScribeDataStore.edit { it[Keys.KEY_ICON_SIZE_DP] = value.coerceIn(14, 28) }
+    }
+
+    suspend fun setKeyboardHorizontalOffsetDp(value: Int) {
+        context.keyScribeDataStore.edit { it[Keys.KEYBOARD_OFFSET_X_DP] = value.coerceIn(-48, 48) }
+    }
+
+    suspend fun setKeyboardVerticalOffsetDp(value: Int) {
+        context.keyScribeDataStore.edit { it[Keys.KEYBOARD_OFFSET_Y_DP] = value.coerceIn(0, 40) }
+    }
+
+    suspend fun setStripOrder(order: List<KeyboardStrip>) {
+        context.keyScribeDataStore.edit {
+            it[Keys.STRIP_ORDER] = KeyboardStripOrder.encode(order)
+            // Keep clipboardPrompterPosition in sync for any legacy readers
+            val prompterIdx = order.indexOf(KeyboardStrip.PROMPTER)
+            val toolbarIdx = order.indexOf(KeyboardStrip.TOOLBAR)
+            val predIdx = order.indexOf(KeyboardStrip.PREDICTION)
+            it[Keys.CLIPBOARD_PROMPTER_POSITION] = if (prompterIdx > predIdx && predIdx >= 0) {
+                ClipboardPrompterPosition.ABOVE_KEYS.name
+            } else if (prompterIdx >= toolbarIdx) {
+                ClipboardPrompterPosition.BELOW_TOOLBAR.name
+            } else {
+                ClipboardPrompterPosition.BELOW_TOOLBAR.name
+            }
+        }
     }
 
     suspend fun setLandscapeAutoAdjust(enabled: Boolean) {
@@ -500,6 +619,12 @@ class SettingsRepository(private val context: Context) {
             it[Keys.KEY_FONT_BOLD] = d.keyFontBold
             it[Keys.NUMBER_ROW] = d.showNumberRow
             it[Keys.BOTTOM_EXTRA_GAP_DP] = 0
+            it[Keys.LANDSCAPE_BOTTOM_EXTRA_GAP_DP] = 0
+            it[Keys.KEY_ICON_SIZE_DP] = 20
+            it[Keys.KEYBOARD_OFFSET_X_DP] = 0
+            it[Keys.KEYBOARD_OFFSET_Y_DP] = 0
+            it[Keys.STRIP_ORDER] = KeyboardStripOrder.encode(KeyboardStripOrder.DEFAULT)
+            it[Keys.CLIPBOARD_PROMPTER_POSITION] = ClipboardPrompterPosition.BELOW_TOOLBAR.name
             it[Keys.LANDSCAPE_AUTO_ADJUST] = true
         }
     }
@@ -787,5 +912,66 @@ class SettingsRepository(private val context: Context) {
             it[Keys.SHOW_CLIPS_DOWNLOADER] = true
             it[Keys.SHOW_CLIPBOARD_NOTE] = true
         }
+    }
+
+    suspend fun setAppLanguage(language: AppLanguage) {
+        context.keyScribeDataStore.edit { prefs ->
+            prefs[Keys.APP_LANGUAGE] = language.code
+            val active = (prefs[Keys.ACTIVE_LANGUAGES] ?: setOf("en-US", "id-ID")).toMutableSet()
+            active.add(language.defaultLocaleTag)
+            prefs[Keys.ACTIVE_LANGUAGES] = active
+            val voice = (prefs[Keys.SELECTED_VOICE_LANGS] ?: setOf("en-US")).toMutableSet()
+            voice.add(language.defaultLocaleTag)
+            prefs[Keys.SELECTED_VOICE_LANGS] = voice
+            prefs[Keys.ACTIVE_VOICE_LANG] = language.defaultLocaleTag
+            prefs[Keys.HANDWRITING_LANG] = language.code
+        }
+    }
+
+    suspend fun toggleActiveLanguage(languageTag: String, enabled: Boolean) {
+        val clean = languageTag.trim()
+        if (clean.isEmpty()) return
+        context.keyScribeDataStore.edit { prefs ->
+            val current = (prefs[Keys.ACTIVE_LANGUAGES] ?: setOf("en-US", "id-ID")).toMutableSet()
+            if (enabled) {
+                current.add(clean)
+            } else if (current.size > 1) {
+                current.remove(clean)
+            }
+            prefs[Keys.ACTIVE_LANGUAGES] = current
+
+            // Keep voice & handwriting aligned with the active language set
+            val voice = (prefs[Keys.SELECTED_VOICE_LANGS] ?: setOf("en-US")).toMutableSet()
+            if (enabled) {
+                voice.add(clean)
+            } else if (voice.size > 1) {
+                voice.remove(clean)
+            }
+            prefs[Keys.SELECTED_VOICE_LANGS] = voice
+            val curVoice = prefs[Keys.ACTIVE_VOICE_LANG]
+            if (curVoice == null || curVoice !in voice) {
+                prefs[Keys.ACTIVE_VOICE_LANG] = voice.first()
+            }
+            val curHw = prefs[Keys.HANDWRITING_LANG]
+            if (curHw == null || current.none { shortLanguageCode(it) == curHw }) {
+                prefs[Keys.HANDWRITING_LANG] = shortLanguageCode(current.first())
+            }
+        }
+    }
+
+    suspend fun setAutocorrectEnabled(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.AUTOCORRECT_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoApplyAutocorrectOnSpace(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.AUTO_APPLY_AUTOCORRECT_ON_SPACE] = enabled }
+    }
+
+    suspend fun setTinyAsrCustomUrl(url: String) {
+        context.keyScribeDataStore.edit { it[Keys.TINYASR_CUSTOM_URL] = url.trim() }
+    }
+
+    suspend fun setPreferAiLayoutOnScan(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.PREFER_AI_LAYOUT_ON_SCAN] = enabled }
     }
 }

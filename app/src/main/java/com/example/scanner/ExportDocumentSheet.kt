@@ -88,6 +88,12 @@ fun ExportDocumentSheet(
     var confirmPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var saveEncryptedLocally by remember { mutableStateOf(defaultEncryptLocally) }
+    val hasAnyStructuredLayout = remember(pages) {
+        pages.any { it.layoutAnalysis?.hasStructuredData == true }
+    }
+    var includeStructuredSummary by remember(hasAnyStructuredLayout) {
+        mutableStateOf(hasAnyStructuredLayout)
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val estBytes = remember(pages.size, selectedFormat, selectedCompression) {
@@ -121,6 +127,7 @@ fun ExportDocumentSheet(
             compression = selectedCompression,
             password = pw,
             saveEncryptedLocally = saveEncryptedLocally,
+            includeStructuredSummary = includeStructuredSummary,
         )
     }
 
@@ -352,6 +359,20 @@ fun ExportDocumentSheet(
                             checked = lockWithPassword,
                             onCheckedChange = { lockWithPassword = it },
                             modifier = Modifier.testTag("export_pdf_password_toggle"),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Append tables & charts summary page", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text("Adds vector tables & chart bars alongside the searchable OCR layer", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = includeStructuredSummary,
+                            onCheckedChange = { includeStructuredSummary = it },
+                            modifier = Modifier.testTag("export_pdf_structured_summary_toggle"),
                         )
                     }
                     AnimatedVisibility(visible = lockWithPassword) {

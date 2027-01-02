@@ -107,11 +107,16 @@ class SmartScannerActivity : ComponentActivity() {
             ?: ScanMode.OCR
 
         setContent {
-            KeyScribeTheme(darkTheme = true) {
-                SmartScannerHost(
-                    initialMode = initialMode,
-                    onExit = { finish() },
-                )
+            val settingsRepo = remember { SettingsRepository(this) }
+            val settings by settingsRepo.settingsFlow.collectAsState(initial = KeyboardSettings())
+            val localizedContext = com.example.data.rememberLocalizedContext(settings.appLanguage)
+            androidx.compose.runtime.CompositionLocalProvider(LocalContext provides localizedContext) {
+                KeyScribeTheme(darkTheme = true) {
+                    SmartScannerHost(
+                        initialMode = initialMode,
+                        onExit = { finish() },
+                    )
+                }
             }
         }
     }
@@ -290,6 +295,11 @@ private fun SmartScannerHost(
                         recognizedText = ocrText,
                         ocrLines = ocrLines,
                         ocrScriptUsed = ocrScript,
+                        layoutAnalysis = if (rerunOcr) {
+                            DocumentLayoutAnalyzer.analyzeOffline(ocrLines)
+                        } else {
+                            page.layoutAnalysis
+                        },
                     )
                 }
             }
@@ -338,10 +348,12 @@ private fun SmartScannerHost(
                     val ocr = DocumentOcrHelper.recognizeFromFile(context, processed, activeOcrPack)
                     val curIdx = pages.indexOfFirst { it.id == newPage.id }
                     if (curIdx >= 0) {
+                        val offlineLayout = DocumentLayoutAnalyzer.analyzeOffline(ocr.lines)
                         pages[curIdx] = pages[curIdx].copy(
                             recognizedText = ocr.fullText,
                             ocrLines = ocr.lines,
                             ocrScriptUsed = ocr.scriptUsed,
+                            layoutAnalysis = offlineLayout,
                         )
                     }
                     if (statusMessage == "Indexing OCR offline…") statusMessage = null
@@ -487,6 +499,41 @@ private fun SmartScannerHost(
                 throw e
             } catch (e: Exception) {
                 statusMessage = e.localizedMessage ?: "Text recognition failed."
+            } finally {
+                isBusy = false
+            }
+        }
+    }
+
+    fun analyzeCurrentPageLayoutAi() {
+        val idx = selectedPageIndex
+        val page = pages.getOrNull(idx) ?: return
+        if (!settings.onlineAiEnabled) {
+            statusMessage = "Turn on Online AI in Settings for chart/table AI layout mapping (offline layout stays active)."
+            return
+        }
+        isBusy = true
+        statusMessage = "Mapping columns, tables & charts with AI…"
+        scope.launch {
+            try {
+                val bmp = decodeSampledBitmap(page.processedPath, maxSide = 1400)
+                if (bmp == null) {
+                    statusMessage = "Could not load page image for AI layout analysis."
+                    return@launch
+                }
+                val analysis = try {
+                    aiRepo.analyzeDocumentLayout(bmp, page.recognizedText)
+                } finally {
+                    if (!bmp.isRecycled) bmp.recycle()
+                }
+                if (idx in pages.indices) {
+                    pages[idx] = pages[idx].copy(layoutAnalysis = analysis)
+                }
+                statusMessage = "AI Layout ready: ${analysis.summaryNote}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                statusMessage = "AI Layout failed: ${e.localizedMessage ?: "Try again"}"
             } finally {
                 isBusy = false
             }
@@ -750,6 +797,7 @@ private fun SmartScannerHost(
                     },
                     onRunOcr = { runOcrAllPages(useHandwritingAi = false) },
                     onRunHandwriting = { runOcrAllPages(useHandwritingAi = true) },
+                    onAnalyzeLayoutAi = { analyzeCurrentPageLayoutAi() },
                     onExportPdf = { showExportSheet = true },
                     onSaveImage = { saveCurrentPageAsImage() },
                     onShareCurrent = {

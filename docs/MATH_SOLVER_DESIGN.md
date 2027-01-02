@@ -1,6 +1,6 @@
 # Math Solver Full — Technical Design & Implementation Record
 
-Status: Provider-neutral adapter contract is implemented; no CAS integration is enabled. Scanner OCR and barcode paths exist, but offline translation and math formula recognition remain planned.
+Status: Built-in pure-Kotlin deterministic engine (`OnDeviceMathEngine`) and specialized on-device math handwriting recognizer (`MathInkRecognizer`) are implemented behind `MathSolverProvider`/`MathSolverRouter` and wired into both the IME Math panel and AI Studio. Optional MaxMath/CAS providers and offline translation remain planned.
 Branch: feature/math-solver-full-balanced
 Base: audit/keyscribe-remediation
 Product scope: Full mathematics coverage; Balanced APK footprint.

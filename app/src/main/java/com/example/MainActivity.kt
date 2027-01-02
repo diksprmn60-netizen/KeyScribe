@@ -42,6 +42,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -154,17 +155,28 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            KeyScribeTheme(darkTheme = darkTheme, themePreset = settings.themePreset) {
-                KeyScribeAppShell(
-                    settings = settings,
-                    settingsRepository = settingsRepository,
-                    historyRepository = historyRepository,
-                    clipboardVault = clipboardVault,
-                    expressionRepository = expressionRepository,
-                    shortcutsRepository = shortcutsRepository,
-                    predictionEngine = predictionEngine,
-                    updateCenter = updateCenter,
-                )
+            val localizedContext = com.example.data.rememberLocalizedContext(settings.appLanguage)
+            LaunchedEffect(settings.appLanguage) {
+                com.example.data.applySystemAppLocale(this@MainActivity, settings.appLanguage)
+            }
+
+            CompositionLocalProvider(LocalContext provides localizedContext) {
+                KeyScribeTheme(
+                    darkTheme = darkTheme,
+                    themePreset = settings.themePreset,
+                    customTheme = settings.customTheme,
+                ) {
+                    KeyScribeAppShell(
+                        settings = settings,
+                        settingsRepository = settingsRepository,
+                        historyRepository = historyRepository,
+                        clipboardVault = clipboardVault,
+                        expressionRepository = expressionRepository,
+                        shortcutsRepository = shortcutsRepository,
+                        predictionEngine = predictionEngine,
+                        updateCenter = updateCenter,
+                    )
+                }
             }
         }
     }
@@ -363,16 +375,70 @@ private fun KeyScribeAppShell(
                                 onSelectVoiceLanguage = { tag ->
                                     scope.launch { settingsRepository.setActiveVoiceLanguage(tag) }
                                 },
+                                onSelectHandwritingLanguage = { tag ->
+                                    scope.launch {
+                                        settingsRepository.setHandwritingLanguage(
+                                            com.example.data.shortLanguageCode(tag)
+                                        )
+                                    }
+                                },
                                 onOpenSettingsTab = { currentTab = AppTab.SETTINGS },
                                 requestedKeyboardMode = requestedKeyboardMode,
                                 onClearRequestedMode = { requestedKeyboardMode = null },
                                 pendingRichPaste = pendingRichPaste,
                                 onClearPendingRichPaste = { pendingRichPaste = null },
+                                editActions = com.example.ime.KeyboardLayoutEditActions(
+                                    onUpdateStripOrder = { order ->
+                                        scope.launch { settingsRepository.setStripOrder(order) }
+                                    },
+                                    onUpdateKeyHeightDp = { value ->
+                                        scope.launch { settingsRepository.setKeyHeightDp(value) }
+                                    },
+                                    onUpdateKeyboardWidthPercent = { value ->
+                                        scope.launch { settingsRepository.setKeyboardWidthPercent(value) }
+                                    },
+                                    onUpdateToolbarHeightDp = { value ->
+                                        scope.launch { settingsRepository.setToolbarHeightDp(value) }
+                                    },
+                                    onUpdateToolbarIconSizeDp = { value ->
+                                        scope.launch { settingsRepository.setToolbarIconSizeDp(value) }
+                                    },
+                                    onUpdatePredictionBarHeightDp = { value ->
+                                        scope.launch { settingsRepository.setPredictionBarHeightDp(value) }
+                                    },
+                                    onUpdateKeyIconSizeDp = { value ->
+                                        scope.launch { settingsRepository.setKeyIconSizeDp(value) }
+                                    },
+                                    onUpdateBottomExtraGapDp = { value ->
+                                        scope.launch { settingsRepository.setBottomExtraGapDp(value) }
+                                    },
+                                    onUpdateLandscapeBottomExtraGapDp = { value ->
+                                        scope.launch { settingsRepository.setLandscapeBottomExtraGapDp(value) }
+                                    },
+                                    onUpdateHorizontalOffsetDp = { value ->
+                                        scope.launch { settingsRepository.setKeyboardHorizontalOffsetDp(value) }
+                                    },
+                                    onUpdateVerticalOffsetDp = { value ->
+                                        scope.launch { settingsRepository.setKeyboardVerticalOffsetDp(value) }
+                                    },
+                                    onResetLayout = {
+                                        scope.launch { settingsRepository.resetKeypadSizeAndLayout() }
+                                    },
+                                ),
                                 modifier = Modifier.fillMaxSize(),
                             )
                             AppTab.STUDIO -> MathAndScanStudioScreen(
                                 historyRepository = historyRepository,
                                 onlineAiEnabled = settings.onlineAiEnabled,
+                                activeLanguages = settings.activeLanguages,
+                                handwritingLanguageTag = settings.handwritingLanguageTag,
+                                onSelectHandwritingLanguage = { tag ->
+                                    scope.launch {
+                                        settingsRepository.setHandwritingLanguage(
+                                            com.example.data.shortLanguageCode(tag)
+                                        )
+                                    }
+                                },
                                 onEnableOnlineAi = {
                                     scope.launch { settingsRepository.setOnlineAiEnabled(true) }
                                 },

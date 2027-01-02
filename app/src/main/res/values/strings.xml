@@ -88,4 +88,21 @@
     <string name="auto_expand_title">Auto-expand shortcuts on Space</string>
     <string name="auto_expand_subtitle">Automatically replace short triggers like omg or addr with full phrases</string>
     <string name="shortcuts_reset_defaults">Restore starter shortcuts</string>
+
+    <string name="app_language_section_title">App &amp; Input Languages</string>
+    <string name="app_language_label">Interface Language</string>
+    <string name="app_language_hint">Switches live and adds the language to your typing, voice, handwriting &amp; math profile.</string>
+    <string name="active_languages_label">Active Languages (Multi-Language)</string>
+    <string name="active_languages_hint">Shared across prediction, autocorrect, handwriting, voice dictation &amp; math solver.</string>
+    <string name="autocorrect_highlight_title">Highlight best typo fix</string>
+    <string name="autocorrect_highlight_subtitle">Emphasize the strongest autocorrect suggestion above the keys</string>
+    <string name="autocorrect_auto_apply_title">Auto-apply fix on Space</string>
+    <string name="autocorrect_auto_apply_subtitle">Off by default for safe bilingual typing; includes 1-tap undo</string>
+    <string name="tinyasr_section_title">Offline Voice Packs (TinyASR)</string>
+    <string name="tinyasr_policy_note">Downloads SHA-256 verified model weight packs only (never external executable code). Live dictation automatically falls back to Android On-Device Speech.</string>
+    <string name="scan_menu_title">Quick Scan Menu</string>
+    <string name="scan_menu_pdf">Document to PDF</string>
+    <string name="scan_menu_photo">Take Photo</string>
+    <string name="scan_menu_qr">Scan QR</string>
+    <string name="scan_menu_barcode">Barcode</string>
 </resources>

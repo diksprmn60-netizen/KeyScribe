@@ -1,6 +1,8 @@
 package com.example.ime
 
 import android.content.res.Configuration
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,7 +51,9 @@ import com.example.text.TextShortcut
 import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.LocalKeyboardPalette
+import com.example.ui.theme.LocalKeyboardVisualStyle
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.keyCapGlow
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -473,15 +477,24 @@ private fun T9DigitKey(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
+    val visualStyle = LocalKeyboardVisualStyle.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val bg = when {
-        pressed -> palette.keyPressed
-        highlighted -> palette.accent.copy(alpha = 0.22f)
-        isSpecial -> palette.keySpecial
-        else -> palette.keyNormal
-    }
-    val borderColor = if (highlighted) palette.accent else palette.border.copy(alpha = 0.55f)
+    val bg by animateColorAsState(
+        targetValue = when {
+            pressed -> palette.keyPressed
+            highlighted -> palette.accent.copy(alpha = 0.22f)
+            isSpecial -> palette.keySpecial
+            else -> palette.keyNormal
+        },
+        animationSpec = tween(durationMillis = if (pressed) 45 else 140),
+        label = "t9KeyBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (highlighted) palette.accent else palette.border.copy(alpha = 0.55f),
+        animationSpec = tween(durationMillis = 160),
+        label = "t9KeyBorder",
+    )
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -489,6 +502,12 @@ private fun T9DigitKey(
                 scaleX = s
                 scaleY = s
             }
+            .keyCapGlow(
+                style = visualStyle,
+                cornerRadius = cornerRadius,
+                pressed = pressed,
+                isAccentKey = highlighted,
+            )
             .clip(RoundedCornerShape(cornerRadius))
             .background(bg)
             .border(if (highlighted) 1.5.dp else 0.75.dp, borderColor, RoundedCornerShape(cornerRadius))
@@ -501,8 +520,9 @@ private fun T9DigitKey(
         ) {
             Text(
                 text = primary,
-                fontFamily = DisplayFontFamily,
+                fontFamily = if (visualStyle.isCustomActive) visualStyle.fontFamily else DisplayFontFamily,
                 fontSize = primaryFontSize,
+                letterSpacing = visualStyle.letterSpacingSp.sp,
                 fontWeight = fontWeight,
                 color = if (highlighted) palette.accent else palette.keyText,
                 lineHeight = (primaryFontSize.value + 1f).sp,

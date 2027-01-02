@@ -107,6 +107,36 @@ class HandwritingRecognizer {
             .take(5)
     }
 
+    suspend fun isModelDownloaded(languageTag: String = "id"): Boolean {
+        if (currentModelTag == languageTag && recognizer != null) return true
+        return try {
+            val identifier = DigitalInkRecognitionModelIdentifier.fromLanguageTag(languageTag)
+                ?: return false
+            val model = DigitalInkRecognitionModel.builder(identifier).build()
+            modelManager.isModelDownloaded(model).awaitTask()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun recognizeIfDownloaded(
+        strokes: List<InkStrokeData>,
+        canvasWidth: Float,
+        canvasHeight: Float,
+        languageTag: String = "id",
+        preContext: String = "",
+    ): List<String> {
+        if (strokes.isEmpty()) return emptyList()
+        if (!isModelDownloaded(languageTag)) return emptyList()
+        return recognizeStrokes(
+            strokes = strokes,
+            canvasWidth = canvasWidth,
+            canvasHeight = canvasHeight,
+            languageTag = languageTag,
+            preContext = preContext,
+        )
+    }
+
     fun close() {
         recognizer?.close()
         recognizer = null

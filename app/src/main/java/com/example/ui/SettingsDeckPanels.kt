@@ -152,6 +152,11 @@ internal fun SetupAndPrivacyDeckPanel(
             )
         }
 
+        AppLanguageSelectorCard(
+            settings = settings,
+            settingsRepository = settingsRepository,
+        )
+
         SectionCard(title = "Privacy & Security", icon = Icons.Filled.Lock) {
             ToggleRow(
                 title = "Incognito mode",
@@ -178,6 +183,11 @@ internal fun TypingAndAiDeckPanel(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        MultiLanguageAndAutocorrectSection(
+            settings = settings,
+            settingsRepository = settingsRepository,
+        )
+
         TextShortcutsSettingsSection(
             settings = settings,
             settingsRepository = settingsRepository,
@@ -287,6 +297,12 @@ internal fun TypingAndAiDeckPanel(
                 subtitle = "Stores an AES-256-GCM encrypted copy in KeyScribe Vault when exporting",
                 checked = settings.encryptScansOnDevice,
                 onCheckedChange = { scope.launch { settingsRepository.setEncryptScansOnDevice(it) } },
+            )
+            ToggleRow(
+                title = "Prefer AI Layout Analysis on Scan",
+                subtitle = "Uses optional Firebase AI Logic to preserve multi-column layout, tables & charts when Online AI is enabled",
+                checked = settings.preferAiLayoutOnScan,
+                onCheckedChange = { scope.launch { settingsRepository.setPreferAiLayoutOnScan(it) } },
             )
         }
     }
@@ -616,6 +632,11 @@ internal fun VoiceAndMiniDeckPanel(
                 Text(tinyAsrInfo.buildNote, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
         }
+
+        TinyAsrPacksSection(
+            settings = settings,
+            settingsRepository = settingsRepository,
+        )
 
         SectionCard(title = "Voice Recognition Languages", icon = Icons.Filled.Language) {
             Text(

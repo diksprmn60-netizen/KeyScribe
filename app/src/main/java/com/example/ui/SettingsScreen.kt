@@ -6,9 +6,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -121,11 +124,12 @@ fun SettingsScreen(
     }
 
     var activeDeckName by rememberSaveable { mutableStateOf<String?>(null) }
+    var showThemeBuilder by rememberSaveable { mutableStateOf(false) }
     val activeDeck = remember(activeDeckName) {
         activeDeckName?.let { name -> SettingsDeck.entries.find { it.name == name } }
     }
 
-    BackHandler(enabled = activeDeck != null) {
+    BackHandler(enabled = activeDeck != null && !showThemeBuilder) {
         activeDeckName = null
     }
 
@@ -171,13 +175,20 @@ fun SettingsScreen(
     val readyCount = listOf(isImeEnabled, isImeSelected, hasMicPermission).count { it }
 
     fun deckSummary(deck: SettingsDeck): String = when (deck) {
-        SettingsDeck.SETUP -> if (readyCount == 3) "3/3 ready" else "${3 - readyCount} step left"
+        SettingsDeck.SETUP -> if (readyCount == 3) "3/3 ready · ${settings.appLanguage.shortBadge}" else "${3 - readyCount} step left · ${settings.appLanguage.shortBadge}"
         SettingsDeck.STYLE -> "${settings.stylePreset.label} · ${settings.keyHeightDp}dp"
-        SettingsDeck.THEME -> "${settings.themePreset.label} · ${settings.keyboardWidthMode.label}"
-        SettingsDeck.TYPING -> if (settings.showPredictionBar) {
-            if (settings.onlineAiEnabled) "Pred + AI ON" else "Pred ON · Offline"
+        SettingsDeck.THEME -> if (settings.customTheme.enabled) {
+            "Custom: ${settings.customTheme.name}"
         } else {
-            if (settings.onlineAiEnabled) "AI ON" else "Minimal"
+            "${settings.themePreset.label} · ${settings.keyboardWidthMode.label}"
+        }
+        SettingsDeck.TYPING -> {
+            val langCount = settings.activeLanguages.size
+            if (settings.showPredictionBar) {
+                if (settings.onlineAiEnabled) "$langCount langs · AI ON" else "$langCount langs · Offline"
+            } else {
+                if (settings.onlineAiEnabled) "AI ON" else "Minimal"
+            }
         }
         SettingsDeck.HAPTICS -> if (settings.hapticsEnabled) "On · ${settings.hapticPreset.label}" else "Off"
         SettingsDeck.TOOLBAR -> "${settings.visibleToolbarModes.size} tools · 40 packs"
@@ -185,7 +196,31 @@ fun SettingsScreen(
         SettingsDeck.STORAGE -> "${settings.totalVaultLimitMb} MB · ${if (settings.autoCheckUpdates) "Auto" else "Manual"}"
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    AnimatedContent(
+        targetState = showThemeBuilder,
+        transitionSpec = {
+            if (targetState) {
+                (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 18 }) togetherWith
+                    fadeOut(tween(150))
+            } else {
+                fadeIn(tween(200, easing = FastOutSlowInEasing)) togetherWith
+                    (fadeOut(tween(180)) +
+                        slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 20 })
+            }
+        },
+        modifier = modifier.fillMaxSize(),
+        label = "themeBuilderTransition",
+    ) { inBuilder ->
+        if (inBuilder) {
+            ThemeBuilderScreen(
+                settings = settings,
+                settingsRepository = settingsRepository,
+                onBack = { showThemeBuilder = false },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val deckColumnCount = if (maxWidth >= 900.dp) 3 else 2
         AnimatedContent(
             targetState = activeDeck,
@@ -211,7 +246,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Settings",
+                            text = androidx.compose.ui.res.stringResource(com.example.R.string.nav_settings),
                             fontFamily = DisplayFontFamily,
                             fontSize = 26.sp,
                             fontWeight = FontWeight.Bold,
@@ -400,6 +435,7 @@ fun SettingsScreen(
                         SettingsDeck.THEME -> KeypadAppearanceSettingsSection(
                             settings = settings,
                             settingsRepository = settingsRepository,
+                            onOpenThemeBuilder = { showThemeBuilder = true },
                         )
                         SettingsDeck.TYPING -> TypingAndAiDeckPanel(
                             settings = settings,
@@ -488,6 +524,8 @@ fun SettingsScreen(
             }
         }
     }
+    }
+        }
     }
 
     if (showPacksDialog && expressionRepository != null) {

@@ -48,11 +48,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,32 +71,40 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.DocCleanupMode
 import com.example.ai.DocumentOcrHelper
+import com.example.ai.HandwritingRecognizer
 import com.example.ai.InkPoint
 import com.example.ai.InkStrokeData
 import com.example.ai.KeyScribeAiRepository
-import com.example.ai.UserApiKeyStore
 import com.example.ai.MathSolutionResult
+import com.example.ai.UserApiKeyStore
 import com.example.ai.buildPreviewPath
 import com.example.ai.decodeSampledBitmap
-import com.example.ai.renderStrokesToBitmap
 import com.example.data.HistoryRepository
 import com.example.data.HistoryType
 import com.example.data.ImeBridgeEvent
 import com.example.data.ImeEventBus
 import com.example.data.MiniWindowTool
+import com.example.math.MathSolveRequest
+import com.example.math.MathSolverException
+import com.example.math.MessyMathEvalResult
+import com.example.math.MessyMathSolverViewModel
+import com.example.math.MessyMathUiState
+import com.example.math.OnDeviceMathEngine
 import com.example.scanner.ScanMode
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.LocalKeyboardPalette
 import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 
 private enum class StudioTab(val label: String) {
@@ -105,6 +116,9 @@ private enum class StudioTab(val label: String) {
 fun MathAndScanStudioScreen(
     historyRepository: HistoryRepository,
     onlineAiEnabled: Boolean,
+    activeLanguages: Set<String> = setOf("en-US", "id-ID"),
+    handwritingLanguageTag: String = "en",
+    onSelectHandwritingLanguage: (String) -> Unit = {},
     onEnableOnlineAi: () -> Unit,
     onRequestDocumentScan: () -> Unit,
     onRequestSmartScan: (ScanMode) -> Unit = { onRequestDocumentScan() },
@@ -125,12 +139,27 @@ fun MathAndScanStudioScreen(
 
     var activeTab by remember { mutableStateOf(StudioTab.MATH_SOLVER) }
 
-    // Math state
+    // Math state (hybrid ML Kit Digital Ink + On-Device CAS + Firebase AI Logic)
+    val messyMathViewModel: MessyMathSolverViewModel = viewModel()
+    val messyState by messyMathViewModel.uiState.collectAsStateWithLifecycle()
     val strokes = remember { mutableStateListOf<InkStrokeData>() }
     val activePoints = remember { mutableStateListOf<InkPoint>() }
+    var canvasWidth by remember { mutableFloatStateOf(400f) }
+    var canvasHeight by remember { mutableFloatStateOf(250f) }
+    val handwritingRecognizer = remember { HandwritingRecognizer() }
+    val mathRouter = remember { OnDeviceMathEngine.createDefaultRouter(timeoutMs = 3_000L) }
+    DisposableEffect(handwritingRecognizer) {
+        onDispose { handwritingRecognizer.close() }
+    }
+    var exprInput by remember { mutableStateOf("") }
+    var inkCandidates by remember { mutableStateOf<List<String>>(emptyList()) }
+    var recogHint by remember { mutableStateOf("") }
     var isSolving by remember { mutableStateOf(false) }
     var mathResult by remember { mutableStateOf<MathSolutionResult?>(null) }
+    var lastMessyEval by remember { mutableStateOf<MessyMathEvalResult?>(null) }
     var mathError by remember { mutableStateOf<String?>(null) }
+    var autoEvaluateWithAi by remember { mutableStateOf(true) }
+    var pendingAiSolveAfterEnable by remember { mutableStateOf(false) }
 
     // Scan state
     val scannedFullText by ImeEventBus.lastScannedFullText.collectAsState()
@@ -139,87 +168,198 @@ fun MathAndScanStudioScreen(
     var isCleaningDoc by remember { mutableStateOf(false) }
     var docError by remember { mutableStateOf<String?>(null) }
 
+    suspend fun solveTextOnDevice(rawExpr: String, saveHistory: Boolean = true) {
+        val cleaned = rawExpr.trim()
+        if (cleaned.isEmpty()) {
+            mathResult = null
+            mathError = null
+            return
+        }
+        val activeLangCode = com.example.data.shortLanguageCode(handwritingLanguageTag)
+        val normalized = com.example.data.normalizeDecimalForMath(cleaned, activeLangCode)
+        isSolving = true
+        mathError = null
+        try {
+            val op = OnDeviceMathEngine.detectOperation(normalized)
+            val res = mathRouter.solve(MathSolveRequest(operation = op, expression = normalized))
+            val notes = buildList {
+                if (normalized != cleaned) add("Decimal normalized (${activeLangCode.uppercase()}): $normalized")
+                addAll(res.warnings)
+            }
+            val uiRes = MathSolutionResult(
+                recognizedEquation = cleaned,
+                finalAnswer = res.plainText,
+                latex = res.latex.orEmpty(),
+                subject = "${OnDeviceMathEngine.operationLabel(op)} · ${if (res.isExact) "Exact" else "Approx"}",
+                steps = res.steps,
+                handwritingNote = notes.joinToString(" · "),
+            )
+            mathResult = uiRes
+            ImeEventBus.updateMiniWindow {
+                it.copy(
+                    activeTool = MiniWindowTool.MATH,
+                    mathEquation = uiRes.recognizedEquation,
+                    mathAnswer = uiRes.finalAnswer,
+                    mathSteps = uiRes.steps,
+                    isBusy = false,
+                    statusMessage = "Solved (On-Device)",
+                )
+            }
+            if (saveHistory) {
+                historyRepository.save(
+                    type = HistoryType.MATH_SOLVE,
+                    title = uiRes.recognizedEquation,
+                    content = "${uiRes.recognizedEquation}  →  ${uiRes.finalAnswer}",
+                    secondaryText = uiRes.steps.mapIndexed { idx, s -> "${idx + 1}. $s" }.joinToString("\n"),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: MathSolverException) {
+            mathResult = null
+            mathError = e.message ?: "Could not solve expression offline."
+        } catch (e: Exception) {
+            mathResult = null
+            mathError = e.localizedMessage ?: "Invalid math expression."
+        } finally {
+            isSolving = false
+        }
+    }
+
+    fun handleMessyEvalSolved(res: MessyMathEvalResult, saveHistory: Boolean) {
+        lastMessyEval = res
+        val uiRes = res.toMathSolutionResult()
+        exprInput = uiRes.recognizedEquation
+        inkCandidates = res.inkCandidates
+        mathResult = uiRes
+        mathError = null
+        ImeEventBus.updateMiniWindow {
+            it.copy(
+                activeTool = MiniWindowTool.MATH,
+                mathEquation = uiRes.recognizedEquation,
+                mathAnswer = uiRes.finalAnswer,
+                mathSteps = uiRes.steps,
+                isBusy = false,
+                statusMessage = "Solved (${res.source.badge})",
+            )
+        }
+        if (saveHistory) {
+            scope.launch {
+                val stepsStr = uiRes.steps.mapIndexed { idx, s -> "${idx + 1}. $s" }.joinToString("\n")
+                historyRepository.save(
+                    type = HistoryType.MATH_SOLVE,
+                    title = uiRes.recognizedEquation,
+                    content = "${uiRes.recognizedEquation}  →  ${uiRes.finalAnswer}",
+                    secondaryText = stepsStr,
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(messyState) {
+        when (val state = messyState) {
+            is MessyMathUiState.EvaluatingWithAi -> {
+                if (state.inkCandidates.isNotEmpty()) {
+                    inkCandidates = state.inkCandidates
+                }
+                if (!state.previewEquation.isNullOrBlank()) {
+                    exprInput = state.previewEquation
+                }
+                mathError = null
+            }
+            is MessyMathUiState.Error -> {
+                if (state.inkCandidates.isNotEmpty()) {
+                    inkCandidates = state.inkCandidates
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    LaunchedEffect(strokes.size, onlineAiEnabled, autoEvaluateWithAi, handwritingLanguageTag) {
+        if (strokes.isEmpty()) {
+            inkCandidates = emptyList()
+            recogHint = ""
+            messyMathViewModel.clear()
+            return@LaunchedEffect
+        }
+        messyMathViewModel.onStrokesChanged(
+            strokes = strokes.toList(),
+            canvasWidth = canvasWidth,
+            canvasHeight = canvasHeight,
+            handwritingRecognizer = handwritingRecognizer,
+            aiRepository = aiRepository,
+            useFirebaseAi = onlineAiEnabled && autoEvaluateWithAi,
+            languageTag = com.example.data.shortLanguageCode(handwritingLanguageTag),
+            onResult = { res ->
+                handleMessyEvalSolved(res, saveHistory = onlineAiEnabled && autoEvaluateWithAi)
+            },
+        )
+    }
+
+    LaunchedEffect(onlineAiEnabled, pendingAiSolveAfterEnable) {
+        if (onlineAiEnabled && pendingAiSolveAfterEnable) {
+            pendingAiSolveAfterEnable = false
+            if (strokes.isNotEmpty()) {
+                messyMathViewModel.solveInkImmediately(
+                    strokes = strokes.toList(),
+                    canvasWidth = canvasWidth,
+                    canvasHeight = canvasHeight,
+                    handwritingRecognizer = handwritingRecognizer,
+                    aiRepository = aiRepository,
+                    useFirebaseAi = true,
+                    languageTag = com.example.data.shortLanguageCode(handwritingLanguageTag),
+                    hintText = exprInput.takeIf { it.isNotBlank() }.orEmpty(),
+                    onResult = { res -> handleMessyEvalSolved(res, saveHistory = true) },
+                )
+            }
+        }
+    }
+
+    fun triggerAiSolveInk() {
+        if (strokes.isEmpty()) return
+        if (!onlineAiEnabled) {
+            pendingAiSolveAfterEnable = true
+            onEnableOnlineAi()
+            return
+        }
+        mathError = null
+        messyMathViewModel.solveInkImmediately(
+            strokes = strokes.toList(),
+            canvasWidth = canvasWidth,
+            canvasHeight = canvasHeight,
+            handwritingRecognizer = handwritingRecognizer,
+            aiRepository = aiRepository,
+            useFirebaseAi = true,
+            languageTag = com.example.data.shortLanguageCode(handwritingLanguageTag),
+            hintText = exprInput.takeIf { it.isNotBlank() }.orEmpty(),
+            onResult = { res -> handleMessyEvalSolved(res, saveHistory = true) },
+        )
+    }
+
     fun solveBitmap(bitmap: android.graphics.Bitmap, recycleAfter: Boolean = true) {
         if (!onlineAiEnabled) {
             if (recycleAfter && !bitmap.isRecycled) bitmap.recycle()
-            mathError = "Online AI is currently OFF (Offline-First mode). Enable it above to solve handwritten math with Gemini."
+            mathError = "Enable Online AI to evaluate math photos with Firebase AI Logic."
             return
         }
-        isSolving = true
         mathError = null
         mathResult = null
-        scope.launch {
-            try {
-                val res = aiRepository.solveHandwrittenMath(bitmap)
-                mathResult = res
-                ImeEventBus.updateMiniWindow {
-                    it.copy(
-                        activeTool = MiniWindowTool.MATH,
-                        mathEquation = res.recognizedEquation,
-                        mathAnswer = res.finalAnswer,
-                        mathSteps = res.steps,
-                        isBusy = false,
-                        statusMessage = "Solved",
-                    )
-                }
-                val stepsStr = res.steps.mapIndexed { idx, s -> "${idx + 1}. $s" }.joinToString("\n")
-                historyRepository.save(
-                    type = HistoryType.MATH_SOLVE,
-                    title = res.recognizedEquation,
-                    content = "${res.recognizedEquation}  →  ${res.finalAnswer}",
-                    secondaryText = stepsStr,
-                )
-            } catch (e: TimeoutCancellationException) {
-                mathError = "Solving timed out. Please try again."
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                mathError = e.localizedMessage ?: "Failed to solve math image."
-            } finally {
-                if (recycleAfter && !bitmap.isRecycled) bitmap.recycle()
-                isSolving = false
-            }
-        }
+        lastMessyEval = null
+        messyMathViewModel.solvePhoto(
+            bitmap = bitmap,
+            aiRepository = aiRepository,
+            recycleAfter = recycleAfter,
+            onResult = { res -> handleMessyEvalSolved(res, saveHistory = true) },
+        )
     }
 
     LaunchedEffect(incomingMathText, onlineAiEnabled) {
         val text = incomingMathText?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         activeTab = StudioTab.MATH_SOLVER
-        if (!onlineAiEnabled) {
-            mathError = "Received \"$text\" from system text menu. Enable Online AI above to solve it."
-            onClearIncomingMathText()
-            return@LaunchedEffect
-        }
         onClearIncomingMathText()
-        isSolving = true
-        mathError = null
-        mathResult = null
-        try {
-            val res = aiRepository.solveMathFromText(text)
-            mathResult = res
-            ImeEventBus.updateMiniWindow {
-                it.copy(
-                    activeTool = MiniWindowTool.MATH,
-                    mathEquation = res.recognizedEquation,
-                    mathAnswer = res.finalAnswer,
-                    mathSteps = res.steps,
-                    isBusy = false,
-                    statusMessage = "Solved",
-                )
-            }
-            historyRepository.save(
-                type = HistoryType.MATH_SOLVE,
-                title = res.recognizedEquation,
-                content = "${res.recognizedEquation}  →  ${res.finalAnswer}",
-                secondaryText = res.steps.joinToString("\n"),
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            mathError = e.localizedMessage ?: "Could not solve selected text."
-        } finally {
-            isSolving = false
-        }
+        exprInput = text
+        solveTextOnDevice(text, saveHistory = true)
     }
 
     val mathPhotoPicker = rememberLauncherForActivityResult(
@@ -302,7 +442,7 @@ fun MathAndScanStudioScreen(
                         color = colors.onSurface,
                     )
                     Text(
-                        text = "ML Kit OCR runs offline. Enable optional Online AI for Gemini math solving & cleanup.",
+                        text = "On-device math solver & ML Kit OCR run offline. Enable optional Online AI for Gemini photo math & doc cleanup.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -361,6 +501,91 @@ fun MathAndScanStudioScreen(
         }
 
         if (activeTab == StudioTab.MATH_SOLVER) {
+            MessyMathPipelineBar(
+                onlineAiEnabled = onlineAiEnabled,
+                autoEvaluateWithAi = autoEvaluateWithAi,
+                onToggleAutoEvaluate = { autoEvaluateWithAi = !autoEvaluateWithAi },
+                onEnableOnlineAi = onEnableOnlineAi,
+            )
+
+            // Active multi-language pill selector for Handwriting & Decimal handling
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                activeLanguages
+                    .map { com.example.data.shortLanguageCode(it) }
+                    .distinct()
+                    .ifEmpty { listOf("en") }
+                    .forEach { code ->
+                        val selected = code == com.example.data.shortLanguageCode(handwritingLanguageTag)
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (selected) colors.secondary else colors.surfaceVariant)
+                                .border(
+                                    1.dp,
+                                    if (selected) colors.secondary else colors.outlineVariant,
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .clickable { onSelectHandwritingLanguage(code) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .testTag("studio_math_lang_$code"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = code.uppercase(),
+                                fontFamily = MonoFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) colors.onSecondary else colors.onSurface,
+                            )
+                        }
+                    }
+            }
+
+            OutlinedTextField(
+                value = exprInput,
+                onValueChange = { exprInput = it },
+                label = { Text("Expression or equation (on-device solver)") },
+                placeholder = { Text("e.g. 2x² + 5x - 3 = 0  or  d/dx(x^3 + 2x)") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("studio_math_expression_input"),
+            )
+
+            if (inkCandidates.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    inkCandidates.forEach { cand ->
+                        OutlinedButton(
+                            onClick = {
+                                exprInput = cand
+                                scope.launch { solveTextOnDevice(cand, saveHistory = false) }
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(cand, fontFamily = MonoFontFamily, fontSize = 12.sp)
+                        }
+                    }
+                }
+            } else if (recogHint.isNotBlank()) {
+                Text(
+                    text = recogHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+
             // Large Engineering Dot-Grid Math Pad
             Box(
                 modifier = Modifier
@@ -369,6 +594,10 @@ fun MathAndScanStudioScreen(
                     .clip(RoundedCornerShape(20.dp))
                     .background(palette.canvasBg)
                     .border(1.5.dp, colors.secondary.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                    .onSizeChanged {
+                        canvasWidth = it.width.toFloat().coerceAtLeast(100f)
+                        canvasHeight = it.height.toFloat().coerceAtLeast(100f)
+                    }
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) {
@@ -444,6 +673,10 @@ fun MathAndScanStudioScreen(
                 }
             }
 
+            val isMessyBusy = messyState is MessyMathUiState.RecognizingInk ||
+                messyState is MessyMathUiState.EvaluatingWithAi
+            val anySolving = isSolving || isMessyBusy
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -461,8 +694,13 @@ fun MathAndScanStudioScreen(
                     onClick = {
                         strokes.clear()
                         activePoints.clear()
+                        inkCandidates = emptyList()
+                        exprInput = ""
+                        recogHint = ""
                         mathResult = null
+                        lastMessyEval = null
                         mathError = null
+                        messyMathViewModel.clear()
                     },
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
@@ -486,17 +724,21 @@ fun MathAndScanStudioScreen(
                 }
                 Button(
                     onClick = {
-                        val bmp = renderStrokesToBitmap(strokes.toList())
-                        if (bmp != null) solveBitmap(bmp)
+                        if (strokes.isNotEmpty()) {
+                            triggerAiSolveInk()
+                        } else if (exprInput.isNotBlank()) {
+                            lastMessyEval = null
+                            scope.launch { solveTextOnDevice(exprInput, saveHistory = true) }
+                        }
                     },
-                    enabled = strokes.isNotEmpty() && !isSolving,
+                    enabled = (exprInput.isNotBlank() || strokes.isNotEmpty()) && !anySolving,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.secondary),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .testTag("studio_solve_math_button"),
                 ) {
-                    if (isSolving) {
+                    if (anySolving) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
@@ -506,9 +748,22 @@ fun MathAndScanStudioScreen(
                         Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text(if (isSolving) "Solving..." else "Solve")
+                    Text(
+                        when {
+                            anySolving -> "Solving..."
+                            strokes.isNotEmpty() && onlineAiEnabled -> "AI Solve"
+                            strokes.isNotEmpty() -> "Enable & AI Solve"
+                            else -> "Solve"
+                        }
+                    )
                 }
             }
+
+            MessyMathLiveStatusBanner(
+                state = messyState,
+                canRetry = strokes.isNotEmpty(),
+                onRetry = { triggerAiSolveInk() },
+            )
 
             AnimatedVisibility(visible = mathError != null) {
                 Text(
@@ -554,6 +809,10 @@ fun MathAndScanStudioScreen(
                                     color = colors.onSurfaceVariant,
                                 )
                             }
+                        }
+
+                        if (lastMessyEval != null) {
+                            MessyMathMetadataRow(eval = lastMessyEval!!)
                         }
 
                         Text(
@@ -622,6 +881,59 @@ fun MathAndScanStudioScreen(
                 }
             }
         } else {
+            // Quick Scan Menu (Document to PDF, Take Photo, QR Code, Barcode)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(com.example.R.string.scan_menu_title),
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onBackground,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    QuickScanTile(
+                        label = androidx.compose.ui.res.stringResource(com.example.R.string.scan_menu_pdf),
+                        icon = Icons.Filled.PictureAsPdf,
+                        tint = colors.primary,
+                        testTag = "scan_menu_pdf",
+                        onClick = { onRequestSmartScan(ScanMode.PDF) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickScanTile(
+                        label = androidx.compose.ui.res.stringResource(com.example.R.string.scan_menu_photo),
+                        icon = Icons.Filled.Image,
+                        tint = colors.tertiary,
+                        testTag = "scan_menu_photo",
+                        onClick = { onRequestSmartScan(ScanMode.IMAGE) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    QuickScanTile(
+                        label = androidx.compose.ui.res.stringResource(com.example.R.string.scan_menu_qr),
+                        icon = Icons.Filled.QrCodeScanner,
+                        tint = colors.secondary,
+                        testTag = "scan_menu_qr",
+                        onClick = { onRequestSmartScan(ScanMode.BARCODE) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickScanTile(
+                        label = androidx.compose.ui.res.stringResource(com.example.R.string.scan_menu_barcode),
+                        icon = Icons.Filled.DocumentScanner,
+                        tint = colors.primary,
+                        testTag = "scan_menu_barcode",
+                        onClick = { onRequestSmartScan(ScanMode.BARCODE) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
             // Document Scanner & AI Cleanup Studio
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -861,3 +1173,47 @@ private fun copyText(context: Context, value: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("KeyScribe", value))
 }
+
+@Composable
+private fun QuickScanTile(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: androidx.compose.ui.graphics.Color,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .heightIn(min = 58.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.outlineVariant, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(tint.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
+        }
+        Text(
+            text = label,
+            fontFamily = DisplayFontFamily,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onSurface,
+            maxLines = 2,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+

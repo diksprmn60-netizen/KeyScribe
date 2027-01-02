@@ -94,6 +94,7 @@ fun PageReviewPane(
     onMovePage: (Int, Int) -> Unit,
     onRunOcr: () -> Unit,
     onRunHandwriting: () -> Unit,
+    onAnalyzeLayoutAi: () -> Unit = {},
     onExportPdf: () -> Unit,
     onSaveImage: () -> Unit,
     onShareCurrent: () -> Unit,
@@ -101,6 +102,7 @@ fun PageReviewPane(
     modifier: Modifier = Modifier,
 ) {
     val page = pages.getOrNull(selectedIndex) ?: pages.firstOrNull()
+    var showTextOverlay by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -157,6 +159,51 @@ fun PageReviewPane(
                         .fillMaxSize()
                         .padding(8.dp),
                 )
+                if (showTextOverlay && page.ocrLines.isNotEmpty()) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(8.dp)
+                            .testTag("review_text_overlay_canvas"),
+                    ) {
+                        page.ocrLines.forEach { line ->
+                            val x = line.left.coerceIn(0f, 1f) * size.width
+                            val y = line.top.coerceIn(0f, 1f) * size.height
+                            val w = ((line.right - line.left).coerceAtLeast(0.01f)) * size.width
+                            val h = ((line.bottom - line.top).coerceAtLeast(0.01f)) * size.height
+                            drawRect(
+                                color = Color(0x4438BDF8),
+                                topLeft = Offset(x, y),
+                                size = androidx.compose.ui.geometry.Size(w, h),
+                            )
+                            drawRect(
+                                color = Color(0xFF38BDF8),
+                                topLeft = Offset(x, y),
+                                size = androidx.compose.ui.geometry.Size(w, h),
+                                style = Stroke(width = 1.5.dp.toPx()),
+                            )
+                        }
+                    }
+                }
+                val layout = page.layoutAnalysis
+                if (layout != null && (layout.hasStructuredData || layout.columnCount > 1)) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xCC0F172A))
+                            .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = "${layout.source.badge} · ${layout.summaryNote.ifBlank { "${layout.tables.size} tbl · ${layout.charts.size} chart" }}",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            color = Color(0xFF7DD3FC),
+                        )
+                    }
+                }
             }
             if (isBusy) {
                 Box(
@@ -199,7 +246,15 @@ fun PageReviewPane(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ReviewActionChip("Crop", Icons.Filled.Crop, !isBusy, onEditCurrent)
-            ReviewActionChip("Eraser", Icons.Filled.AutoFixHigh, !isBusy, onOpenMagicEraser, highlight = true)
+            ReviewActionChip(
+                label = if (showTextOverlay) "Hide Text" else "Text Layer",
+                icon = Icons.Filled.DocumentScanner,
+                enabled = !isBusy && (page?.ocrLines?.isNotEmpty() == true),
+                onClick = { showTextOverlay = !showTextOverlay },
+                highlight = showTextOverlay,
+            )
+            ReviewActionChip("Layout AI", Icons.Filled.AutoFixHigh, !isBusy && page != null, onAnalyzeLayoutAi, highlight = true)
+            ReviewActionChip("Eraser", Icons.Filled.AutoFixHigh, !isBusy, onOpenMagicEraser)
             ReviewActionChip("Sign/Mark", Icons.Filled.Edit, !isBusy, onOpenMarkupSign, highlight = true)
             ReviewActionChip("AI Packs", Icons.Filled.OfflineBolt, !isBusy, onOpenOfflineModels)
             ReviewActionChip("Retake", Icons.Filled.Refresh, !isBusy, onRetakeCurrent)

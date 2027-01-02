@@ -74,5 +74,6 @@ interface InputController {
     fun openSettingsApp() = Unit
     fun toggleFloatingOverlay() = Unit
     fun onSelectVoiceLanguage(tag: String) = Unit
+    fun onSelectHandwritingLanguage(tag: String) = Unit
     fun onSurfaceModeChanged(mode: KeyboardSurfaceMode) = Unit
 }

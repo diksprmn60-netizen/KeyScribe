@@ -1,0 +1,108 @@
+<resources>
+    <string name="app_name">KeyScribe</string>
+    <string name="ime_service_name">Keyboard AI KeyScribe</string>
+    <string name="ime_subtype_en_us">English (US)</string>
+    <string name="ime_subtype_en_gb">English (UK)</string>
+    <string name="ime_subtype_id_id">Bahasa Indonesia</string>
+    <string name="ime_subtype_es_es">Español</string>
+
+    <string name="nav_playground">Keyboard</string>
+    <string name="nav_studio">Matematika &amp; Pindai</string>
+    <string name="nav_history">Brankas</string>
+    <string name="nav_settings">Pengaturan</string>
+    <string name="nav_guide">Panduan</string>
+
+    <string name="status_ime_enabled">Keyboard Sistem Siap</string>
+    <string name="status_ime_disabled">Aktifkan di Pengaturan</string>
+    <string name="status_ime_selected">Keyboard Aktif</string>
+    <string name="action_enable_ime">Aktifkan KeyScribe</string>
+    <string name="action_switch_ime">Pilih Keyboard</string>
+    <string name="action_grant_mic">Izinkan Mikrofon</string>
+    <string name="action_insert">Sisipkan</string>
+    <string name="action_copy">Salin</string>
+    <string name="action_clear">Hapus</string>
+    <string name="action_undo">Urungkan</string>
+    <string name="action_solve_math">Selesaikan Soal</string>
+    <string name="action_scan_document">Pindai Dokumen</string>
+    <string name="action_capture_screen">Tangkap Layar</string>
+    <string name="action_pick_image">Pilih Foto</string>
+    <string name="action_ai_polish">Rapikan AI</string>
+    <string name="action_insert_equation">Sisip Pers.</string>
+    <string name="action_insert_answer">Sisip Hasil</string>
+    <string name="action_insert_steps">Sisip Langkah</string>
+    <string name="privacy_shield_password">Kolom sandi · AI, suara &amp; riwayat dijeda</string>
+    <string name="privacy_shield_incognito">Mode samaran · Riwayat &amp; belajar dijeda</string>
+    <string name="empty_history_title">Belum ada tangkapan</string>
+    <string name="empty_history_hint">Soal matematika, dokumen pindaian, tulisan tangan, dan catatan suara akan muncul di sini.</string>
+
+    <string name="qs_tile_capture_label">Tangkap KeyScribe</string>
+    <string name="share_save_to_vault">Simpan ke Brankas KeyScribe</string>
+    <string name="process_text_solve_math">Hitung dengan KeyScribe</string>
+    <string name="notif_channel_capture">Tangkapan Layar</string>
+    <string name="notif_channel_overlay">Jendela Mini Langsung</string>
+    <string name="notif_capture_title">Menangkap layar saat ini…</string>
+    <string name="notif_capture_text">Berhenti otomatis setelah satu bingkai tersimpan.</string>
+    <string name="notif_overlay_title">Jendela Mini KeyScribe aktif</string>
+    <string name="notif_overlay_text">Ketuk untuk kembali atau tutup dari tombol mengambang.</string>
+
+    <string name="scanner_title">Pemindai Cerdas</string>
+    <string name="scanner_mode_ocr">OCR</string>
+    <string name="scanner_mode_handwriting">Tulisan Tangan</string>
+    <string name="scanner_mode_barcode">QR / Barcode</string>
+    <string name="scanner_mode_pdf">PDF</string>
+    <string name="scanner_mode_image">Gambar</string>
+    <string name="scanner_camera_permission_title">Izin Kamera Diperlukan</string>
+    <string name="scanner_camera_permission_desc">Izinkan kamera untuk deteksi tepi otomatis, fokus otomatis, dan memindai teks, tulisan tangan, QR, serta barcode secara luring.</string>
+
+    <string name="haptics_section_title">Getaran &amp; Haptik</string>
+    <string name="haptics_master_title">Umpan balik haptik</string>
+    <string name="haptics_master_subtitle">Atur rasa getaran untuk tiap kategori tombol, trackpad &amp; ekspresi</string>
+    <string name="haptics_respect_system_title">Ikuti haptik sistem &amp; mode senyap</string>
+    <string name="haptics_respect_system_subtitle">Jeda getaran saat haptik sentuh mati atau dering Senyap</string>
+    <string name="haptics_no_vibrator_note">Motor getar tidak terdeteksi di perangkat ini; preferensi tetap disimpan.</string>
+    <string name="haptics_system_muted_note">Haptik sentuh sistem mati atau mode Senyap aktif — pratinjau dijeda.</string>
+    <string name="haptics_test_strip_label">Uji rasa tombol</string>
+    <string name="haptics_reset_defaults">Kembalikan ke awal</string>
+
+    <string name="keypad_section_title">Tema, Lebar &amp; Penyesuaian</string>
+    <string name="keypad_theme_label">Preset Tema</string>
+    <string name="keypad_width_mode_label">Lebar &amp; Mode Satu Tangan</string>
+    <string name="keypad_landscape_auto_title">Sesuaikan otomatis lanskap &amp; ukuran layar</string>
+    <string name="keypad_landscape_auto_subtitle">Tinggi ringkas dan terbagi otomatis di layar lanskap lebar</string>
+    <string name="keypad_reset_layout">Atur ulang tata letak</string>
+
+    <string name="layout_tweaks_section_title">Tata Letak, Gaya &amp; Ukuran</string>
+    <string name="layout_style_presets_label">Preset Gaya</string>
+    <string name="layout_mode_label">Tata Letak Keyboard</string>
+    <string name="layout_toolbar_sizing_label">Ukuran Bilah Alat &amp; Saran</string>
+    <string name="layout_button_sizing_label">Ukuran Tombol</string>
+    <string name="layout_show_number_row_title">Tampilkan baris angka</string>
+    <string name="layout_show_number_row_subtitle">Sematkan 1–0 di atas baris huruf pertama</string>
+    <string name="layout_bold_keys_title">Huruf tombol tebal</string>
+    <string name="layout_bold_keys_subtitle">Kontras label lebih tinggi di semua tombol</string>
+    <string name="layout_reset_tweaks">Atur ulang ukuran</string>
+
+    <string name="shortcuts_section_title">Prediksi Teks, Koreksi &amp; Pintasan</string>
+    <string name="prediction_bar_title">Bilah prediksi &amp; koreksi otomatis</string>
+    <string name="prediction_bar_subtitle">Saran kata, koreksi salah ketik &amp; pintasan multi-bahasa</string>
+    <string name="auto_expand_title">Perluas pintasan otomatis dengan Spasi</string>
+    <string name="auto_expand_subtitle">Ganti otomatis singkatan seperti omg atau addr menjadi frasa penuh</string>
+    <string name="shortcuts_reset_defaults">Pulihkan pintasan awal</string>
+
+    <string name="app_language_section_title">Bahasa Aplikasi &amp; Masukan</string>
+    <string name="app_language_label">Bahasa Antarmuka</string>
+    <string name="app_language_hint">Berubah langsung dan menambahkan bahasa ke profil mengetik, suara, tulisan tangan &amp; matematika.</string>
+    <string name="active_languages_label">Bahasa Aktif (Multi-Bahasa)</string>
+    <string name="active_languages_hint">Dipakai bersama oleh prediksi, koreksi, tulisan tangan, dikte suara &amp; kalkulator matematika.</string>
+    <string name="autocorrect_highlight_title">Sorot perbaikan terbaik</string>
+    <string name="autocorrect_highlight_subtitle">Tampilkan saran perbaikan salah ketik di bilah atas keyboard</string>
+    <string name="autocorrect_auto_apply_title">Terapkan koreksi otomatis dengan Spasi</string>
+    <string name="autocorrect_auto_apply_subtitle">Nonaktif secara default agar aman untuk campuran bahasa; bisa diurungkan 1 ketuk</string>
+    <string name="tinyasr_section_title">Paket Suara Offline (TinyASR)</string>
+    <string name="tinyasr_policy_note">Hanya mengunduh bobot model data terverifikasi SHA-256 (tanpa kode biner eksternal). Dikte langsung memakai Android On-Device Speech sebagai cadangan aman.</string>
+    <string name="scan_menu_title">Menu Pindai Cepat</string>
+    <string name="scan_menu_pdf">Dokumen ke PDF</string>
+    <string name="scan_menu_photo">Ambil Foto</string>
+    <string name="scan_menu_qr">Pindai QR</string>
+    <string name="scan_menu_barcode">Barcode</string>
+</resources>

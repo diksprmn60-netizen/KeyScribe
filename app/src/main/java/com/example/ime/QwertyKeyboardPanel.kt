@@ -64,11 +64,14 @@ import com.example.data.KeyboardLayoutMode
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardStylePreset
 import com.example.data.KeyboardWidthMode
+import com.example.text.TextPredictionEngine
 import com.example.text.TextShortcut
 import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.LocalKeyboardPalette
+import com.example.ui.theme.LocalKeyboardVisualStyle
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.keyCapGlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -95,11 +98,14 @@ fun QwertyKeyboardPanel(
     settings: KeyboardSettings,
     sessionInfo: InputSessionInfo,
     shortcuts: List<TextShortcut> = emptyList(),
+    learnedWords: Map<String, Int> = emptyMap(),
     onWordCommitted: (String) -> Unit = {},
+    onAutoCorrected: (original: String, corrected: String) -> Unit = { _, _ -> },
     onShortcutExpanded: (String, String) -> Unit = { _, _ -> },
     onStylusDetected: () -> Unit,
     onOpenTrackpad: () -> Unit,
     onOpenEmoji: (() -> Unit)? = null,
+    onEnterEditMode: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (settings.stylePreset == KeyboardStylePreset.T9) {
@@ -118,6 +124,7 @@ fun QwertyKeyboardPanel(
     val haptics = rememberKeyboardHapticController()
     val latestSettings by rememberUpdatedState(settings)
     val latestShortcuts by rememberUpdatedState(shortcuts)
+    val latestLearnedWords by rememberUpdatedState(learnedWords)
     var shiftState by remember { mutableStateOf(ShiftState.ONCE) }
     var keyPage by remember { mutableStateOf(KeyPage.LETTERS) }
     var scrubHint by remember { mutableStateOf(false) }
@@ -162,6 +169,23 @@ fun QwertyKeyboardPanel(
             if (match != null) {
                 controller.replaceWordBeforeCursor(activeWord.length, "${match.expansion} ")
                 onShortcutExpanded(match.trigger, match.expansion)
+                if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
+                return
+            }
+        }
+        val canAutoCorrect = latestSettings.autocorrectEnabled &&
+            latestSettings.autoApplyAutocorrectOnSpace &&
+            !sessionInfo.isPasswordField &&
+            !sessionInfo.isIncognitoField
+        if (canAutoCorrect && activeWord.length >= 3) {
+            val fix = TextPredictionEngine.bestAutoCorrect(
+                currentWord = activeWord,
+                activeLanguages = latestSettings.activeLanguages,
+                learnedWords = latestLearnedWords,
+            )
+            if (fix != null && fix.text != activeWord) {
+                controller.replaceWordBeforeCursor(activeWord.length, "${fix.text} ")
+                onAutoCorrected(activeWord, fix.text)
                 if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
                 return
             }
@@ -211,7 +235,7 @@ fun QwertyKeyboardPanel(
                     }
                 }
             }
-            .padding(horizontal = 4.dp, vertical = 3.dp)
+            .padding(horizontal = 4.dp, vertical = if (isLandscape) 1.dp else 3.dp)
     ) {
         val availableWidth = maxWidth
         val isSplit = shouldUseSplitKeyboardLayout(
@@ -222,18 +246,19 @@ fun QwertyKeyboardPanel(
         )
         val keyboardMaxWidth = adaptiveKeyboardMaxWidthDp(availableWidth.value).dp
         val splitGapWidth = if (availableWidth >= 680.dp) 60.dp else 44.dp
-        val keyboardWidthFraction = settings.keyboardWidthPercent.coerceIn(80, 100) / 100f
+        val keyboardWidthFraction = settings.keyboardWidthPercent.coerceIn(70, 100) / 100f
         val keyHeight = when {
             settings.landscapeAutoAdjust && isLandscape ->
-                (settings.keyHeightDp * 0.78f).roundToInt().coerceIn(34, 48).dp
-            availableWidth >= 600.dp -> (settings.keyHeightDp + 4).coerceAtMost(76).dp
-            else -> settings.keyHeightDp.coerceIn(40, 72).dp
+                (settings.keyHeightDp * 0.78f).roundToInt().coerceIn(28, 60).dp
+            availableWidth >= 600.dp -> (settings.keyHeightDp + 4).coerceAtMost(84).dp
+            else -> settings.keyHeightDp.coerceIn(32, 80).dp
         }
         val numRowHeight = if (settings.landscapeAutoAdjust && isLandscape) {
-            (keyHeight.value * 0.74f).roundToInt().coerceIn(28, 34).dp
+            (keyHeight.value * 0.74f).roundToInt().coerceIn(26, 40).dp
         } else {
-            (keyHeight.value * 0.78f).roundToInt().coerceIn(32, 42).dp
+            (keyHeight.value * 0.78f).roundToInt().coerceIn(28, 46).dp
         }
+        val keyIconSize = settings.keyIconSizeDp.coerceIn(14, 28).dp
         val keyGap = settings.keyGapDp.coerceIn(2, 12).dp
         val rowGap = if (settings.landscapeAutoAdjust && isLandscape) {
             (settings.keyRowGapDp * 0.65f).roundToInt().coerceIn(2, 8).dp
@@ -343,7 +368,7 @@ fun QwertyKeyboardPanel(
                                 },
                                 contentDescription = "Shift",
                                 tint = if (shiftState == ShiftState.LOCKED) palette.accent else palette.keyText,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(keyIconSize),
                             )
                         } else {
                             Text(
@@ -375,6 +400,7 @@ fun QwertyKeyboardPanel(
 
                     BackspaceKeyCap(
                         cornerRadius = cornerRadius,
+                        iconSize = keyIconSize,
                         modifier = Modifier
                             .weight(1.4f)
                             .height(keyHeight)
@@ -432,7 +458,7 @@ fun QwertyKeyboardPanel(
                                 Icons.Filled.SentimentSatisfiedAlt,
                                 contentDescription = "Open emoji, stickers and emoticons",
                                 tint = palette.accent,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size((keyIconSize.value - 1f).coerceAtLeast(14f).dp),
                             )
                         }
                     }
@@ -474,9 +500,15 @@ fun QwertyKeyboardPanel(
                         fontSize = keyFontSize,
                         fontWeight = keyFontWeight,
                         onClick = { emitChar(".") },
+                        onLongPress = {
+                            tapHaptic(KeyHapticCategory.LONG_PRESS)
+                            onEnterEditMode()
+                        },
+                        showCornerCue = true,
                         modifier = Modifier
                             .weight(0.9f)
-                            .height(bottomRowHeight),
+                            .height(bottomRowHeight)
+                            .testTag("key_period"),
                         isSpecial = true,
                     )
 
@@ -498,7 +530,7 @@ fun QwertyKeyboardPanel(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardReturn,
                                 contentDescription = "Enter",
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(keyIconSize),
                             )
                         } else {
                             Text(
@@ -642,13 +674,20 @@ private fun KeyCap(
     fontWeight: FontWeight = FontWeight.Medium,
     isSpecial: Boolean = false,
     isMono: Boolean = false,
+    onLongPress: (() -> Unit)? = null,
+    showCornerCue: Boolean = false,
 ) {
     val palette = LocalKeyboardPalette.current
+    val visualStyle = LocalKeyboardVisualStyle.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    var longPressPressed by remember { mutableStateOf(false) }
+    val latestOnClick by rememberUpdatedState(onClick)
+    val latestOnLongPress by rememberUpdatedState(onLongPress)
+    val visuallyPressed = pressed || longPressPressed
     val bg by animateColorAsState(
         targetValue = when {
-            pressed -> palette.keyPressed
+            visuallyPressed -> palette.keyPressed
             isSpecial -> palette.keySpecial
             else -> palette.keyNormal
         },
@@ -656,27 +695,64 @@ private fun KeyCap(
         label = "keyBg",
     )
 
+    val clickModifier = if (onLongPress != null) {
+        Modifier.pointerInput(Unit) {
+            detectTapGestures(
+                onPress = {
+                    longPressPressed = true
+                    tryAwaitRelease()
+                    longPressPressed = false
+                },
+                onTap = { latestOnClick() },
+                onLongPress = { latestOnLongPress?.invoke() },
+            )
+        }
+    } else {
+        Modifier.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+    }
+
     Box(
         modifier = modifier
             .graphicsLayer {
-                val s = if (pressed) 0.94f else 1f
+                val s = if (visuallyPressed) 0.94f else 1f
                 scaleX = s
                 scaleY = s
             }
+            .keyCapGlow(
+                style = visualStyle,
+                cornerRadius = cornerRadius,
+                pressed = visuallyPressed,
+                isAccentKey = isSpecial,
+            )
             .clip(RoundedCornerShape(cornerRadius))
             .background(bg)
             .border(0.75.dp, palette.border.copy(alpha = 0.55f), RoundedCornerShape(cornerRadius))
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+            .then(clickModifier),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            fontFamily = if (isMono) MonoFontFamily else DisplayFontFamily,
+            fontFamily = when {
+                visualStyle.isCustomActive -> visualStyle.fontFamily
+                isMono -> MonoFontFamily
+                else -> DisplayFontFamily
+            },
             fontSize = fontSize,
+            letterSpacing = visualStyle.letterSpacingSp.sp,
             fontWeight = fontWeight,
             color = palette.keyText,
             textAlign = TextAlign.Center,
         )
+        if (showCornerCue) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 4.dp)
+                    .size(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(palette.accent.copy(alpha = 0.65f)),
+            )
+        }
     }
 }
 
@@ -689,14 +765,23 @@ internal fun SpecialKeyCap(
     content: @Composable () -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
+    val visualStyle = LocalKeyboardVisualStyle.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val bg = when {
-        pressed -> palette.keyPressed
-        highlighted -> palette.accent.copy(alpha = 0.22f)
-        else -> palette.keySpecial
-    }
-    val border = if (highlighted) palette.accent.copy(alpha = 0.7f) else palette.border.copy(alpha = 0.55f)
+    val bg by animateColorAsState(
+        targetValue = when {
+            pressed -> palette.keyPressed
+            highlighted -> palette.accent.copy(alpha = 0.22f)
+            else -> palette.keySpecial
+        },
+        animationSpec = tween(durationMillis = if (pressed) 45 else 140),
+        label = "specialKeyBg",
+    )
+    val border by animateColorAsState(
+        targetValue = if (highlighted) palette.accent.copy(alpha = 0.7f) else palette.border.copy(alpha = 0.55f),
+        animationSpec = tween(durationMillis = 160),
+        label = "specialKeyBorder",
+    )
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -704,6 +789,12 @@ internal fun SpecialKeyCap(
                 scaleX = s
                 scaleY = s
             }
+            .keyCapGlow(
+                style = visualStyle,
+                cornerRadius = cornerRadius,
+                pressed = pressed,
+                isAccentKey = highlighted,
+            )
             .clip(RoundedCornerShape(cornerRadius))
             .background(bg)
             .border(0.75.dp, border, RoundedCornerShape(cornerRadius))
@@ -718,10 +809,12 @@ internal fun SpecialKeyCap(
 internal fun BackspaceKeyCap(
     cornerRadius: Dp,
     modifier: Modifier = Modifier,
+    iconSize: Dp = 20.dp,
     onDelete: () -> Unit,
     onRepeatDelete: () -> Unit,
 ) {
     val palette = LocalKeyboardPalette.current
+    val visualStyle = LocalKeyboardVisualStyle.current
     val scope = rememberCoroutineScope()
     var isHolding by remember { mutableStateOf(false) }
 
@@ -732,6 +825,12 @@ internal fun BackspaceKeyCap(
                 scaleX = s
                 scaleY = s
             }
+            .keyCapGlow(
+                style = visualStyle,
+                cornerRadius = cornerRadius,
+                pressed = isHolding,
+                isAccentKey = false,
+            )
             .clip(RoundedCornerShape(cornerRadius))
             .background(if (isHolding) palette.keyPressed else palette.keySpecial)
             .border(0.75.dp, palette.border.copy(alpha = 0.55f), RoundedCornerShape(cornerRadius))
@@ -759,7 +858,7 @@ internal fun BackspaceKeyCap(
             imageVector = Icons.AutoMirrored.Filled.Backspace,
             contentDescription = "Backspace",
             tint = palette.keyText,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
@@ -779,6 +878,7 @@ private fun SpacebarTrackpadKey(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
+    val visualStyle = LocalKeyboardVisualStyle.current
     val density = LocalDensity.current
     val latestSettings by rememberUpdatedState(settings)
     val stepX = with(density) { (14.dp / sensitivity).toPx().coerceAtLeast(10f) }
@@ -788,6 +888,12 @@ private fun SpacebarTrackpadKey(
 
     Box(
         modifier = modifier
+            .keyCapGlow(
+                style = visualStyle,
+                cornerRadius = cornerRadius,
+                pressed = scrubActive,
+                isAccentKey = scrubActive,
+            )
             .clip(RoundedCornerShape(cornerRadius))
             .background(if (scrubActive) palette.accent.copy(alpha = 0.22f) else palette.keyNormal)
             .border(
@@ -858,8 +964,9 @@ private fun SpacebarTrackpadKey(
             } else if (spacebarLabel.isNotBlank()) {
                 Text(
                     text = spacebarLabel,
-                    fontFamily = DisplayFontFamily,
+                    fontFamily = if (visualStyle.isCustomActive) visualStyle.fontFamily else DisplayFontFamily,
                     fontSize = 11.sp,
+                    letterSpacing = visualStyle.letterSpacingSp.sp,
                     color = palette.keySubText,
                 )
             }

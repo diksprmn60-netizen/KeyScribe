@@ -275,6 +275,7 @@ val KeyScribeShapes = Shapes(
 fun KeyScribeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     themePreset: KeyboardThemePreset = if (darkTheme) KeyboardThemePreset.OBSIDIAN else KeyboardThemePreset.PAPER,
+    customTheme: CustomThemeConfig? = null,
     content: @Composable () -> Unit,
 ) {
     val effectivePreset = if (themePreset == KeyboardThemePreset.AUTO) {
@@ -282,12 +283,38 @@ fun KeyScribeTheme(
     } else {
         themePreset
     }
-    val colorScheme = colorsForPreset(effectivePreset)
-    val keyboardPalette = paletteForPreset(effectivePreset)
+    val basePalette = paletteForPreset(effectivePreset)
+    val isCustomActive = customTheme?.enabled == true
+    val colorScheme = if (isCustomActive && customTheme != null) {
+        val baseScheme = if (customTheme.isDark) DarkColors else LightColors
+        val accentCol = argbToColor(customTheme.glowColorArgb)
+        baseScheme.copy(
+            primary = accentCol,
+            background = argbToColor(customTheme.gradientStartArgb),
+        )
+    } else {
+        colorsForPreset(effectivePreset)
+    }
+    val keyboardPalette = if (isCustomActive && customTheme != null) {
+        customTheme.toKeyboardPalette(basePalette)
+    } else {
+        basePalette
+    }
+    val visualStyle = customTheme?.toVisualStyle() ?: KeyboardVisualStyle()
 
-    CompositionLocalProvider(LocalKeyboardPalette provides keyboardPalette) {
+    val animatedColorScheme = animateKeyboardColorScheme(colorScheme)
+    val animatedPalette = animateKeyboardPalette(keyboardPalette)
+    val animatedVisualStyle = rememberAnimatedKeyboardVisualStyle(
+        target = visualStyle,
+        fallbackColor = keyboardPalette.trayBackground,
+    )
+
+    CompositionLocalProvider(
+        LocalKeyboardPalette provides animatedPalette,
+        LocalKeyboardVisualStyle provides animatedVisualStyle,
+    ) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = animatedColorScheme,
             typography = KeyScribeTypography,
             shapes = KeyScribeShapes,
             content = content,

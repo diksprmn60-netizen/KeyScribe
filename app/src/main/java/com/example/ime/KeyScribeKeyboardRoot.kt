@@ -1,5 +1,6 @@
 package com.example.ime
 
+import android.content.res.Configuration
 import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -12,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,14 +64,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -91,14 +97,20 @@ import com.example.data.ImeBridgeEvent
 import com.example.data.ImeEventBus
 import com.example.data.KeyboardLayoutMode
 import com.example.data.KeyboardSettings
+import com.example.data.KeyboardStrip
+import com.example.data.KeyboardStripOrder
+import com.example.data.SettingsRepository
 import com.example.data.ToolbarTool
+import com.example.data.languagePillBadge
 import com.example.text.SuggestionCandidate
 import com.example.text.SuggestionKind
 import com.example.text.TextPredictionEngine
 import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.LocalKeyboardPalette
+import com.example.ui.theme.LocalKeyboardVisualStyle
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.animatedKeyboardGradientBackground
 import kotlin.math.roundToInt
 
 @Composable
@@ -121,11 +133,13 @@ fun KeyScribeKeyboardRoot(
     onClearRequestedSurfaceMode: () -> Unit = {},
     onUpdateLayoutMode: ((KeyboardLayoutMode) -> Unit)? = null,
     onToggleClipboardHistory: ((Boolean) -> Unit)? = null,
+    editActions: KeyboardLayoutEditActions = KeyboardLayoutEditActions.DEFAULT,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val palette = LocalKeyboardPalette.current
+    val visualStyle = LocalKeyboardVisualStyle.current
     val haptics = rememberKeyboardHapticController()
     val effectiveExpressionRepo = remember(expressionRepository, context) {
         expressionRepository ?: KeyScribeDatabase.getInstance(context).let { db ->
@@ -155,6 +169,33 @@ fun KeyScribeKeyboardRoot(
     var floatOffsetX by remember { mutableFloatStateOf(0f) }
     var floatOffsetY by remember { mutableFloatStateOf(0f) }
     var toastBanner by remember { mutableStateOf<String?>(null) }
+    var lastAutoCorrection by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var isEditMode by remember { mutableStateOf(false) }
+    var selectedEditPart by remember { mutableStateOf(EditModePart.KEYBOARD) }
+    var pinchReadout by remember { mutableStateOf<String?>(null) }
+    var draggingStrip by remember { mutableStateOf<KeyboardStrip?>(null) }
+    var stripDragOffsetY by remember { mutableFloatStateOf(0f) }
+    val stripHeightsPx = remember { mutableStateMapOf<KeyboardStrip, Int>() }
+    var draftStripOrder by remember(settings.stripOrder) { mutableStateOf(settings.stripOrder) }
+
+    val fallbackSettingsRepo = remember(context) { SettingsRepository(context) }
+    val effectiveEditActions = remember(editActions, fallbackSettingsRepo, scope) {
+        if (editActions.isConfigured) editActions
+        else KeyboardLayoutEditActions(
+            onUpdateStripOrder = { order -> scope.launch { fallbackSettingsRepo.setStripOrder(order) } },
+            onUpdateKeyHeightDp = { value -> scope.launch { fallbackSettingsRepo.setKeyHeightDp(value) } },
+            onUpdateKeyboardWidthPercent = { value -> scope.launch { fallbackSettingsRepo.setKeyboardWidthPercent(value) } },
+            onUpdateToolbarHeightDp = { value -> scope.launch { fallbackSettingsRepo.setToolbarHeightDp(value) } },
+            onUpdateToolbarIconSizeDp = { value -> scope.launch { fallbackSettingsRepo.setToolbarIconSizeDp(value) } },
+            onUpdatePredictionBarHeightDp = { value -> scope.launch { fallbackSettingsRepo.setPredictionBarHeightDp(value) } },
+            onUpdateKeyIconSizeDp = { value -> scope.launch { fallbackSettingsRepo.setKeyIconSizeDp(value) } },
+            onUpdateBottomExtraGapDp = { value -> scope.launch { fallbackSettingsRepo.setBottomExtraGapDp(value) } },
+            onUpdateLandscapeBottomExtraGapDp = { value -> scope.launch { fallbackSettingsRepo.setLandscapeBottomExtraGapDp(value) } },
+            onUpdateHorizontalOffsetDp = { value -> scope.launch { fallbackSettingsRepo.setKeyboardHorizontalOffsetDp(value) } },
+            onUpdateVerticalOffsetDp = { value -> scope.launch { fallbackSettingsRepo.setKeyboardVerticalOffsetDp(value) } },
+            onResetLayout = { scope.launch { fallbackSettingsRepo.resetKeypadSizeAndLayout() } },
+        )
+    }
 
     val aiRepository = remember(context) {
         UserApiKeyStore.initialize(context)
@@ -210,6 +251,9 @@ fun KeyScribeKeyboardRoot(
         if (sessionInfo.isPasswordField && manualSurface == KeyboardSurfaceMode.COMPACT_BAR) {
             manualSurface = KeyboardSurfaceMode.FULL
         }
+        if (sessionInfo.isPasswordField && isEditMode) {
+            isEditMode = false
+        }
     }
 
     val shouldAutoCollapse = !isPinnedOpen && (
@@ -224,6 +268,9 @@ fun KeyScribeKeyboardRoot(
 
     LaunchedEffect(effectiveSurfaceMode) {
         controller.onSurfaceModeChanged(effectiveSurfaceMode)
+        if (effectiveSurfaceMode != KeyboardSurfaceMode.FULL && isEditMode) {
+            isEditMode = false
+        }
     }
 
     val canSaveHistory = !sessionInfo.isPasswordField && !sessionInfo.isIncognitoField && !settings.incognitoMode
@@ -289,7 +336,15 @@ fun KeyScribeKeyboardRoot(
         }
     }
 
-    val effectiveBottomInset = bottomNavPaddingDp + settings.bottomExtraGapDp.dp
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val effectiveBottomGapDp = resolveEffectiveBottomGapDp(
+        isLandscape = isLandscape,
+        portraitGapDp = settings.bottomExtraGapDp,
+        landscapeGapDp = settings.landscapeBottomExtraGapDp,
+    )
+    val outerBottomLift = effectiveBottomGapDp.dp + settings.keyboardVerticalOffsetDp.dp
+    val effectiveBottomInset = bottomNavPaddingDp + outerBottomLift
 
     if (effectiveSurfaceMode == KeyboardSurfaceMode.MINI_PILL) {
         val reasonLabel = when {
@@ -332,6 +387,9 @@ fun KeyScribeKeyboardRoot(
     }
 
     val isFloating = settings.layoutMode == KeyboardLayoutMode.FLOATING
+    val latestSettingsForPinch by rememberUpdatedState(settings)
+    val latestEditPartForPinch by rememberUpdatedState(selectedEditPart)
+    val latestIsLandscapeForPinch by rememberUpdatedState(isLandscape)
 
     val containerModifier = modifier
         .then(
@@ -339,14 +397,66 @@ fun KeyScribeKeyboardRoot(
                 Modifier
                     .offset { IntOffset(floatOffsetX.roundToInt(), floatOffsetY.roundToInt()) }
                     .widthIn(max = 380.dp)
+                    .padding(bottom = outerBottomLift)
                     .clip(RoundedCornerShape(22.dp))
                     .border(1.dp, palette.accent.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
             } else {
-                Modifier.fillMaxWidth()
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = outerBottomLift)
             }
         )
-        .background(palette.trayBackground)
-        .padding(bottom = effectiveBottomInset)
+        .animatedKeyboardGradientBackground(visualStyle, palette.trayBackground)
+        .padding(bottom = bottomNavPaddingDp)
+        .then(
+            if (isEditMode) {
+                Modifier.pointerInput(effectiveEditActions) {
+                    detectTransformGestures { _, _, zoom, _ ->
+                        if (kotlin.math.abs(zoom - 1f) < 0.015f) return@detectTransformGestures
+                        val s = latestSettingsForPinch
+                        when (latestEditPartForPinch) {
+                            EditModePart.KEYBOARD -> {
+                                val nextKeyH = (s.keyHeightDp * zoom).roundToInt().coerceIn(32, 80)
+                                val nextWidth = (s.keyboardWidthPercent * (1f + (zoom - 1f) * 0.45f)).roundToInt().coerceIn(70, 100)
+                                if (nextKeyH != s.keyHeightDp) effectiveEditActions.onUpdateKeyHeightDp(nextKeyH)
+                                if (nextWidth != s.keyboardWidthPercent) effectiveEditActions.onUpdateKeyboardWidthPercent(nextWidth)
+                                pinchReadout = "Pinch · Keys ${nextKeyH}dp · Width ${nextWidth}%"
+                            }
+                            EditModePart.TOOLBAR -> {
+                                val nextBarH = (s.toolbarHeightDp * zoom).roundToInt().coerceIn(28, 76)
+                                if (nextBarH != s.toolbarHeightDp) effectiveEditActions.onUpdateToolbarHeightDp(nextBarH)
+                                pinchReadout = "Pinch · Toolbar ${nextBarH}dp"
+                            }
+                            EditModePart.PREDICTION -> {
+                                val nextPredH = (s.predictionBarHeightDp * zoom).roundToInt().coerceIn(24, 64)
+                                if (nextPredH != s.predictionBarHeightDp) effectiveEditActions.onUpdatePredictionBarHeightDp(nextPredH)
+                                pinchReadout = "Pinch · Predict ${nextPredH}dp"
+                            }
+                            EditModePart.ICONS -> {
+                                val nextTbIcon = (s.toolbarIconSizeDp * zoom).roundToInt().coerceIn(12, 32)
+                                val nextKeyIcon = (s.keyIconSizeDp * zoom).roundToInt().coerceIn(14, 28)
+                                if (nextTbIcon != s.toolbarIconSizeDp) effectiveEditActions.onUpdateToolbarIconSizeDp(nextTbIcon)
+                                if (nextKeyIcon != s.keyIconSizeDp) effectiveEditActions.onUpdateKeyIconSizeDp(nextKeyIcon)
+                                pinchReadout = "Pinch · BarIcon ${nextTbIcon}dp · KeyIcon ${nextKeyIcon}dp"
+                            }
+                            EditModePart.POSITION -> {
+                                val land = latestIsLandscapeForPinch
+                                val curGap = if (land) s.landscapeBottomExtraGapDp else s.bottomExtraGapDp
+                                val delta = ((zoom - 1f) * 32f).roundToInt()
+                                if (delta != 0) {
+                                    val nextGap = (curGap + delta).coerceIn(0, 50)
+                                    if (land) effectiveEditActions.onUpdateLandscapeBottomExtraGapDp(nextGap)
+                                    else effectiveEditActions.onUpdateBottomExtraGapDp(nextGap)
+                                    pinchReadout = "Pinch · ${if (land) "Land" else "Port"} gap ${nextGap}dp"
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Modifier
+            }
+        )
 
     Column(modifier = containerModifier) {
         // Floating drag handle bar
@@ -456,9 +566,116 @@ fun KeyScribeKeyboardRoot(
             }
         }
 
+        // Interactive Layout Edit Mode Header (launched by long-press on ".")
+        AnimatedVisibility(visible = isEditMode) {
+            EditModeHeaderBar(
+                settings = settings,
+                isLandscape = isLandscape,
+                selectedPart = selectedEditPart,
+                pinchReadout = pinchReadout,
+                actions = effectiveEditActions,
+                onSelectPart = {
+                    selectedEditPart = it
+                    pinchReadout = null
+                },
+                onDone = {
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    isEditMode = false
+                    pinchReadout = null
+                    draggingStrip = null
+                    stripDragOffsetY = 0f
+                },
+            )
+        }
+
+        val toolbarHeight = settings.toolbarHeightDp.coerceIn(28, 76).dp
+        val toolbarIconSize = settings.toolbarIconSizeDp.coerceIn(12, 32).dp
+        val visibleClip = clipPrompter.visibleClip(sessionInfo.isPasswordField)
+        val showPrompter = settings.showClipboardPrompter &&
+            visibleClip != null &&
+            activeMode == KeyboardMode.QWERTY
+        val renderOrder = if (isEditMode) draftStripOrder else settings.stripOrder
+
+        fun handleStripDragDelta(strip: KeyboardStrip, deltaY: Float) {
+            stripDragOffsetY += deltaY
+            val currentIdx = draftStripOrder.indexOf(strip)
+            if (currentIdx < 0) return
+            if (stripDragOffsetY < -18f && currentIdx > 0) {
+                val neighbor = draftStripOrder[currentIdx - 1]
+                val threshold = ((stripHeightsPx[neighbor] ?: 96) * 0.45f).coerceAtLeast(28f)
+                if (stripDragOffsetY <= -threshold) {
+                    val swapped = KeyboardStripOrder.swap(draftStripOrder, currentIdx, currentIdx - 1)
+                    draftStripOrder = swapped
+                    stripDragOffsetY += threshold
+                    haptics.perform(KeyHapticCategory.TRACKPAD_TICK, settings)
+                    effectiveEditActions.onUpdateStripOrder(swapped)
+                }
+            } else if (stripDragOffsetY > 18f && currentIdx < draftStripOrder.lastIndex) {
+                val neighbor = draftStripOrder[currentIdx + 1]
+                val threshold = ((stripHeightsPx[neighbor] ?: 96) * 0.45f).coerceAtLeast(28f)
+                if (stripDragOffsetY >= threshold) {
+                    val swapped = KeyboardStripOrder.swap(draftStripOrder, currentIdx, currentIdx + 1)
+                    draftStripOrder = swapped
+                    stripDragOffsetY -= threshold
+                    haptics.perform(KeyHapticCategory.TRACKPAD_TICK, settings)
+                    effectiveEditActions.onUpdateStripOrder(swapped)
+                }
+            }
+        }
+
+        val wrapStrip: @Composable (KeyboardStrip, Int, @Composable () -> Unit) -> Unit = { strip, index, stripContent ->
+            if (isEditMode) {
+                EditableStripFrame(
+                    strip = strip,
+                    index = index,
+                    count = renderOrder.size,
+                    isDragging = draggingStrip == strip,
+                    dragOffsetY = if (draggingStrip == strip) stripDragOffsetY else 0f,
+                    onDragStart = {
+                        haptics.perform(KeyHapticCategory.LONG_PRESS, settings)
+                        draggingStrip = strip
+                        stripDragOffsetY = 0f
+                    },
+                    onDragDelta = { delta -> handleStripDragDelta(strip, delta) },
+                    onDragEnd = {
+                        draggingStrip = null
+                        stripDragOffsetY = 0f
+                    },
+                    onMoveUp = {
+                        val moved = KeyboardStripOrder.moveBy(draftStripOrder, strip, -1)
+                        draftStripOrder = moved
+                        haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                        effectiveEditActions.onUpdateStripOrder(moved)
+                    },
+                    onMoveDown = {
+                        val moved = KeyboardStripOrder.moveBy(draftStripOrder, strip, 1)
+                        draftStripOrder = moved
+                        haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                        effectiveEditActions.onUpdateStripOrder(moved)
+                    },
+                    onTapSelect = {
+                        selectedEditPart = when (strip) {
+                            KeyboardStrip.TOOLBAR -> EditModePart.TOOLBAR
+                            KeyboardStrip.PROMPTER -> EditModePart.PREDICTION
+                            KeyboardStrip.PREDICTION -> EditModePart.PREDICTION
+                            KeyboardStrip.KEYBOARD -> EditModePart.KEYBOARD
+                        }
+                        pinchReadout = null
+                    },
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        stripHeightsPx[strip] = coords.size.height
+                    },
+                    content = stripContent,
+                )
+            } else {
+                stripContent()
+            }
+        }
+
+        renderOrder.forEachIndexed { stripIdx, strip ->
+            when (strip) {
+                KeyboardStrip.TOOLBAR -> wrapStrip(strip, stripIdx) {
         // Top Mode Toolbar Strip (dynamically resized by toolbarHeightDp & toolbarIconSizeDp)
-        val toolbarHeight = settings.toolbarHeightDp.coerceIn(36, 64).dp
-        val toolbarIconSize = settings.toolbarIconSizeDp.coerceIn(14, 26).dp
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -675,56 +892,92 @@ fun KeyScribeKeyboardRoot(
                 }
             }
         }
-
-        val visibleClip = clipPrompter.visibleClip(sessionInfo.isPasswordField)
-        val showPrompter = settings.showClipboardPrompter &&
-            visibleClip != null &&
-            activeMode == KeyboardMode.QWERTY
-        if (settings.clipboardPrompterPosition == ClipboardPrompterPosition.BELOW_TOOLBAR) {
-            ClipboardPrompterSlot(
-                snapshot = visibleClip,
-                visible = showPrompter,
-                barHeight = settings.predictionBarHeightDp.coerceIn(32, 46).dp,
-                onPaste = { quickPasteClipboard() },
-                onDismiss = { signature ->
+                }
+                KeyboardStrip.PROMPTER -> if (isEditMode || showPrompter) {
+                    wrapStrip(strip, stripIdx) {
+                        if (isEditMode && visibleClip == null) {
+                            PrompterEditPlaceholder(barHeight = settings.predictionBarHeightDp.coerceIn(24, 64).dp)
+                        } else {
+                            ClipboardPrompterSlot(
+                                snapshot = visibleClip,
+                                visible = showPrompter,
+                                barHeight = settings.predictionBarHeightDp.coerceIn(24, 64).dp,
+                                onPaste = { quickPasteClipboard() },
+                                onDismiss = { signature ->
+                                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                    clipPrompter.dismiss(signature)
+                                },
+                            )
+                        }
+                    }
+                }
+                KeyboardStrip.PREDICTION -> if (isEditMode || (settings.showPredictionBar && activeMode == KeyboardMode.QWERTY)) {
+                    wrapStrip(strip, stripIdx) {
+        // Persistent Multi-Language Text Prediction & Smart Autocorrect Strip
+            val isPrivateField = sessionInfo.isPasswordField || sessionInfo.isIncognitoField
+            val suggestions = if (isPrivateField) {
+                emptyList()
+            } else {
+                remember(wordContext, shortcuts, learnedWords, settings.activeLanguages, settings.autocorrectEnabled) {
+                    TextPredictionEngine.suggest(
+                        currentWord = wordContext.second,
+                        previousWord = wordContext.first,
+                        shortcuts = shortcuts,
+                        learnedWords = learnedWords,
+                        activeLanguages = settings.activeLanguages,
+                        autocorrectEnabled = settings.autocorrectEnabled,
+                        maxResults = 4,
+                    )
+                }
+            }
+            val activeLangBadge = remember(settings.activeLanguages) {
+                settings.activeLanguages.take(2).joinToString("·") { languagePillBadge(it) }
+                    .let { base ->
+                        if (settings.activeLanguages.size > 2) "$base+" else base
+                    }
+            }
+            val barHeight = settings.predictionBarHeightDp.coerceIn(24, 64).dp
+            val typedWordFallback = if (!isPrivateField && suggestions.isEmpty() && wordContext.second.isNotBlank()) {
+                SuggestionCandidate(
+                    text = wordContext.second,
+                    kind = SuggestionKind.WORD,
+                    replaceLength = wordContext.second.length,
+                )
+            } else {
+                null
+            }
+            SuggestionPredictionBar(
+                suggestions = if (typedWordFallback != null) listOf(typedWordFallback) else suggestions,
+                barHeight = barHeight,
+                activeLanguageBadge = activeLangBadge,
+                undoCorrection = if (!isPrivateField) lastAutoCorrection else null,
+                emptyLabel = if (isPrivateField) "Suggestions paused" else "Type to predict",
+                onUndoCorrection = {
+                    val (original, corrected) = lastAutoCorrection ?: return@SuggestionPredictionBar
                     haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                    clipPrompter.dismiss(signature)
+                    controller.replaceWordBeforeCursor(corrected.length + 1, "$original ")
+                    lastAutoCorrection = null
+                },
+                onSelect = { candidate ->
+                    if (isPrivateField) return@SuggestionPredictionBar
+                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                    lastAutoCorrection = null
+                    controller.replaceWordBeforeCursor(candidate.replaceLength, "${candidate.text} ")
+                    if (candidate.kind == SuggestionKind.SHORTCUT && candidate.badge.isNotBlank()) {
+                        toastBanner = "${candidate.badge} → ${candidate.text}"
+                    } else if (canSaveHistory) {
+                        scope.launch { effectivePredictionEngine.recordWord(candidate.text) }
+                    }
                 },
             )
-        }
-
-        // Offline Text Prediction & Smart Shortcut Expansion Strip
-        val showPredictions = settings.showPredictionBar &&
-            activeMode == KeyboardMode.QWERTY &&
-            !sessionInfo.isPasswordField &&
-            !sessionInfo.isIncognitoField
-        if (showPredictions) {
-            val suggestions = remember(wordContext, shortcuts, learnedWords) {
-                TextPredictionEngine.suggest(
-                    currentWord = wordContext.second,
-                    previousWord = wordContext.first,
-                    shortcuts = shortcuts,
-                    learnedWords = learnedWords,
-                    maxResults = 4,
-                )
-            }
-            if (suggestions.isNotEmpty()) {
-                SuggestionPredictionBar(
-                    suggestions = suggestions,
-                    barHeight = settings.predictionBarHeightDp.coerceIn(28, 48).dp,
-                    onSelect = { candidate ->
-                        haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                        controller.replaceWordBeforeCursor(candidate.replaceLength, "${candidate.text} ")
-                        if (candidate.kind == SuggestionKind.SHORTCUT && candidate.badge.isNotBlank()) {
-                            toastBanner = "${candidate.badge} → ${candidate.text}"
-                        } else if (canSaveHistory) {
-                            scope.launch { effectivePredictionEngine.recordWord(candidate.text) }
-                        }
-                    },
-                )
-            }
-        }
-
+                    }
+                }
+                KeyboardStrip.KEYBOARD -> wrapStrip(strip, stripIdx) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .offset(x = settings.keyboardHorizontalOffsetDp.dp),
+                    ) {
         // Optional Last-10 Quick Reply strip above QWERTY keys
         if (settings.showRecentQuickBar && activeMode == KeyboardMode.QWERTY && !sessionInfo.isPasswordField) {
             RecentQuickReplyBar(
@@ -747,19 +1000,6 @@ fun KeyScribeKeyboardRoot(
                 onOpenAll = {
                     haptics.perform(KeyHapticCategory.ACTIONS, settings)
                     activeMode = KeyboardMode.EMOJI
-                },
-            )
-        }
-
-        if (settings.clipboardPrompterPosition == ClipboardPrompterPosition.ABOVE_KEYS) {
-            ClipboardPrompterSlot(
-                snapshot = visibleClip,
-                visible = showPrompter,
-                barHeight = settings.predictionBarHeightDp.coerceIn(32, 46).dp,
-                onPaste = { quickPasteClipboard() },
-                onDismiss = { signature ->
-                    haptics.perform(KeyHapticCategory.ACTIONS, settings)
-                    clipPrompter.dismiss(signature)
                 },
             )
         }
@@ -788,12 +1028,18 @@ fun KeyScribeKeyboardRoot(
                     settings = settings,
                     sessionInfo = sessionInfo,
                     shortcuts = shortcuts,
+                    learnedWords = learnedWords,
                     onWordCommitted = { word ->
+                        lastAutoCorrection = null
                         if (canSaveHistory) {
                             scope.launch { effectivePredictionEngine.recordWord(word) }
                         }
                     },
+                    onAutoCorrected = { original, corrected ->
+                        lastAutoCorrection = original to corrected
+                    },
                     onShortcutExpanded = { trigger, expanded ->
+                        lastAutoCorrection = null
                         toastBanner = "$trigger → $expanded"
                     },
                     onStylusDetected = {
@@ -803,6 +1049,14 @@ fun KeyScribeKeyboardRoot(
                     },
                     onOpenTrackpad = { activeMode = KeyboardMode.TRACKPAD },
                     onOpenEmoji = { activeMode = KeyboardMode.EMOJI },
+                    onEnterEditMode = {
+                        if (!sessionInfo.isPasswordField) {
+                            isEditMode = true
+                            selectedEditPart = EditModePart.KEYBOARD
+                            pinchReadout = null
+                            toastBanner = null
+                        }
+                    },
                 )
                 KeyboardMode.EMOJI -> ExpressionPanel(
                     controller = controller,
@@ -873,6 +1127,10 @@ fun KeyScribeKeyboardRoot(
                 )
             }
         }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -880,59 +1138,150 @@ fun KeyScribeKeyboardRoot(
 private fun SuggestionPredictionBar(
     suggestions: List<SuggestionCandidate>,
     barHeight: Dp,
+    activeLanguageBadge: String,
+    undoCorrection: Pair<String, String>?,
+    emptyLabel: String,
+    onUndoCorrection: () -> Unit,
     onSelect: (SuggestionCandidate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalKeyboardPalette.current
+    val visualStyle = LocalKeyboardVisualStyle.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(barHeight)
-            .background(palette.toolbarBackground.copy(alpha = 0.92f))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .background(
+                if (visualStyle.gradientEnabled) palette.toolbarBackground.copy(alpha = 0.35f)
+                else palette.toolbarBackground.copy(alpha = 0.92f)
+            )
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .testTag("prediction_bar_persistent"),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        suggestions.forEach { candidate ->
-            val isShortcut = candidate.kind == SuggestionKind.SHORTCUT
+        if (activeLanguageBadge.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .height((barHeight - 8.dp).coerceAtLeast(22.dp))
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(palette.accent.copy(alpha = 0.14f))
+                    .border(0.6.dp, palette.accent.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp)
+                    .testTag("prediction_lang_badge"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = activeLanguageBadge,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (undoCorrection != null) {
             Row(
                 modifier = Modifier
-                    .weight(1f)
                     .height((barHeight - 4.dp).coerceAtLeast(24.dp))
                     .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        if (isShortcut) palette.accent.copy(alpha = 0.18f) else palette.keySpecial.copy(alpha = 0.72f)
-                    )
-                    .border(
-                        width = if (isShortcut) 0.9.dp else 0.5.dp,
-                        color = if (isShortcut) palette.accent.copy(alpha = 0.65f) else palette.border.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(8.dp),
-                    )
-                    .clickable { onSelect(candidate) }
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                    .testTag("prediction_chip_${candidate.kind.name.lowercase()}"),
-                horizontalArrangement = Arrangement.Center,
+                    .background(palette.accentMath.copy(alpha = 0.2f))
+                    .border(0.8.dp, palette.accentMath.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                    .clickable(onClick = onUndoCorrection)
+                    .padding(horizontal = 8.dp)
+                    .testTag("prediction_undo_autocorrect"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isShortcut && candidate.badge.isNotBlank()) {
-                    Text(
-                        text = "${candidate.badge}→ ",
-                        fontFamily = MonoFontFamily,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.accent,
-                        maxLines = 1,
-                    )
-                }
                 Text(
-                    text = candidate.text,
+                    text = "↺ ${undoCorrection.first}",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accentMath,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (suggestions.isEmpty()) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = emptyLabel,
                     fontFamily = DisplayFontFamily,
-                    fontSize = 12.sp,
-                    fontWeight = if (isShortcut) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isShortcut) palette.accent else palette.keyText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.keySubText.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        } else {
+            suggestions.forEach { candidate ->
+                val isShortcut = candidate.kind == SuggestionKind.SHORTCUT
+                val isAutocorrect = candidate.kind == SuggestionKind.AUTOCORRECT
+                val isHighlight = candidate.isBestFix || isShortcut || isAutocorrect
+                val bgColor = when {
+                    isAutocorrect -> palette.accent.copy(alpha = 0.24f)
+                    isShortcut -> palette.accent.copy(alpha = 0.18f)
+                    isHighlight -> palette.keyPressed.copy(alpha = 0.7f)
+                    else -> palette.keySpecial.copy(alpha = 0.72f)
+                }
+                val borderColor = when {
+                    isAutocorrect -> palette.accent
+                    isShortcut -> palette.accent.copy(alpha = 0.65f)
+                    isHighlight -> palette.accent.copy(alpha = 0.45f)
+                    else -> palette.border.copy(alpha = 0.35f)
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height((barHeight - 4.dp).coerceAtLeast(24.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(bgColor)
+                        .border(
+                            width = if (isAutocorrect) 1.2.dp else if (isHighlight) 0.9.dp else 0.5.dp,
+                            color = borderColor,
+                            shape = RoundedCornerShape(8.dp),
+                        )
+                        .clickable { onSelect(candidate) }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .testTag("prediction_chip_${candidate.kind.name.lowercase()}"),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isShortcut && candidate.badge.isNotBlank()) {
+                        Text(
+                            text = "${candidate.badge}→ ",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accent,
+                            maxLines = 1,
+                        )
+                    } else if (isAutocorrect) {
+                        Text(
+                            text = "✓ ",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accent,
+                            maxLines = 1,
+                        )
+                    }
+                    Text(
+                        text = candidate.text,
+                        fontFamily = if (visualStyle.isCustomActive) visualStyle.fontFamily else DisplayFontFamily,
+                        fontSize = 12.sp,
+                        letterSpacing = visualStyle.letterSpacingSp.sp,
+                        fontWeight = if (isHighlight) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isAutocorrect || isShortcut) palette.accent else palette.keyText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

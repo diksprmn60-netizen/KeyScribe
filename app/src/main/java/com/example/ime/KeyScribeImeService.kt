@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ClipDescription
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -388,6 +389,12 @@ class KeyScribeImeService : InputMethodService() {
             }
         }
 
+        override fun onSelectHandwritingLanguage(tag: String) {
+            serviceScope.launch {
+                settingsRepository.setHandwritingLanguage(com.example.data.shortLanguageCode(tag))
+            }
+        }
+
         override fun onSurfaceModeChanged(mode: KeyboardSurfaceMode) {
             currentSurfaceMode = mode
             rootComposeView?.requestLayout()
@@ -466,7 +473,11 @@ class KeyScribeImeService : InputMethodService() {
                 }
                 val density = resources.displayMetrics.density.coerceAtLeast(1f)
                 val bottomNavDp = (bottomNavPaddingPx / density).dp
-                KeyScribeTheme(darkTheme = darkTheme, themePreset = settings.themePreset) {
+                KeyScribeTheme(
+                    darkTheme = darkTheme,
+                    themePreset = settings.themePreset,
+                    customTheme = settings.customTheme,
+                ) {
                     KeyScribeKeyboardRoot(
                         controller = inputController,
                         sessionInfo = sessionInfo,
@@ -488,15 +499,60 @@ class KeyScribeImeService : InputMethodService() {
                         onToggleClipboardHistory = { enabled ->
                             serviceScope.launch { settingsRepository.setClipboardHistoryEnabled(enabled) }
                         },
+                        editActions = KeyboardLayoutEditActions(
+                            onUpdateStripOrder = { order ->
+                                serviceScope.launch { settingsRepository.setStripOrder(order) }
+                            },
+                            onUpdateKeyHeightDp = { value ->
+                                serviceScope.launch { settingsRepository.setKeyHeightDp(value) }
+                            },
+                            onUpdateKeyboardWidthPercent = { value ->
+                                serviceScope.launch { settingsRepository.setKeyboardWidthPercent(value) }
+                            },
+                            onUpdateToolbarHeightDp = { value ->
+                                serviceScope.launch { settingsRepository.setToolbarHeightDp(value) }
+                            },
+                            onUpdateToolbarIconSizeDp = { value ->
+                                serviceScope.launch { settingsRepository.setToolbarIconSizeDp(value) }
+                            },
+                            onUpdatePredictionBarHeightDp = { value ->
+                                serviceScope.launch { settingsRepository.setPredictionBarHeightDp(value) }
+                            },
+                            onUpdateKeyIconSizeDp = { value ->
+                                serviceScope.launch { settingsRepository.setKeyIconSizeDp(value) }
+                            },
+                            onUpdateBottomExtraGapDp = { value ->
+                                serviceScope.launch { settingsRepository.setBottomExtraGapDp(value) }
+                            },
+                            onUpdateLandscapeBottomExtraGapDp = { value ->
+                                serviceScope.launch { settingsRepository.setLandscapeBottomExtraGapDp(value) }
+                            },
+                            onUpdateHorizontalOffsetDp = { value ->
+                                serviceScope.launch { settingsRepository.setKeyboardHorizontalOffsetDp(value) }
+                            },
+                            onUpdateVerticalOffsetDp = { value ->
+                                serviceScope.launch { settingsRepository.setKeyboardVerticalOffsetDp(value) }
+                            },
+                            onResetLayout = {
+                                serviceScope.launch { settingsRepository.resetKeypadSizeAndLayout() }
+                            },
+                        ),
                     )
                 }
             }
         }
         imeLifecycleOwner.attachTo(composeView)
         ViewCompat.setOnApplyWindowInsetsListener(composeView) { _, insets ->
+            val navBarVisible = insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+            val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             val tappableBottom = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
-            val nextPad = resolveImeBottomInsetPx(navBottom, tappableBottom)
+            val nextPad = resolveEffectiveNavBottomInsetPx(
+                navigationBarBottomPx = navBottom,
+                tappableElementBottomPx = tappableBottom,
+                navBarVisible = navBarVisible,
+                isLandscape = isLandscape,
+            )
             if (nextPad != bottomNavPaddingPx) {
                 bottomNavPaddingPx = nextPad
             }

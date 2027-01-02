@@ -182,6 +182,7 @@ data class ScannedPage(
     val recognizedText: String = "",
     val ocrLines: List<OcrLineBox> = emptyList(),
     val ocrScriptUsed: String = "LATIN",
+    val layoutAnalysis: PageLayoutAnalysis? = null,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     val hasMarkupsOrRedactions: Boolean

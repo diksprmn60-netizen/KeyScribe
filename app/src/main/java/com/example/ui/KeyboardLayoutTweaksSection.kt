@@ -1,5 +1,8 @@
 package com.example.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +42,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,13 +95,28 @@ fun KeyboardLayoutTweaksSection(
                 color = colors.onSurface,
             )
             val isCustom = settings.stylePreset == KeyboardStylePreset.CUSTOM
+            val badgeBg by animateColorAsState(
+                targetValue = if (isCustom) colors.secondaryContainer else colors.primaryContainer,
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                label = "styleBadgeBg",
+            )
+            val badgeBorder by animateColorAsState(
+                targetValue = if (isCustom) colors.secondary else colors.primary,
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                label = "styleBadgeBorder",
+            )
+            val badgeText by animateColorAsState(
+                targetValue = if (isCustom) colors.onSecondaryContainer else colors.onPrimaryContainer,
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                label = "styleBadgeText",
+            )
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isCustom) colors.secondaryContainer else colors.primaryContainer)
+                    .background(badgeBg)
                     .border(
                         1.dp,
-                        if (isCustom) colors.secondary else colors.primary,
+                        badgeBorder,
                         RoundedCornerShape(999.dp),
                     )
                     .padding(horizontal = 10.dp, vertical = 3.dp)
@@ -108,7 +127,7 @@ fun KeyboardLayoutTweaksSection(
                     fontFamily = MonoFontFamily,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isCustom) colors.onSecondaryContainer else colors.onPrimaryContainer,
+                    color = badgeText,
                 )
             }
         }
@@ -174,7 +193,7 @@ fun KeyboardLayoutTweaksSection(
         LayoutIntSliderRow(
             label = "Toolbar height",
             value = settings.toolbarHeightDp,
-            range = 36..64,
+            range = 28..76,
             unit = "dp",
             testTag = "slider_toolbar_height",
             onValueChange = { scope.launch { settingsRepository.setToolbarHeightDp(it) } },
@@ -182,7 +201,7 @@ fun KeyboardLayoutTweaksSection(
         LayoutIntSliderRow(
             label = "Toolbar icon size",
             value = settings.toolbarIconSizeDp,
-            range = 14..26,
+            range = 12..32,
             unit = "dp",
             testTag = "slider_toolbar_icon_size",
             onValueChange = { scope.launch { settingsRepository.setToolbarIconSizeDp(it) } },
@@ -190,7 +209,7 @@ fun KeyboardLayoutTweaksSection(
         LayoutIntSliderRow(
             label = "Prediction bar height",
             value = settings.predictionBarHeightDp,
-            range = 28..48,
+            range = 24..64,
             unit = "dp",
             testTag = "slider_prediction_bar_height",
             onValueChange = { scope.launch { settingsRepository.setPredictionBarHeightDp(it) } },
@@ -209,7 +228,7 @@ fun KeyboardLayoutTweaksSection(
         LayoutIntSliderRow(
             label = "Keyboard pad width",
             value = settings.keyboardWidthPercent,
-            range = 80..100,
+            range = 70..100,
             unit = "%",
             testTag = "slider_keyboard_width",
             onValueChange = { scope.launch { settingsRepository.setKeyboardWidthPercent(it) } },
@@ -217,7 +236,7 @@ fun KeyboardLayoutTweaksSection(
         LayoutIntSliderRow(
             label = "Key height",
             value = settings.keyHeightDp,
-            range = 40..72,
+            range = 32..80,
             unit = "dp",
             testTag = "slider_key_height",
             onValueChange = { scope.launch { settingsRepository.setKeyHeightDp(it) } },
@@ -366,12 +385,12 @@ private fun StylePresetCard(
 private fun LiveMiniKeyboardPreview(settings: KeyboardSettings) {
     val palette = LocalKeyboardPalette.current
     val scale = 0.56f
-    val previewToolbarHeight = (settings.toolbarHeightDp.coerceIn(36, 64) * scale).dp
-    val previewIconSize = (settings.toolbarIconSizeDp.coerceIn(14, 26) * 0.72f).dp
-    val previewPredHeight = (settings.predictionBarHeightDp.coerceIn(28, 48) * scale).dp
-    val previewKeyHeight = (settings.keyHeightDp.coerceIn(40, 72) * scale).dp
+    val previewToolbarHeight = (settings.toolbarHeightDp.coerceIn(28, 76) * scale).dp
+    val previewIconSize = (settings.toolbarIconSizeDp.coerceIn(12, 32) * 0.72f).dp
+    val previewPredHeight = (settings.predictionBarHeightDp.coerceIn(24, 64) * scale).dp
+    val previewKeyHeight = (settings.keyHeightDp.coerceIn(32, 80) * scale).dp
     val previewBottomHeight = (
-        settings.keyHeightDp.coerceIn(40, 72) *
+        settings.keyHeightDp.coerceIn(32, 80) *
             settings.bottomRowScalePercent.coerceIn(85, 120) / 100f * scale
         ).dp
     val previewKeyGap = (settings.keyGapDp.coerceIn(2, 12) * 0.75f).coerceAtLeast(1.5f).dp
@@ -450,7 +469,7 @@ private fun LiveMiniKeyboardPreview(settings: KeyboardSettings) {
         // Preview key grid (renders authentic 3x4 T9 pad when T9 preset is active)
         Column(
             modifier = Modifier
-                .fillMaxWidth(settings.keyboardWidthPercent.coerceIn(80, 100) / 100f)
+                .fillMaxWidth(settings.keyboardWidthPercent.coerceIn(70, 100) / 100f)
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(previewRowGap),

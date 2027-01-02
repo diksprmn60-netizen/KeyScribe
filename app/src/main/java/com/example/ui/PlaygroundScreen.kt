@@ -77,6 +77,7 @@ import com.example.ime.EditContextAction
 import com.example.ime.InputController
 import com.example.ime.InputSessionInfo
 import com.example.ime.KeyScribeKeyboardRoot
+import com.example.ime.KeyboardLayoutEditActions
 import com.example.ime.KeyboardMode
 import com.example.ime.extractWordContext
 import com.example.expression.ExpressionItem
@@ -118,11 +119,13 @@ fun PlaygroundScreen(
     onRequestAddClipboardFile: () -> Unit,
     onToggleFloatingOverlay: () -> Unit = {},
     onSelectVoiceLanguage: (String) -> Unit = {},
+    onSelectHandwritingLanguage: (String) -> Unit = {},
     onOpenSettingsTab: () -> Unit,
     requestedKeyboardMode: KeyboardMode?,
     onClearRequestedMode: () -> Unit,
     pendingRichPaste: ClipboardItemEntity? = null,
     onClearPendingRichPaste: () -> Unit = {},
+    editActions: KeyboardLayoutEditActions = KeyboardLayoutEditActions.DEFAULT,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -331,6 +334,7 @@ fun PlaygroundScreen(
             override fun openSettingsApp() = onOpenSettingsTab()
             override fun toggleFloatingOverlay() = onToggleFloatingOverlay()
             override fun onSelectVoiceLanguage(tag: String) = onSelectVoiceLanguage(tag)
+            override fun onSelectHandwritingLanguage(tag: String) = onSelectHandwritingLanguage(tag)
         }
     }
 
@@ -400,6 +404,7 @@ fun PlaygroundScreen(
                         ),
                         requestedMode = requestedKeyboardMode,
                         onClearRequestedMode = onClearRequestedMode,
+                        editActions = editActions,
                     )
                 }
             }
@@ -443,6 +448,7 @@ fun PlaygroundScreen(
                     ),
                     requestedMode = requestedKeyboardMode,
                     onClearRequestedMode = onClearRequestedMode,
+                    editActions = editActions,
                 )
             }
         }

@@ -21,6 +21,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+import com.example.scanner.ChartSeries
+import com.example.scanner.DetectedChart
+import com.example.scanner.DetectedTable
+import com.example.scanner.LayoutAlignment
+import com.example.scanner.LayoutBlock
+import com.example.scanner.LayoutBlockType
+import com.example.scanner.LayoutSource
+import com.example.scanner.PageLayoutAnalysis
 
 private const val TAG = "KeyScribeAi"
 private const val PRIMARY_MODEL = "gemini-4-hydrogen"
@@ -68,6 +76,7 @@ data class MathSolutionResult(
     val subject: String,
     val handwritingNote: String,
     val steps: List<String>,
+    val confidence: String = "high",
 )
 
 class KeyScribeAiRepository(
@@ -96,8 +105,12 @@ class KeyScribeAiRepository(
                 items = Schema.string(),
                 description = "Ordered, clear step-by-step derivation leading to the final answer"
             ),
+            "confidence" to Schema.enumeration(
+                values = listOf("high", "medium", "low"),
+                description = "Confidence in reading the handwritten expression"
+            ),
         ),
-        optionalProperties = listOf("handwritingNote"),
+        optionalProperties = listOf("handwritingNote", "confidence"),
     )
 
     private fun mathConfig(level: ThinkingLevel) = generationConfig {
@@ -160,6 +173,108 @@ class KeyScribeAiRepository(
         )
     }
 
+    private val layoutSchema = Schema.obj(
+        properties = mapOf(
+            "columnCount" to Schema.integer(description = "Detected number of text columns (1, 2, or 3)"),
+            "summaryNote" to Schema.string(description = "Short 1-line description of document structure"),
+            "blocks" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "type" to Schema.enumeration(
+                            values = listOf("HEADING", "PARAGRAPH", "LIST_ITEM", "CAPTION"),
+                            description = "Semantic block type",
+                        ),
+                        "text" to Schema.string(description = "Exact text content"),
+                        "columnIndex" to Schema.integer(description = "0-based column index"),
+                        "alignment" to Schema.enumeration(
+                            values = listOf("LEFT", "CENTER", "RIGHT"),
+                            description = "Horizontal alignment",
+                        ),
+                        "fontScale" to Schema.double(description = "Relative text scale where body is 1.0"),
+                        "isBold" to Schema.boolean(description = "True if styled bold"),
+                    ),
+                    optionalProperties = listOf("columnIndex", "alignment", "fontScale", "isBold"),
+                ),
+                description = "Ordered document text blocks preserving reading order",
+            ),
+            "tables" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "title" to Schema.string(description = "Table title or caption"),
+                        "headers" to Schema.array(items = Schema.string(), description = "Column header names"),
+                        "rows" to Schema.array(
+                            items = Schema.array(items = Schema.string()),
+                            description = "Data rows with cell text values",
+                        ),
+                    ),
+                    optionalProperties = listOf("title", "headers"),
+                ),
+                description = "Detected tables with headers and rows",
+            ),
+            "charts" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "title" to Schema.string(description = "Chart title"),
+                        "chartType" to Schema.string(description = "bar, line, pie, area, scatter, etc."),
+                        "xLabel" to Schema.string(description = "Horizontal axis label"),
+                        "yLabel" to Schema.string(description = "Vertical axis label"),
+                        "summary" to Schema.string(description = "Key takeaway or trend summary"),
+                        "series" to Schema.array(
+                            items = Schema.obj(
+                                properties = mapOf(
+                                    "name" to Schema.string(description = "Series legend name"),
+                                    "labels" to Schema.array(items = Schema.string(), description = "Category/X labels"),
+                                    "values" to Schema.array(items = Schema.double(), description = "Numeric Y values"),
+                                ),
+                                optionalProperties = listOf("labels"),
+                            ),
+                        ),
+                    ),
+                    optionalProperties = listOf("xLabel", "yLabel", "summary", "series"),
+                ),
+                description = "Detected charts/graphs and extracted data points",
+            ),
+        ),
+        optionalProperties = listOf("columnCount", "summaryNote", "tables", "charts"),
+    )
+
+    private fun layoutConfig(level: ThinkingLevel) = generationConfig {
+        responseMimeType = "application/json"
+        responseSchema = layoutSchema
+        maxOutputTokens = 8192
+        thinkingConfig = thinkingConfig {
+            thinkingLevel = level
+        }
+    }
+
+    private val primaryLayoutModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = PRIMARY_MODEL,
+            generationConfig = layoutConfig(ThinkingLevel.LOW),
+            systemInstruction = content {
+                text(
+                    "You are an expert document layout analyst. Inspect the scanned page image and extract " +
+                        "its exact reading-order layout: headings, paragraphs, list items, captions, bold styling, " +
+                        "column index, alignment, every table with headers and rows, and every chart/graph with its " +
+                        "type, title, axes, summary, and numeric series values. Never invent data not visible on the page."
+                )
+            },
+        )
+    }
+
+    private val fallbackLayoutModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = FALLBACK_MODEL,
+            generationConfig = layoutConfig(ThinkingLevel.MINIMAL),
+            systemInstruction = content {
+                text(
+                    "You are an expert document layout analyst. Extract structured layout blocks, tables, and charts " +
+                        "as valid JSON matching the provided schema without inventing missing values."
+                )
+            },
+        )
+    }
+
     private fun isTransientFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) return true
         if (e is ServerException) {
@@ -192,14 +307,24 @@ class KeyScribeAiRepository(
     suspend fun solveHandwrittenMath(
         bitmap: Bitmap,
         hintText: String = "",
+        digitalInkCandidates: List<String> = emptyList(),
+        layoutHints: List<String> = emptyList(),
     ): MathSolutionResult {
         val scaledBitmap = downscaleForInlineMedia(bitmap, maxSide = 1280)
         val promptText = buildString {
             append(
-                "Transcribe this handwritten math equation (even if messy, crooked, or loosely drawn) " +
-                    "and solve or simplify it completely with step-by-step work. " +
-                    "If no math expression is visible, state that clearly in recognizedEquation and steps."
+                "Transcribe this handwritten math equation (even if messy, crooked, cramped, or loosely drawn) " +
+                    "and solve or simplify it completely with clear step-by-step work. " +
+                    "If no math expression is visible, explain that clearly in recognizedEquation and steps."
             )
+            if (digitalInkCandidates.isNotEmpty()) {
+                append("\nML Kit Digital Ink stroke candidates (use as helpful hints, but trust the image if ink misread a symbol): ")
+                append(digitalInkCandidates.take(5).joinToString(" | "))
+            }
+            if (layoutHints.isNotEmpty()) {
+                append("\nDetected stroke geometry hints: ")
+                append(layoutHints.joinToString(", "))
+            }
             if (hintText.isNotBlank()) {
                 append("\nOptional user context: ")
                 append(hintText.trim())
@@ -208,9 +333,10 @@ class KeyScribeAiRepository(
         val mathSystemInstruction =
             "You are an expert mathematical handwriting decoder and solver. " +
                 "Return ONLY valid JSON with keys: recognizedEquation (string), latex (string), " +
-                "finalAnswer (string), subject (string), handwritingNote (string), steps (array of strings)."
+                "finalAnswer (string), subject (string), handwritingNote (string), " +
+                "steps (array of strings), confidence ('high'|'medium'|'low')."
+        val customKey = apiKeyProvider()?.takeIf { it.isNotBlank() }
         val jsonString = try {
-            val customKey = apiKeyProvider()?.takeIf { it.isNotBlank() }
             if (customKey != null) {
                 directClient.generateVision(
                     apiKey = customKey,
@@ -240,7 +366,7 @@ class KeyScribeAiRepository(
             }
         }
 
-        return parseMathJson(jsonString)
+        return parseMathJson(jsonString, stripMarkdownFences = customKey != null)
     }
 
     suspend fun solveMathFromText(equationText: String): MathSolutionResult {
@@ -263,7 +389,7 @@ class KeyScribeAiRepository(
                 buffer.toString()
             }
         }
-        return parseMathJson(jsonString)
+        return parseMathJson(jsonString, stripMarkdownFences = customKey != null)
     }
 
     suspend fun transcribeHandwritingImage(bitmap: Bitmap): String {
@@ -302,13 +428,206 @@ class KeyScribeAiRepository(
         }
     }
 
-    private fun parseMathJson(raw: String): MathSolutionResult {
-        val cleaned = raw
-            .trim()
-            .removePrefix("```json")
-            .removePrefix("```")
-            .removeSuffix("```")
-            .trim()
+    suspend fun analyzeDocumentLayout(
+        bitmap: Bitmap,
+        ocrHint: String = "",
+    ): PageLayoutAnalysis {
+        val scaledBitmap = downscaleForInlineMedia(bitmap, maxSide = 1400)
+        val promptText = buildString {
+            append(
+                "Analyze this scanned document page and return structured JSON capturing layout style " +
+                    "(headings, paragraphs, list items, captions, bold, alignment, columns), all tables " +
+                    "(headers + rows), and all charts/graphs (chartType, title, axes, series labels & numeric values)."
+            )
+            if (ocrHint.isNotBlank()) {
+                append("\nReference OCR text (verify against image):\n")
+                append(ocrHint.take(2500))
+            }
+        }
+        val customKey = apiKeyProvider()?.takeIf { it.isNotBlank() }
+        val jsonString = try {
+            if (customKey != null) {
+                directClient.generateVision(
+                    apiKey = customKey,
+                    bitmap = scaledBitmap,
+                    prompt = promptText,
+                    systemInstruction = "Return ONLY valid JSON with keys: columnCount, summaryNote, blocks, tables, charts.",
+                    jsonMode = true,
+                )
+            } else {
+                val prompt = content {
+                    image(scaledBitmap)
+                    text(promptText)
+                }
+                runWithFallback(primaryLayoutModel, fallbackLayoutModel) { model ->
+                    val buffer = StringBuilder()
+                    model.generateContentStream(prompt).collect { chunk ->
+                        val delta = chunk.text
+                        if (!delta.isNullOrEmpty()) buffer.append(delta)
+                    }
+                    buffer.toString()
+                }
+            }
+        } finally {
+            if (scaledBitmap !== bitmap && !scaledBitmap.isRecycled) {
+                scaledBitmap.recycle()
+            }
+        }
+        return parseLayoutJson(jsonString, stripMarkdownFences = customKey != null)
+    }
+
+    private fun parseLayoutJson(raw: String, stripMarkdownFences: Boolean = false): PageLayoutAnalysis {
+        val cleaned = if (stripMarkdownFences) {
+            raw.trim()
+                .removePrefix("```json")
+                .removePrefix("```")
+                .removeSuffix("```")
+                .trim()
+        } else {
+            raw.trim()
+        }
+        if (cleaned.isBlank()) {
+            throw IllegalStateException("AI layout analyzer returned an empty response.")
+        }
+        val json = JSONObject(cleaned)
+        val columnCount = json.optInt("columnCount", 1).coerceIn(1, 4)
+
+        val blocksArr = json.optJSONArray("blocks")
+        val blocks = buildList {
+            if (blocksArr != null) {
+                for (i in 0 until blocksArr.length()) {
+                    val obj = blocksArr.optJSONObject(i) ?: continue
+                    val type = runCatching {
+                        LayoutBlockType.valueOf(obj.optString("type", "PARAGRAPH").uppercase())
+                    }.getOrDefault(LayoutBlockType.PARAGRAPH)
+                    val alignment = runCatching {
+                        LayoutAlignment.valueOf(obj.optString("alignment", "LEFT").uppercase())
+                    }.getOrDefault(LayoutAlignment.LEFT)
+                    val text = obj.optString("text", "").trim()
+                    if (text.isNotEmpty()) {
+                        add(
+                            LayoutBlock(
+                                type = type,
+                                text = text,
+                                columnIndex = obj.optInt("columnIndex", 0).coerceIn(0, 3),
+                                alignment = alignment,
+                                fontScale = obj.optDouble("fontScale", 1.0).toFloat().coerceIn(0.6f, 2.5f),
+                                isBold = obj.optBoolean("isBold", type == LayoutBlockType.HEADING),
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        val tablesArr = json.optJSONArray("tables")
+        val tables = buildList {
+            if (tablesArr != null) {
+                for (i in 0 until tablesArr.length()) {
+                    val obj = tablesArr.optJSONObject(i) ?: continue
+                    val headersArr = obj.optJSONArray("headers")
+                    val headers = buildList {
+                        if (headersArr != null) {
+                            for (h in 0 until headersArr.length()) add(headersArr.optString(h, ""))
+                        }
+                    }
+                    val rowsArr = obj.optJSONArray("rows")
+                    val rows = buildList {
+                        if (rowsArr != null) {
+                            for (r in 0 until rowsArr.length()) {
+                                val rArr = rowsArr.optJSONArray(r) ?: continue
+                                add(List(rArr.length()) { c -> rArr.optString(c, "") })
+                            }
+                        }
+                    }
+                    if (headers.isNotEmpty() || rows.isNotEmpty()) {
+                        add(
+                            DetectedTable(
+                                title = obj.optString("title", "Table ${i + 1}"),
+                                headers = headers,
+                                rows = rows,
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        val chartsArr = json.optJSONArray("charts")
+        val charts = buildList {
+            if (chartsArr != null) {
+                for (i in 0 until chartsArr.length()) {
+                    val obj = chartsArr.optJSONObject(i) ?: continue
+                    val seriesArr = obj.optJSONArray("series")
+                    val seriesList = buildList {
+                        if (seriesArr != null) {
+                            for (s in 0 until seriesArr.length()) {
+                                val sObj = seriesArr.optJSONObject(s) ?: continue
+                                val lArr = sObj.optJSONArray("labels")
+                                val labels = buildList {
+                                    if (lArr != null) {
+                                        for (k in 0 until lArr.length()) add(lArr.optString(k, ""))
+                                    }
+                                }
+                                val vArr = sObj.optJSONArray("values")
+                                val values = buildList {
+                                    if (vArr != null) {
+                                        for (k in 0 until vArr.length()) add(vArr.optDouble(k, 0.0))
+                                    }
+                                }
+                                add(
+                                    ChartSeries(
+                                        name = sObj.optString("name", "Series ${s + 1}"),
+                                        labels = labels,
+                                        values = values,
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    add(
+                        DetectedChart(
+                            title = obj.optString("title", "Chart ${i + 1}"),
+                            chartType = obj.optString("chartType", "bar"),
+                            xLabel = obj.optString("xLabel", ""),
+                            yLabel = obj.optString("yLabel", ""),
+                            series = seriesList,
+                            summary = obj.optString("summary", ""),
+                        )
+                    )
+                }
+            }
+        }
+
+        val summaryNote = json.optString("summaryNote", "").ifBlank {
+            buildString {
+                append("${blocks.size} blocks")
+                if (columnCount > 1) append(" · ${columnCount}-col")
+                if (tables.isNotEmpty()) append(" · ${tables.size} table${if (tables.size == 1) "" else "s"}")
+                if (charts.isNotEmpty()) append(" · ${charts.size} chart${if (charts.size == 1) "" else "s"}")
+            }
+        }
+
+        return PageLayoutAnalysis(
+            source = LayoutSource.FIREBASE_AI_STRUCTURED,
+            columnCount = columnCount,
+            blocks = blocks,
+            tables = tables,
+            charts = charts,
+            summaryNote = summaryNote,
+        )
+    }
+
+    private fun parseMathJson(raw: String, stripMarkdownFences: Boolean = false): MathSolutionResult {
+        val cleaned = if (stripMarkdownFences) {
+            raw.trim()
+                .removePrefix("```json")
+                .removePrefix("```")
+                .removeSuffix("```")
+                .trim()
+        } else {
+            raw.trim()
+        }
         if (cleaned.isBlank()) {
             throw IllegalStateException("AI returned an empty response.")
         }
@@ -328,6 +647,7 @@ class KeyScribeAiRepository(
             subject = json.optString("subject", "Math"),
             handwritingNote = json.optString("handwritingNote", ""),
             steps = steps,
+            confidence = json.optString("confidence", "high").ifBlank { "high" },
         )
     }
 

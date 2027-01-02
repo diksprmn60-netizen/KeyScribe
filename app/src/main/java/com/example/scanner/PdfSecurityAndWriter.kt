@@ -21,6 +21,7 @@ data class PdfPageInput(
     val imageWidthPx: Int,
     val imageHeightPx: Int,
     val safeOcrLines: List<OcrLineBox>,
+    val layoutAnalysis: PageLayoutAnalysis? = null,
 )
 
 object PdfSecurityAndWriter {
@@ -40,6 +41,7 @@ object PdfSecurityAndWriter {
         output: OutputStream,
         userPassword: String? = null,
         documentTitle: String = "KeyScribe Scan",
+        includeStructuredSummary: Boolean = false,
     ) {
         val objects = ArrayList<PdfObject>()
         fun addObj(builder: (objNum: Int) -> PdfObject): Int {
@@ -126,6 +128,30 @@ object PdfSecurityAndWriter {
                 )
             }
             pageObjNums.add(pageObjNum)
+
+            val analysis = page.layoutAnalysis
+            if (includeStructuredSummary && analysis != null && analysis.hasStructuredData) {
+                val summaryStream = buildStructuredLayoutContentStream(
+                    pageTitle = "Structured Layout · Page ${idx + 1} (${analysis.source.badge})",
+                    analysis = analysis,
+                    pageW = 595f,
+                    pageH = 842f,
+                )
+                val summaryContentObjNum = addObj { num ->
+                    val rawStream = summaryStream.toByteArray(Charsets.ISO_8859_1)
+                    val payload = encryptor?.encryptBytes(num, 0, rawStream) ?: rawStream
+                    PdfObject(num, "<< /Length ${payload.size} >>", payload)
+                }
+                val summaryPageObjNum = addObj { num ->
+                    PdfObject(
+                        num,
+                        "<< /Type /Page /Parent $pagesObjNum 0 R /MediaBox [0 0 595 842] " +
+                            "/Resources << /Font << /F1 $fontObjNum 0 R >> >> " +
+                            "/Contents $summaryContentObjNum 0 R >>",
+                    )
+                }
+                pageObjNums.add(summaryPageObjNum)
+            }
         }
 
         val encryptObjNum = encryptor?.let { enc ->
@@ -220,6 +246,115 @@ object PdfSecurityAndWriter {
                 sb.append(escapePdfLiteral(asciiText)).append(" Tj\n")
             }
             sb.append("ET\n")
+        }
+        return sb.toString()
+    }
+
+    internal fun buildStructuredLayoutContentStream(
+        pageTitle: String,
+        analysis: PageLayoutAnalysis,
+        pageW: Float,
+        pageH: Float,
+    ): String {
+        val sb = StringBuilder()
+        val marginX = 40f
+        var y = pageH - 46f
+        val usableW = pageW - marginX * 2f
+
+        fun drawText(text: String, x: Float, yPos: Float, size: Float) {
+            val safe = toPdfAsciiSafe(text)
+            if (safe.isEmpty()) return
+            sb.append("BT\n0 Tr\n")
+            sb.append(String.format(java.util.Locale.US, "/F1 %.1f Tf\n", size))
+            sb.append(String.format(java.util.Locale.US, "1 0 0 1 %.1f %.1f Tm\n", x, yPos))
+            sb.append(escapePdfLiteral(safe)).append(" Tj\nET\n")
+        }
+
+        // Header bar
+        sb.append("0.08 0.24 0.42 rg\n")
+        sb.append(String.format(java.util.Locale.US, "%.1f %.1f %.1f 28 re f\n", marginX, y - 6f, usableW))
+        sb.append("1 1 1 rg\n")
+        drawText(pageTitle, marginX + 10f, y + 4f, 12f)
+        sb.append("0.1 0.12 0.16 rg\n")
+        y -= 32f
+
+        // Headings & blocks (capped safely to fit one clean summary page)
+        analysis.blocks.take(18).forEach { block ->
+            if (y < 70f) return@forEach
+            val fontSize = when (block.type) {
+                LayoutBlockType.HEADING -> 12f
+                LayoutBlockType.CAPTION -> 8.5f
+                else -> 9.5f
+            }
+            val snippet = block.text.take(92)
+            drawText(snippet, marginX, y, fontSize)
+            y -= (fontSize + 5f)
+        }
+
+        // Tables with crisp vector borders
+        analysis.tables.take(3).forEach { table ->
+            if (y < 110f) return@forEach
+            y -= 8f
+            drawText(table.title.ifBlank { "Table" }, marginX, y, 10.5f)
+            y -= 14f
+            val allRows = buildList {
+                if (table.headers.isNotEmpty()) add(table.headers)
+                addAll(table.rows.take(8))
+            }
+            val colCount = allRows.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: return@forEach
+            val colW = usableW / colCount
+            val rowH = 18f
+            allRows.forEachIndexed { rIdx, row ->
+                if (y < 52f) return@forEachIndexed
+                if (rIdx == 0 && table.headers.isNotEmpty()) {
+                    sb.append("0.90 0.94 0.98 rg\n")
+                    sb.append(String.format(java.util.Locale.US, "%.1f %.1f %.1f %.1f re f\n", marginX, y - 4f, usableW, rowH))
+                }
+                sb.append("0.65 0.72 0.80 RG 0.5 w\n")
+                sb.append(String.format(java.util.Locale.US, "%.1f %.1f %.1f %.1f re S\n", marginX, y - 4f, usableW, rowH))
+                sb.append("0.1 0.12 0.16 rg\n")
+                for (c in 0 until colCount) {
+                    val cellText = row.getOrElse(c) { "" }.take((colW / 5.2f).toInt().coerceAtLeast(4))
+                    val cx = marginX + c * colW + 4f
+                    if (c > 0) {
+                        sb.append(
+                            String.format(
+                                java.util.Locale.US,
+                                "%.1f %.1f m %.1f %.1f l S\n",
+                                marginX + c * colW, y - 4f,
+                                marginX + c * colW, y - 4f + rowH,
+                            )
+                        )
+                    }
+                    drawText(cellText, cx, y + 1f, 8.2f)
+                }
+                y -= rowH
+            }
+        }
+
+        // Charts with lightweight horizontal proportional bar preview
+        analysis.charts.take(2).forEach { chart ->
+            if (y < 95f) return@forEach
+            y -= 10f
+            drawText("Chart (${chart.chartType}): ${chart.title}", marginX, y, 10.5f)
+            y -= 14f
+            val firstSeries = chart.series.firstOrNull()
+            if (firstSeries != null && firstSeries.values.isNotEmpty()) {
+                val maxVal = firstSeries.values.maxOf { kotlin.math.abs(it) }.coerceAtLeast(1.0)
+                firstSeries.values.take(6).forEachIndexed { i, v ->
+                    if (y < 48f) return@forEachIndexed
+                    val label = firstSeries.labels.getOrElse(i) { "${i + 1}" }.take(18)
+                    val barW = ((kotlin.math.abs(v) / maxVal) * (usableW - 150f)).toFloat().coerceAtLeast(2f)
+                    drawText("$label ($v)", marginX, y, 8.2f)
+                    sb.append("0.20 0.56 0.86 rg\n")
+                    sb.append(String.format(java.util.Locale.US, "%.1f %.1f %.1f 9 re f\n", marginX + 120f, y - 1f, barW))
+                    sb.append("0.1 0.12 0.16 rg\n")
+                    y -= 14f
+                }
+            } else if (chart.summary.isNotBlank()) {
+                drawText(chart.summary.take(92), marginX, y, 8.5f)
+                y -= 14f
+            }
         }
         return sb.toString()
     }

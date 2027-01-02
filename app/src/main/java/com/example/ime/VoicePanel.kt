@@ -230,31 +230,53 @@ fun VoicePanel(
                     )
                 }
 
-                // Quick language cycle pill (cycles only user-selected languages)
-                val langs = settings.selectedVoiceLanguages.toList().ifEmpty { listOf("en-US") }
+                // Active multi-language 1-tap pills (shared with prediction, handwriting & math)
+                val activeTags = (settings.activeLanguages + settings.selectedVoiceLanguages)
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .ifEmpty { listOf("en-US") }
                 Row(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(palette.keySpecial)
-                        .border(0.75.dp, palette.border, RoundedCornerShape(8.dp))
-                        .clickable {
-                            val nextIdx = (langs.indexOf(settings.activeVoiceLanguageTag) + 1) % langs.size
-                            controller.onSelectVoiceLanguage(langs[nextIdx])
-                        }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .testTag("ime_voice_lang_chip"),
+                        .weight(1f, fill = false)
+                        .horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.Filled.Language, contentDescription = "Switch voice language", tint = palette.accent, modifier = Modifier.size(13.dp))
-                    Text(
-                        text = VoiceLanguageCatalog.labelFor(settings.activeVoiceLanguageTag),
-                        fontFamily = MonoFontFamily,
-                        fontSize = 10.sp,
-                        color = palette.keyText,
+                    Icon(
+                        Icons.Filled.Language,
+                        contentDescription = "Active voice languages",
+                        tint = palette.accent,
+                        modifier = Modifier.size(13.dp),
                     )
+                    activeTags.forEach { tag ->
+                        val isActive = com.example.data.shortLanguageCode(tag) ==
+                            com.example.data.shortLanguageCode(settings.activeVoiceLanguageTag)
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isActive) palette.accent.copy(alpha = 0.22f) else palette.keySpecial)
+                                .border(
+                                    0.75.dp,
+                                    if (isActive) palette.accent else palette.border,
+                                    RoundedCornerShape(8.dp),
+                                )
+                                .clickable { controller.onSelectVoiceLanguage(tag) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .testTag("ime_voice_lang_${com.example.data.shortLanguageCode(tag)}"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = com.example.data.languagePillBadge(tag),
+                                fontFamily = MonoFontFamily,
+                                fontSize = 10.sp,
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isActive) palette.accent else palette.keyText,
+                            )
+                        }
+                    }
                 }
             }
 

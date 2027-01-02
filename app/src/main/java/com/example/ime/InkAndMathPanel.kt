@@ -92,6 +92,19 @@ fun InkAndMathPanel(
     historyRepository: HistoryRepository,
     modifier: Modifier = Modifier,
 ) {
+    if (isMathMode) {
+        MathSolverImePanel(
+            controller = controller,
+            settings = settings,
+            sessionInfo = sessionInfo,
+            handwritingRecognizer = handwritingRecognizer,
+            aiRepository = aiRepository,
+            historyRepository = historyRepository,
+            modifier = modifier,
+        )
+        return
+    }
+
     val palette = LocalKeyboardPalette.current
     val scope = rememberCoroutineScope()
     val modelState by handwritingRecognizer.modelState.collectAsState()
@@ -113,7 +126,7 @@ fun InkAndMathPanel(
 
     // Lazily trigger Digital Ink model only when user explicitly taps download in Settings
     // or starts recognizing strokes — never downloads silently on empty open.
-    LaunchedEffect(strokes.size, isMathMode) {
+    LaunchedEffect(strokes.size, isMathMode, settings.handwritingLanguageTag) {
         if (isMathMode || strokes.isEmpty()) {
             if (strokes.isEmpty()) candidates = emptyList()
             return@LaunchedEffect
@@ -126,7 +139,7 @@ fun InkAndMathPanel(
                 strokes = strokes.toList(),
                 canvasWidth = canvasWidth,
                 canvasHeight = canvasHeight,
-                languageTag = settings.handwritingLanguageTag,
+                languageTag = com.example.data.shortLanguageCode(settings.handwritingLanguageTag),
                 preContext = controller.getSelectedOrSurroundingText(),
             )
             candidates = found
@@ -213,6 +226,36 @@ fun InkAndMathPanel(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (!isMathMode) {
+                val activeHwLangs = settings.activeLanguages
+                    .map { com.example.data.shortLanguageCode(it) }
+                    .distinct()
+                    .ifEmpty { listOf("en") }
+                activeHwLangs.forEach { code ->
+                    val selected = code == com.example.data.shortLanguageCode(settings.handwritingLanguageTag)
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) palette.accent.copy(alpha = 0.22f) else palette.keySpecial)
+                            .border(
+                                0.75.dp,
+                                if (selected) palette.accent else palette.border,
+                                RoundedCornerShape(8.dp),
+                            )
+                            .clickable { controller.onSelectHandwritingLanguage(code) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("ime_ink_lang_$code"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = code.uppercase(),
+                            fontFamily = MonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) palette.accent else palette.keySubText,
+                        )
+                    }
+                }
                 when {
                     isRecognizing -> {
                         CircularProgressIndicator(

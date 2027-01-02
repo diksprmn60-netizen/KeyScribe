@@ -1,5 +1,14 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,13 +25,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +53,9 @@ import com.example.data.SettingsRepository
 import com.example.ui.theme.DisplayFontFamily
 import com.example.ui.theme.KeyboardThemePreset
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.THEME_CONTROL_DURATION_MS
+import com.example.ui.theme.animatedKeyboardGradientBackground
+import com.example.ui.theme.argbToColor
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -53,9 +68,89 @@ import kotlin.math.roundToInt
 fun KeypadAppearanceSettingsSection(
     settings: KeyboardSettings,
     settingsRepository: SettingsRepository,
+    onOpenThemeBuilder: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+
+    if (onOpenThemeBuilder != null) {
+        val custom = settings.customTheme
+        val previewStyle = custom.copy(enabled = true).toVisualStyle()
+        val glowCol by animateColorAsState(
+            targetValue = argbToColor(custom.glowColorArgb),
+            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            label = "builderCardGlow",
+        )
+        val borderCol by animateColorAsState(
+            targetValue = argbToColor(custom.glowColorArgb).copy(alpha = if (custom.enabled) 0.9f else 0.5f),
+            animationSpec = tween(durationMillis = THEME_CONTROL_DURATION_MS, easing = FastOutSlowInEasing),
+            label = "builderCardBorder",
+        )
+        val textCol by animateColorAsState(
+            targetValue = argbToColor(custom.keyTextArgb),
+            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            label = "builderCardText",
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 76.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .animatedKeyboardGradientBackground(previewStyle, argbToColor(custom.gradientStartArgb))
+                .border(
+                    width = if (custom.enabled) 1.5.dp else 1.dp,
+                    color = borderCol,
+                    shape = RoundedCornerShape(20.dp),
+                )
+                .clickable(onClick = onOpenThemeBuilder)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag("open_theme_builder_card"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(glowCol.copy(alpha = 0.22f))
+                    .border(1.dp, glowCol.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = glowCol,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Advanced Theme Builder",
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textCol,
+                )
+                Text(
+                    text = if (custom.enabled) {
+                        "Active: ${custom.name} · ${custom.fontStyle.label} · ${custom.glowStyle.label}"
+                    } else {
+                        "Custom gradients, 7 local fonts & key glow effects"
+                    },
+                    fontFamily = MonoFontFamily,
+                    fontSize = 10.sp,
+                    color = textCol.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Open Theme Builder",
+                tint = textCol,
+            )
+        }
+    }
 
     SectionCard(
         title = stringResource(R.string.keypad_section_title),
@@ -122,13 +217,23 @@ fun KeypadAppearanceSettingsSection(
         }
 
         KeypadIntSliderRow(
-            label = "Extra bottom clearance",
+            label = "Portrait bottom clearance",
             value = settings.bottomExtraGapDp,
-            range = 0..32,
+            range = 0..50,
             unit = "dp",
-            hint = "Automatic navigation-bar spacing is applied first; add extra lift here if needed.",
+            hint = "Extra lift below keys in portrait mode only. Automatic system navigation spacing is applied first.",
             testTag = "slider_bottom_clearance",
             onValueChange = { scope.launch { settingsRepository.setBottomExtraGapDp(it) } },
+        )
+
+        KeypadIntSliderRow(
+            label = "Landscape bottom clearance",
+            value = settings.landscapeBottomExtraGapDp,
+            range = 0..50,
+            unit = "dp",
+            hint = "Keep at 0 dp for full screen room in landscape games; increase only if needed.",
+            testTag = "slider_landscape_bottom_clearance",
+            onValueChange = { scope.launch { settingsRepository.setLandscapeBottomExtraGapDp(it) } },
         )
 
         ToggleRow(
@@ -148,14 +253,29 @@ private fun ThemePresetTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val tileBg by animateColorAsState(
+        targetValue = if (selected) colors.primaryContainer else colors.surfaceVariant,
+        animationSpec = tween(durationMillis = THEME_CONTROL_DURATION_MS, easing = FastOutSlowInEasing),
+        label = "presetTileBg",
+    )
+    val tileBorder by animateColorAsState(
+        targetValue = if (selected) colors.primary else colors.outlineVariant,
+        animationSpec = tween(durationMillis = THEME_CONTROL_DURATION_MS, easing = FastOutSlowInEasing),
+        label = "presetTileBorder",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) colors.primary else colors.onSurfaceVariant,
+        animationSpec = tween(durationMillis = THEME_CONTROL_DURATION_MS, easing = FastOutSlowInEasing),
+        label = "presetTileLabel",
+    )
     Column(
         modifier = modifier
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) colors.primaryContainer else colors.surfaceVariant)
+            .background(tileBg)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) colors.primary else colors.outlineVariant,
+                color = tileBorder,
                 shape = RoundedCornerShape(12.dp),
             )
             .clickable(onClick = onClick)
@@ -172,20 +292,29 @@ private fun ThemePresetTile(
                 .border(2.dp, preset.swatchPrimary, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = "Selected theme",
-                    tint = preset.swatchPrimary,
-                    modifier = Modifier.size(15.dp),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(preset.swatchPrimary),
-                )
+            AnimatedContent(
+                targetState = selected,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.6f, animationSpec = tween(180))) togetherWith
+                        (fadeOut(tween(140)) + scaleOut(targetScale = 0.6f, animationSpec = tween(140)))
+                },
+                label = "presetTileCheck",
+            ) { isSelected ->
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = "Selected theme",
+                        tint = preset.swatchPrimary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(preset.swatchPrimary),
+                    )
+                }
             }
         }
         Text(
@@ -193,7 +322,7 @@ private fun ThemePresetTile(
             fontFamily = DisplayFontFamily,
             fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) colors.primary else colors.onSurfaceVariant,
+            color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
