@@ -55,6 +55,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.formatFileSize
 import com.example.expression.ExpressionCategory
+import com.example.expression.ExpressionPackCatalog
 import com.example.expression.ExpressionPackRepository
 import com.example.expression.ExpressionPackState
 import com.example.ui.theme.DisplayFontFamily
@@ -62,8 +63,8 @@ import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.launch
 
 /**
- * Full-screen/dialog manager for all 30 downloadable expression packs:
- * 10 Emoji packs, 10 Static/Animated Sticker packs, 10 Emoticon packs.
+ * Full-screen/dialog manager for all downloadable expression packs:
+ * Emoji, Static/Animated Sticker packs (including Nano Banana GIFs), and Emoticon packs.
  * Users can download, remove, or show/hide any individual pack offline.
  */
 @Composable
@@ -111,6 +112,9 @@ fun ExpressionPacksContent(
         if (filter == null) packStates else packStates.filter { it.pack.category == filter }
     }
     val downloadedCount = remember(packStates) { packStates.count { it.isDownloaded && !it.pack.isCustom } }
+    val builtInCount = remember(packStates) {
+        packStates.count { !it.pack.isCustom }.takeIf { it > 0 } ?: ExpressionPackCatalog.ALL_PACKS.size
+    }
     val customCount = remember(packStates) { packStates.count { it.pack.isCustom } }
 
     Column(
@@ -133,7 +137,7 @@ fun ExpressionPacksContent(
                     color = colors.onBackground,
                 )
                 Text(
-                    text = "$downloadedCount / 30 built-in · $customCount custom",
+                    text = "$downloadedCount / $builtInCount built-in · $customCount custom",
                     fontFamily = MonoFontFamily,
                     fontSize = 10.sp,
                     color = colors.onSurfaceVariant,
@@ -210,13 +214,14 @@ fun ExpressionPacksContent(
 
         if (filter != null) {
             val cat = filter!!
+            val catCount = ExpressionPackCatalog.packsFor(cat).size
             OutlinedButton(
                 onClick = {
                     isBulkDownloading = true
                     statusNotice = "Downloading remaining ${cat.label} packs…"
                     scope.launch {
                         expressionRepo.downloadAllInCategory(cat)
-                        statusNotice = "All 10 ${cat.label} packs ready offline"
+                        statusNotice = "All $catCount ${cat.label} packs ready offline"
                         isBulkDownloading = false
                     }
                 },
@@ -231,7 +236,7 @@ fun ExpressionPacksContent(
                     Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Download All 10 ${cat.label} Packs", fontSize = 12.sp)
+                Text("Download All $catCount ${cat.label} Packs", fontSize = 12.sp)
             }
         }
 

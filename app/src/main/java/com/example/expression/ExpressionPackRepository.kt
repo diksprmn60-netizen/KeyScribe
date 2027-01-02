@@ -22,10 +22,10 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Offline-first repository for the 30 downloadable expression packs
- * (10 Emoji, 10 Stickers [static & animated], 10 Emoticons), user-created
- * custom Sticker/Emoji packs, custom items added to any pack, and the
- * last-10 quick-reply recents memory.
+ * Offline-first repository for the 44 downloadable expression packs
+ * (13 Emoji, 18 Stickers [static & animated Nano Banana GIFs], 13 Emoticons),
+ * user-created custom Sticker/Emoji packs, custom items added to any pack,
+ * and the last-10 quick-reply recents memory.
  */
 class ExpressionPackRepository(
     private val context: Context,

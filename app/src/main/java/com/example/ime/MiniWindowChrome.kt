@@ -36,6 +36,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,9 +55,9 @@ import com.example.ui.theme.LocalKeyboardPalette
 import com.example.ui.theme.MonoFontFamily
 
 /**
- * Tiny translucent corner pill shown when an external keyboard/mouse is connected
- * or no editable field is focused. Keeps the screen open while giving one-tap access
- * to Expand, Voice, and Screen Capture.
+ * Fallback Dynamic Island capsule shown inside the IME area when overlay permission
+ * is not enabled yet (or inside the in-app Playground). Respects bottom navigation
+ * bar padding cleanly and offers one-tap "Top Notch" permission setup.
  */
 @Composable
 fun CollapsedCornerPill(
@@ -63,108 +66,54 @@ fun CollapsedCornerPill(
     isPasswordField: Boolean,
     reasonLabel: String,
     isPinnedOpen: Boolean,
+    showTopNotchPrompt: Boolean = false,
+    onRequestTopNotchPermission: () -> Unit = {},
     onExpand: () -> Unit,
     onTogglePin: () -> Unit,
     onQuickVoice: () -> Unit,
+    onQuickMath: () -> Unit = {},
+    onQuickScan: () -> Unit = {},
     onQuickCapture: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onCopy: (String) -> Unit = {},
+    onInsert: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalKeyboardPalette.current
+    val state by ImeEventBus.miniWindowState.collectAsState()
+    var isExpanded by remember { mutableStateOf(false) }
+    val statusBadge = when {
+        peripheralState.hasHardwareKeyboard -> "HW Key"
+        peripheralState.hasExternalMouse -> "Mouse"
+        else -> reasonLabel
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.BottomEnd,
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        Row(
-            modifier = Modifier
-                .heightIn(min = 50.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(palette.toolbarBackground.copy(alpha = 0.94f))
-                .border(1.dp, palette.accent.copy(alpha = 0.55f), RoundedCornerShape(26.dp))
-                .padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable(onClick = onExpand)
-                    .padding(end = 8.dp, top = 8.dp, bottom = 8.dp)
-                    .testTag("ime_pill_expand"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (settings.onlineAiEnabled) palette.accent else palette.accentVoice)
-                )
-                Icon(
-                    imageVector = when {
-                        peripheralState.hasHardwareKeyboard -> Icons.Filled.Keyboard
-                        peripheralState.hasExternalMouse -> Icons.Filled.Mouse
-                        else -> Icons.Filled.OpenInFull
-                    },
-                    contentDescription = "Expand keyboard",
-                    tint = palette.accent,
-                    modifier = Modifier.size(16.dp),
-                )
-                Column {
-                    Text(
-                        text = "KeyScribe",
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.keyText,
-                    )
-                    Text(
-                        text = reasonLabel,
-                        fontFamily = MonoFontFamily,
-                        fontSize = 9.sp,
-                        color = palette.keySubText,
-                    )
-                }
-            }
-
-            if (!isPasswordField) {
-                IconButton(
-                    onClick = onQuickVoice,
-                    modifier = Modifier.testTag("ime_pill_voice"),
-                ) {
-                    Icon(
-                        Icons.Filled.Mic,
-                        contentDescription = "Quick voice bar",
-                        tint = palette.accentVoice,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onQuickCapture,
-                    modifier = Modifier.testTag("ime_pill_capture"),
-                ) {
-                    Icon(
-                        Icons.Filled.Screenshot,
-                        contentDescription = "Capture screen",
-                        tint = palette.accent,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = onTogglePin,
-                modifier = Modifier.testTag("ime_pill_pin"),
-            ) {
-                Icon(
-                    imageVector = if (isPinnedOpen) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                    contentDescription = "Pin keyboard open",
-                    tint = if (isPinnedOpen) palette.accentMath else palette.keySubText,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
+        DynamicIslandNotchContent(
+            state = state,
+            dockState = NotchDockState.FLOATING,
+            isExpanded = isExpanded,
+            reasonLabel = statusBadge,
+            isPinnedOpen = isPinnedOpen,
+            showDockPermissionAction = showTopNotchPrompt,
+            onRequestDockPermission = onRequestTopNotchPermission,
+            onToggleExpand = { isExpanded = !isExpanded },
+            callbacks = DynamicIslandCallbacks(
+                onExpandKeyboard = onExpand,
+                onVoice = onQuickVoice,
+                onMathSolver = onQuickMath,
+                onScan = onQuickScan,
+                onScreenshot = onQuickCapture,
+                onTogglePin = onTogglePin,
+                onOpenSettings = onOpenSettings,
+                onCopy = onCopy,
+                onInsert = onInsert,
+            ),
+        )
     }
 }
 

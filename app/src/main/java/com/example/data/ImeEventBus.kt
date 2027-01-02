@@ -30,6 +30,12 @@ sealed interface ImeBridgeEvent {
     data class PendingInsertFromApp(val text: String) : ImeBridgeEvent
     data class PendingRichPaste(val item: ClipboardItemEntity) : ImeBridgeEvent
     data class MathProcessTextRequested(val text: String) : ImeBridgeEvent
+    data class RestoreKeyboardMode(
+        val modeName: String = "QWERTY",
+        val collapseOverlay: Boolean = true,
+    ) : ImeBridgeEvent
+    data object ToggleKeyboardPinRequested : ImeBridgeEvent
+    data class RequestOpenTab(val tabName: String) : ImeBridgeEvent
 }
 
 enum class MiniWindowTool(val label: String) {
@@ -42,6 +48,8 @@ enum class MiniWindowTool(val label: String) {
 data class MiniWindowState(
     val isCompactBarVisible: Boolean = false,
     val isOverlayActive: Boolean = false,
+    val isPinnedOpen: Boolean = false,
+    val isNotchDocked: Boolean = true,
     val activeTool: MiniWindowTool = MiniWindowTool.VOICE,
     val voiceLanguageTag: String = "en-US",
     val isListening: Boolean = false,
@@ -111,7 +119,9 @@ object ImeEventBus {
                 }
             }
             is ImeBridgeEvent.ClipboardItemImported,
-            is ImeBridgeEvent.MathProcessTextRequested -> {
+            is ImeBridgeEvent.MathProcessTextRequested,
+            is ImeBridgeEvent.RestoreKeyboardMode,
+            is ImeBridgeEvent.RequestOpenTab -> {
                 pendingEvent.set(event)
             }
             else -> Unit

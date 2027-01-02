@@ -78,7 +78,7 @@ class TextPredictionEngine(private val context: Context) {
             "message", "email", "address", "phone", "number", "project", "update", "ready", "done", "check", "send",
             "share", "later", "soon", "here", "where", "very", "really", "always", "never", "maybe", "going", "need",
             "should", "before", "while", "during", "help", "wait", "home", "office", "school", "coffee", "lunch",
-            "dinner", "water", "music", "movie", "photo", "video", "keyboard", "android", "settings", "battery",
+            "dinner", "water", "music", "movie", "photo", "video", "key", "keyboard", "android", "settings", "battery",
             "friend", "family", "brother", "sister", "mother", "father", "team", "company", "start", "finish",
             "question", "answer", "problem", "solution", "perfect", "beautiful", "welcome", "congratulations",
             "understand", "remember", "important", "available", "together", "everything", "something", "anything",
@@ -100,6 +100,15 @@ class TextPredictionEngine(private val context: Context) {
             "salah", "mudah", "susah", "cepat", "lama", "besar", "kecil", "tinggi", "dekat", "jauh", "senang",
             "dokumen", "laporan", "tabel", "grafik", "bahasa", "suara", "tulisan", "tangan", "matematika", "catatan",
             "mohon", "bantu", "cek", "sampai", "berangkat", "rapat", "jadwal", "penting", "selesai", "mulai",
+            // Gen Z Indonesian kekinian lexicon
+            "gue", "gw", "lo", "lu", "bestie", "besti", "slay", "vibes", "spill", "gas", "gaskeun", "gercep",
+            "satset", "mager", "baper", "gabut", "kepo", "santuy", "santay", "cuan", "fomo", "healing", "ghosting",
+            "bucin", "halu", "julid", "pansos", "receh", "salting", "savage", "flexing", "cringe", "valid", "relate",
+            "skena", "kalcer", "jaksel", "jujurly", "literally", "sebenernya", "pokoknya", "gokil", "pecah", "parah",
+            "kocak", "mantul", "ambyar", "gemoy", "skuy", "kuy", "ngab", "nongki", "ngopi", "mabar", "sabi",
+            "gacor", "cuss", "redflag", "greenflag", "overthinking", "burnout", "selfreward", "checkout", "racun",
+            "worthit", "rekomen", "infokan", "merapat", "nggak", "udah", "belom", "gitu", "gini", "kayak", "asli",
+            "nodebat", "wfc", "wfh", "ootd", "ngabuburit", "staycation",
         )
 
         private val ES_WORDS = listOf(
@@ -164,6 +173,15 @@ class TextPredictionEngine(private val context: Context) {
                 "tidak" to listOf("apa-apa", "bisa", "ada"),
                 "belum" to listOf("bisa", "sempat", "ada"),
                 "bisa" to listOf("bantu", "kirim", "tolong"),
+                "spill" to listOf("dong", "bestie", "infonya"),
+                "jujurly" to listOf("keren", "banget", "valid"),
+                "mager" to listOf("banget", "nih", "parah"),
+                "gaskeun" to listOf("bestie", "nongki", "mabar"),
+                "bucin" to listOf("banget", "parah", "nih"),
+                "valid" to listOf("banget", "nodebat", "parah"),
+                "literally" to listOf("keren", "banget", "relate"),
+                "vibes" to listOf("positif", "skena", "santuy"),
+                "gue" to listOf("otw", "mager", "jujurly"),
             ),
             "es" to mapOf(
                 "buenos" to listOf("dias", "tardes"),
@@ -250,8 +268,21 @@ class TextPredictionEngine(private val context: Context) {
             currentWord: String,
             activeLanguages: Set<String> = setOf("en-US", "id-ID"),
             learnedWords: Map<String, Int> = emptyMap(),
+            customAutoCorrectRules: List<AutoCorrectRule> = emptyList(),
         ): SuggestionCandidate? {
-            if (currentWord.length < 3 || !currentWord.all { it.isLetter() || it == '\'' }) return null
+            if (currentWord.length < 2 || !currentWord.all { it.isLetter() || it == '\'' }) return null
+            val customMatch = TextShortcutsRepository.matchAutoCorrect(currentWord, customAutoCorrectRules)
+            if (customMatch != null) {
+                return SuggestionCandidate(
+                    text = customMatch.replacement,
+                    kind = SuggestionKind.AUTOCORRECT,
+                    replaceLength = currentWord.length,
+                    badge = "dict",
+                    isBestFix = true,
+                    sourceLanguage = "dict",
+                )
+            }
+            if (currentWord.length < 3) return null
             val lower = currentWord.lowercase()
             val pool = activeWordPool(activeLanguages)
             val wordSet = pool.mapTo(mutableSetOf()) { it.first }
@@ -317,6 +348,7 @@ class TextPredictionEngine(private val context: Context) {
             activeLanguages: Set<String> = setOf("en-US", "id-ID"),
             autocorrectEnabled: Boolean = true,
             maxResults: Int = 4,
+            customAutoCorrectRules: List<AutoCorrectRule> = emptyList(),
         ): List<SuggestionCandidate> {
             val out = mutableListOf<SuggestionCandidate>()
             val seen = mutableSetOf<String>()
@@ -343,12 +375,13 @@ class TextPredictionEngine(private val context: Context) {
                     )
                 }
 
-                // 2. Highlighted typo autocorrect suggestion
+                // 2. Highlighted custom auto-correction or fuzzy typo fix
                 if (autocorrectEnabled) {
                     bestAutoCorrect(
                         currentWord = currentWord,
                         activeLanguages = activeLanguages,
                         learnedWords = learnedWords,
+                        customAutoCorrectRules = customAutoCorrectRules,
                     )?.let { push(it) }
                 }
 

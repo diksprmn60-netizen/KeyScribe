@@ -135,6 +135,13 @@ data class KeyboardSettings(
     val autoApplyAutocorrectOnSpace: Boolean = false,
     val tinyAsrCustomUrl: String = "",
     val preferAiLayoutOnScan: Boolean = false,
+    val swipeGesturesEnabled: Boolean = true,
+    val backspaceSwipeDeleteWord: Boolean = true,
+    val swipeGestureSensitivity: SwipeGestureSensitivity = SwipeGestureSensitivity.BALANCED,
+    val swipeLeftAction: SwipeGestureAction = SwipeGestureAction.DELETE_WORD,
+    val swipeRightAction: SwipeGestureAction = SwipeGestureAction.NONE,
+    val swipeUpAction: SwipeGestureAction = SwipeGestureAction.NONE,
+    val swipeDownAction: SwipeGestureAction = SwipeGestureAction.MINIMIZE_ISLAND,
     val isLoaded: Boolean = false,
 )
 
@@ -244,6 +251,13 @@ class SettingsRepository(private val context: Context) {
         val AUTO_APPLY_AUTOCORRECT_ON_SPACE = booleanPreferencesKey("auto_apply_autocorrect_on_space")
         val TINYASR_CUSTOM_URL = stringPreferencesKey("tinyasr_custom_url")
         val PREFER_AI_LAYOUT_ON_SCAN = booleanPreferencesKey("prefer_ai_layout_on_scan")
+        val SWIPE_GESTURES_ENABLED = booleanPreferencesKey("swipe_gestures_enabled")
+        val BACKSPACE_SWIPE_DELETE_WORD = booleanPreferencesKey("backspace_swipe_delete_word")
+        val SWIPE_GESTURE_SENSITIVITY = stringPreferencesKey("swipe_gesture_sensitivity")
+        val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
+        val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
+        val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
+        val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = context.keyScribeDataStore.data
@@ -367,6 +381,23 @@ class SettingsRepository(private val context: Context) {
                 autoApplyAutocorrectOnSpace = prefs[Keys.AUTO_APPLY_AUTOCORRECT_ON_SPACE] ?: false,
                 tinyAsrCustomUrl = prefs[Keys.TINYASR_CUSTOM_URL] ?: "",
                 preferAiLayoutOnScan = prefs[Keys.PREFER_AI_LAYOUT_ON_SCAN] ?: false,
+                swipeGesturesEnabled = prefs[Keys.SWIPE_GESTURES_ENABLED] ?: true,
+                backspaceSwipeDeleteWord = prefs[Keys.BACKSPACE_SWIPE_DELETE_WORD] ?: true,
+                swipeGestureSensitivity = prefs[Keys.SWIPE_GESTURE_SENSITIVITY]?.let { name ->
+                    SwipeGestureSensitivity.entries.find { it.name == name }
+                } ?: SwipeGestureSensitivity.BALANCED,
+                swipeLeftAction = prefs[Keys.SWIPE_LEFT_ACTION]?.let { name ->
+                    SwipeGestureAction.entries.find { it.name == name }
+                } ?: SwipeGestureAction.DELETE_WORD,
+                swipeRightAction = prefs[Keys.SWIPE_RIGHT_ACTION]?.let { name ->
+                    SwipeGestureAction.entries.find { it.name == name }
+                } ?: SwipeGestureAction.NONE,
+                swipeUpAction = prefs[Keys.SWIPE_UP_ACTION]?.let { name ->
+                    SwipeGestureAction.entries.find { it.name == name }
+                } ?: SwipeGestureAction.NONE,
+                swipeDownAction = prefs[Keys.SWIPE_DOWN_ACTION]?.let { name ->
+                    SwipeGestureAction.entries.find { it.name == name }
+                } ?: SwipeGestureAction.MINIMIZE_ISLAND,
                 isLoaded = true,
             )
         }
@@ -973,5 +1004,40 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setPreferAiLayoutOnScan(enabled: Boolean) {
         context.keyScribeDataStore.edit { it[Keys.PREFER_AI_LAYOUT_ON_SCAN] = enabled }
+    }
+
+    suspend fun setSwipeGesturesEnabled(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.SWIPE_GESTURES_ENABLED] = enabled }
+    }
+
+    suspend fun setBackspaceSwipeDeleteWord(enabled: Boolean) {
+        context.keyScribeDataStore.edit { it[Keys.BACKSPACE_SWIPE_DELETE_WORD] = enabled }
+    }
+
+    suspend fun setSwipeGestureSensitivity(sensitivity: SwipeGestureSensitivity) {
+        context.keyScribeDataStore.edit { it[Keys.SWIPE_GESTURE_SENSITIVITY] = sensitivity.name }
+    }
+
+    suspend fun setSwipeGestureAction(direction: SwipeGestureDirection, action: SwipeGestureAction) {
+        context.keyScribeDataStore.edit { prefs ->
+            when (direction) {
+                SwipeGestureDirection.LEFT -> prefs[Keys.SWIPE_LEFT_ACTION] = action.name
+                SwipeGestureDirection.RIGHT -> prefs[Keys.SWIPE_RIGHT_ACTION] = action.name
+                SwipeGestureDirection.UP -> prefs[Keys.SWIPE_UP_ACTION] = action.name
+                SwipeGestureDirection.DOWN -> prefs[Keys.SWIPE_DOWN_ACTION] = action.name
+            }
+        }
+    }
+
+    suspend fun resetSwipeGestures() {
+        context.keyScribeDataStore.edit { prefs ->
+            prefs[Keys.SWIPE_GESTURES_ENABLED] = true
+            prefs[Keys.BACKSPACE_SWIPE_DELETE_WORD] = true
+            prefs[Keys.SWIPE_GESTURE_SENSITIVITY] = SwipeGestureSensitivity.BALANCED.name
+            prefs[Keys.SWIPE_LEFT_ACTION] = SwipeGestureAction.DELETE_WORD.name
+            prefs[Keys.SWIPE_RIGHT_ACTION] = SwipeGestureAction.NONE.name
+            prefs[Keys.SWIPE_UP_ACTION] = SwipeGestureAction.NONE.name
+            prefs[Keys.SWIPE_DOWN_ACTION] = SwipeGestureAction.MINIMIZE_ISLAND.name
+        }
     }
 }

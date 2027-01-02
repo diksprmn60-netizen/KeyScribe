@@ -1,5 +1,7 @@
 package com.example.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CheckCircle
@@ -53,9 +56,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -167,6 +172,9 @@ fun GuideScreen(
         // Live Build & Privacy Info Card
         AppVersionCard()
 
+        // Dynamic Island Concept Credit (Nochu by u/Abster2970 on r/SideProject)
+        DynamicIslandCreditCard()
+
         Spacer(modifier = Modifier.height(10.dp))
     }
 }
@@ -233,7 +241,7 @@ private fun GuideHeroCard() {
                 }
             }
             Text(
-                text = "Smart keyboard, multi-clip vault, offline OCR scanner & companion reader suite.",
+                text = "Smart keyboard, Dynamic Island notch, swipe gestures, 44 expression packs & offline OCR scanner.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFE2E8F0),
             )
@@ -273,6 +281,16 @@ private fun FeaturesSection() {
             title = "Flexible Export & Security",
             summary = "Smart filenames, watermark-free PDF/DOCX/TXT/JPG export, AES-128 password lock, and encrypted on-device storage.",
             icon = Icons.Filled.Lock,
+        ),
+        GuideFeatureItem(
+            title = "Dynamic Island & Gestures",
+            summary = "Pull-off top-notch overlay with live waveform, voice, capture, math & scan, plus swipe left/down keyboard shortcuts.",
+            icon = Icons.Filled.AutoFixHigh,
+        ),
+        GuideFeatureItem(
+            title = "Gen Z Dictionary & 44 Packs",
+            summary = "Custom shortcuts, auto-correct with Indonesian Gen Z slang, plus 44 emoji, kaomoji & animated Nano Banana GIF packs.",
+            icon = Icons.Filled.Language,
         ),
     )
 
@@ -615,6 +633,73 @@ private fun AppVersionCard() {
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun DynamicIslandCreditCard() {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surfaceVariant.copy(alpha = 0.65f))
+            .border(1.dp, colors.outlineVariant, RoundedCornerShape(16.dp))
+            .padding(14.dp)
+            .testTag("guide_notch_credit_card"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = stringResource(R.string.notch_credit_title),
+                fontFamily = DisplayFontFamily,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.onSurface,
+            )
+        }
+        Text(
+            text = stringResource(R.string.notch_credit_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        Text(
+            text = "https://www.reddit.com/r/SideProject/s/9Qznu84riw",
+            fontFamily = MonoFontFamily,
+            fontSize = 10.sp,
+            color = colors.primary,
+        )
+        OutlinedButton(
+            onClick = {
+                val intent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.reddit.com/r/SideProject/s/9Qznu84riw"),
+                )
+                runCatching { context.startActivity(intent) }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("guide_notch_credit_link"),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(stringResource(R.string.notch_credit_link_label), fontSize = 12.sp)
         }
     }
 }

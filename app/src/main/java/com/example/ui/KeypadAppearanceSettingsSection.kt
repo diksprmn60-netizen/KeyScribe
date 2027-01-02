@@ -69,6 +69,7 @@ fun KeypadAppearanceSettingsSection(
     settings: KeyboardSettings,
     settingsRepository: SettingsRepository,
     onOpenThemeBuilder: (() -> Unit)? = null,
+    onOpenSubPage: (SettingsSubPage) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -153,15 +154,10 @@ fun KeypadAppearanceSettingsSection(
     }
 
     SectionCard(
-        title = stringResource(R.string.keypad_section_title),
+        title = stringResource(R.string.keypad_theme_label),
         icon = Icons.Filled.AspectRatio,
     ) {
         // Theme preset swatch grid (2 rows x 4 columns)
-        Text(
-            text = stringResource(R.string.keypad_theme_label),
-            style = MaterialTheme.typography.titleSmall,
-            color = colors.onSurface,
-        )
         val presetRows = KeyboardThemePreset.entries.chunked(4)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             presetRows.forEach { rowItems ->
@@ -195,6 +191,26 @@ fun KeypadAppearanceSettingsSection(
         }
 
         Spacer(modifier = Modifier.height(2.dp))
+        SubSettingNavRow(
+            subPage = SettingsSubPage.THEME_POSITION,
+            summaryBadge = "${settings.keyboardWidthMode.label} · Portrait ${settings.bottomExtraGapDp}dp · Landscape ${settings.landscapeBottomExtraGapDp}dp",
+            onClick = { onOpenSubPage(SettingsSubPage.THEME_POSITION) },
+        )
+    }
+}
+
+@Composable
+fun ThemePositionSubPage(
+    settings: KeyboardSettings,
+    settingsRepository: SettingsRepository,
+) {
+    val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+
+    SectionCard(
+        title = stringResource(R.string.sub_theme_position_title),
+        icon = Icons.Filled.AspectRatio,
+    ) {
         Text(
             text = stringResource(R.string.keypad_width_mode_label),
             style = MaterialTheme.typography.titleSmall,

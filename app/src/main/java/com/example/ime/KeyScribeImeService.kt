@@ -41,6 +41,7 @@ import com.example.data.ClipboardItemEntity
 import com.example.data.ClipboardItemType
 import com.example.data.ClipboardVaultRepository
 import com.example.data.HistoryRepository
+import com.example.data.ImeBridgeEvent
 import com.example.data.ImeEventBus
 import com.example.data.KeyScribeDatabase
 import com.example.data.KeyboardSettings
@@ -105,6 +106,7 @@ class KeyScribeImeService : InputMethodService() {
     private var rootComposeView: View? = null
     private var bottomNavPaddingPx by mutableIntStateOf(0)
     private var wordContext by mutableStateOf("" to "")
+    private var overlayStartedFromMinimize = false
 
     private fun refreshWordContext() {
         if (sessionInfo.isPasswordField || sessionInfo.isIncognitoField) {
@@ -364,10 +366,16 @@ class KeyScribeImeService : InputMethodService() {
         }
 
         override fun openSettingsApp() {
+            ImeEventBus.emit(ImeBridgeEvent.RequestOpenTab("SETTINGS"))
             val intent = Intent(this@KeyScribeImeService, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra("extra_start_tab", "SETTINGS")
             }
             startActivity(intent)
+        }
+
+        override fun requestOverlayPermission() {
+            TrampolineActivity.start(this@KeyScribeImeService, TrampolineActivity.ACTION_REQUEST_OVERLAY)
         }
 
         override fun toggleFloatingOverlay() {
@@ -377,8 +385,10 @@ class KeyScribeImeService : InputMethodService() {
             }
             val active = ImeEventBus.miniWindowState.value.isOverlayActive
             if (active) {
+                overlayStartedFromMinimize = false
                 FloatingOverlayService.stop(this@KeyScribeImeService)
             } else {
+                overlayStartedFromMinimize = false
                 FloatingOverlayService.start(this@KeyScribeImeService)
             }
         }
@@ -397,6 +407,15 @@ class KeyScribeImeService : InputMethodService() {
 
         override fun onSurfaceModeChanged(mode: KeyboardSurfaceMode) {
             currentSurfaceMode = mode
+            if (mode == KeyboardSurfaceMode.MINI_PILL) {
+                if (Settings.canDrawOverlays(this@KeyScribeImeService)) {
+                    overlayStartedFromMinimize = true
+                    FloatingOverlayService.startDocked(this@KeyScribeImeService)
+                }
+            } else if (overlayStartedFromMinimize) {
+                overlayStartedFromMinimize = false
+                FloatingOverlayService.stop(this@KeyScribeImeService)
+            }
             rootComposeView?.requestLayout()
         }
     }
@@ -446,6 +465,20 @@ class KeyScribeImeService : InputMethodService() {
         }
         serviceScope.launch {
             clipboardVault.sweepOrphansAndStaleCaptures()
+        }
+        serviceScope.launch {
+            ImeEventBus.events.collect { event ->
+                if (event is ImeBridgeEvent.RestoreKeyboardMode) {
+                    val mode = KeyboardMode.entries.find { it.name == event.modeName } ?: KeyboardMode.QWERTY
+                    initialModeOverride = mode
+                    requestedSurfaceMode = KeyboardSurfaceMode.FULL
+                    if (event.collapseOverlay && overlayStartedFromMinimize) {
+                        overlayStartedFromMinimize = false
+                        FloatingOverlayService.stop(this@KeyScribeImeService)
+                    }
+                    runCatching { requestShowSelf(0) }
+                }
+            }
         }
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         runCatching { clipboardManager?.addPrimaryClipChangedListener(autoSaveClipListener) }
@@ -499,6 +532,7 @@ class KeyScribeImeService : InputMethodService() {
                         onToggleClipboardHistory = { enabled ->
                             serviceScope.launch { settingsRepository.setClipboardHistoryEnabled(enabled) }
                         },
+                        useTopNotchWhenMinimized = true,
                         editActions = KeyboardLayoutEditActions(
                             onUpdateStripOrder = { order ->
                                 serviceScope.launch { settingsRepository.setStripOrder(order) }
@@ -629,7 +663,12 @@ class KeyScribeImeService : InputMethodService() {
             val measuredH = inputView.height.coerceAtLeast(1)
             val density = resources.displayMetrics.density
             val chromePx = when (currentSurfaceMode) {
-                KeyboardSurfaceMode.MINI_PILL -> (72 * density).toInt() + bottomNavPaddingPx
+                KeyboardSurfaceMode.MINI_PILL -> if (Settings.canDrawOverlays(this)) {
+                    // Dynamic Island overlay renders at the top camera cutout; leave bottom nav 100% clear
+                    0
+                } else {
+                    (96 * density).toInt() + bottomNavPaddingPx
+                }
                 KeyboardSurfaceMode.COMPACT_BAR -> (112 * density).toInt() + bottomNavPaddingPx
                 KeyboardSurfaceMode.FULL -> measuredH
             }.coerceAtMost(measuredH)
@@ -637,6 +676,9 @@ class KeyScribeImeService : InputMethodService() {
             outInsets.contentTopInsets = top
             outInsets.visibleTopInsets = top
             outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
+            if (chromePx == 0) {
+                outInsets.touchableRegion.setEmpty()
+            }
         } else {
             outInsets.contentTopInsets = 0
             outInsets.visibleTopInsets = 0
@@ -745,6 +787,10 @@ class KeyScribeImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        if (overlayStartedFromMinimize) {
+            overlayStartedFromMinimize = false
+            FloatingOverlayService.stop(this)
+        }
         runCatching { clipboardManager?.removePrimaryClipChangedListener(autoSaveClipListener) }
         peripheralMonitor.stop()
         serviceScope.cancel()

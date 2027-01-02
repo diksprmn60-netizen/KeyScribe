@@ -99,7 +99,9 @@ import com.example.data.KeyboardLayoutMode
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardStrip
 import com.example.data.KeyboardStripOrder
+import com.example.data.KeyboardWidthMode
 import com.example.data.SettingsRepository
+import com.example.data.SwipeGestureAction
 import com.example.data.ToolbarTool
 import com.example.data.languagePillBadge
 import com.example.text.SuggestionCandidate
@@ -133,6 +135,7 @@ fun KeyScribeKeyboardRoot(
     onClearRequestedSurfaceMode: () -> Unit = {},
     onUpdateLayoutMode: ((KeyboardLayoutMode) -> Unit)? = null,
     onToggleClipboardHistory: ((Boolean) -> Unit)? = null,
+    useTopNotchWhenMinimized: Boolean = false,
     editActions: KeyboardLayoutEditActions = KeyboardLayoutEditActions.DEFAULT,
     modifier: Modifier = Modifier,
 ) {
@@ -154,6 +157,9 @@ fun KeyScribeKeyboardRoot(
     }
     val shortcuts by effectiveShortcutsRepo.shortcutsFlow.collectAsState(
         initial = TextShortcutsRepository.STARTER_SHORTCUTS
+    )
+    val autoCorrectRules by effectiveShortcutsRepo.autoCorrectRulesFlow.collectAsState(
+        initial = TextShortcutsRepository.STARTER_AUTOCORRECT_RULES
     )
     val learnedWords by effectivePredictionEngine.learnedWordsFlow.collectAsState(
         initial = emptyMap()
@@ -323,7 +329,28 @@ fun KeyScribeKeyboardRoot(
                 toastBanner = if (ok) "Pasted ${event.item.title}" else "Copied ${event.item.title}"
             }
             is ImeBridgeEvent.MathProcessTextRequested -> Unit
+            is ImeBridgeEvent.RestoreKeyboardMode -> {
+                val targetMode = KeyboardMode.entries.find { it.name == event.modeName } ?: KeyboardMode.QWERTY
+                activeMode = if (sessionInfo.isPasswordField && targetMode != KeyboardMode.TRACKPAD) {
+                    KeyboardMode.QWERTY
+                } else {
+                    targetMode
+                }
+                manualSurface = KeyboardSurfaceMode.FULL
+            }
+            is ImeBridgeEvent.ToggleKeyboardPinRequested -> {
+                isPinnedOpen = !isPinnedOpen
+                if (isPinnedOpen) {
+                    manualSurface = KeyboardSurfaceMode.FULL
+                }
+                ImeEventBus.updateMiniWindow { it.copy(isPinnedOpen = isPinnedOpen) }
+            }
+            is ImeBridgeEvent.RequestOpenTab -> Unit
         }
+    }
+
+    LaunchedEffect(isPinnedOpen) {
+        ImeEventBus.updateMiniWindow { it.copy(isPinnedOpen = isPinnedOpen) }
     }
 
     // Drain any replayable event emitted while the IME view was recreating, then collect live events
@@ -347,12 +374,18 @@ fun KeyScribeKeyboardRoot(
     val effectiveBottomInset = bottomNavPaddingDp + outerBottomLift
 
     if (effectiveSurfaceMode == KeyboardSurfaceMode.MINI_PILL) {
+        val canDrawOverlay = android.provider.Settings.canDrawOverlays(context)
+        if (useTopNotchWhenMinimized && canDrawOverlay) {
+            // Top camera-cutout Dynamic Island overlay handles minimized chrome so bottom nav is 100% clear
+            Spacer(modifier = Modifier.height(1.dp))
+            return
+        }
         val reasonLabel = when {
             peripheralState.hasHardwareKeyboard && peripheralState.hasExternalMouse -> "KB + Mouse"
             peripheralState.hasHardwareKeyboard -> "HW Keyboard"
             peripheralState.hasExternalMouse -> "Mouse Ready"
             !sessionInfo.hasEditableFocus -> "No Field"
-            else -> "Minimized"
+            else -> "Notch"
         }
         CollapsedCornerPill(
             peripheralState = peripheralState,
@@ -360,6 +393,8 @@ fun KeyScribeKeyboardRoot(
             isPasswordField = sessionInfo.isPasswordField,
             reasonLabel = reasonLabel,
             isPinnedOpen = isPinnedOpen,
+            showTopNotchPrompt = useTopNotchWhenMinimized && !canDrawOverlay,
+            onRequestTopNotchPermission = { controller.requestOverlayPermission() },
             onExpand = { manualSurface = KeyboardSurfaceMode.FULL },
             onTogglePin = {
                 isPinnedOpen = !isPinnedOpen
@@ -367,10 +402,21 @@ fun KeyScribeKeyboardRoot(
             },
             onQuickVoice = {
                 activeMode = KeyboardMode.VOICE
-                manualSurface = KeyboardSurfaceMode.COMPACT_BAR
+                manualSurface = KeyboardSurfaceMode.FULL
             },
+            onQuickMath = {
+                activeMode = KeyboardMode.MATH
+                manualSurface = KeyboardSurfaceMode.FULL
+            },
+            onQuickScan = { controller.requestScanDocument() },
             onQuickCapture = { controller.requestCaptureScreen() },
-            modifier = modifier.padding(bottom = effectiveBottomInset),
+            onOpenSettings = { controller.openSettingsApp() },
+            onCopy = { text ->
+                val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                cb?.setPrimaryClip(android.content.ClipData.newPlainText("KeyScribe", text))
+            },
+            onInsert = { text -> controller.commitText(text) },
+            modifier = modifier.padding(bottom = bottomNavPaddingDp + 8.dp),
         )
         return
     }
@@ -918,7 +964,7 @@ fun KeyScribeKeyboardRoot(
             val suggestions = if (isPrivateField) {
                 emptyList()
             } else {
-                remember(wordContext, shortcuts, learnedWords, settings.activeLanguages, settings.autocorrectEnabled) {
+                remember(wordContext, shortcuts, autoCorrectRules, learnedWords, settings.activeLanguages, settings.autocorrectEnabled) {
                     TextPredictionEngine.suggest(
                         currentWord = wordContext.second,
                         previousWord = wordContext.first,
@@ -927,6 +973,7 @@ fun KeyScribeKeyboardRoot(
                         activeLanguages = settings.activeLanguages,
                         autocorrectEnabled = settings.autocorrectEnabled,
                         maxResults = 4,
+                        customAutoCorrectRules = autoCorrectRules,
                     )
                 }
             }
@@ -1028,6 +1075,7 @@ fun KeyScribeKeyboardRoot(
                     settings = settings,
                     sessionInfo = sessionInfo,
                     shortcuts = shortcuts,
+                    autoCorrectRules = autoCorrectRules,
                     learnedWords = learnedWords,
                     onWordCommitted = { word ->
                         lastAutoCorrection = null
@@ -1055,6 +1103,71 @@ fun KeyScribeKeyboardRoot(
                             selectedEditPart = EditModePart.KEYBOARD
                             pinchReadout = null
                             toastBanner = null
+                        }
+                    },
+                    isEditMode = isEditMode,
+                    onSwipeGesture = { _, action ->
+                        val isPrivate = sessionInfo.isPasswordField
+                        when (action) {
+                            SwipeGestureAction.NONE, SwipeGestureAction.TOGGLE_CAPS -> Unit
+                            SwipeGestureAction.DELETE_WORD -> {
+                                haptics.perform(KeyHapticCategory.BACKSPACE, settings)
+                                controller.deleteLastWord()
+                            }
+                            SwipeGestureAction.CLEAR_LINE -> {
+                                haptics.perform(KeyHapticCategory.BACKSPACE, settings)
+                                controller.clearCurrentLine()
+                                toastBanner = context.getString(R.string.gesture_toast_cleared_line)
+                            }
+                            SwipeGestureAction.MINIMIZE_ISLAND -> {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                manualSurface = KeyboardSurfaceMode.MINI_PILL
+                            }
+                            SwipeGestureAction.COMPACT_BAR -> if (!isPrivate) {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                manualSurface = KeyboardSurfaceMode.COMPACT_BAR
+                            }
+                            SwipeGestureAction.CURSOR_WORD_LEFT -> {
+                                haptics.perform(KeyHapticCategory.TRACKPAD_TICK, settings)
+                                controller.moveCursor(-5, 0, extendSelection = false)
+                            }
+                            SwipeGestureAction.CURSOR_WORD_RIGHT -> {
+                                haptics.perform(KeyHapticCategory.TRACKPAD_TICK, settings)
+                                controller.moveCursor(5, 0, extendSelection = false)
+                            }
+                            SwipeGestureAction.QUICK_PASTE -> if (!isPrivate) {
+                                quickPasteClipboard()
+                            }
+                            SwipeGestureAction.UNDO -> {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                controller.performContextAction(EditContextAction.UNDO)
+                            }
+                            SwipeGestureAction.OPEN_VOICE -> if (!isPrivate) {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.VOICE
+                            }
+                            SwipeGestureAction.OPEN_MATH -> if (!isPrivate) {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.MATH
+                            }
+                            SwipeGestureAction.OPEN_SCAN -> if (!isPrivate) {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.SCAN
+                            }
+                            SwipeGestureAction.OPEN_HISTORY -> if (!isPrivate) {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                activeMode = KeyboardMode.HISTORY
+                            }
+                            SwipeGestureAction.TOGGLE_ONE_HAND -> {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                val nextWidth = when (settings.keyboardWidthMode) {
+                                    KeyboardWidthMode.FULL -> KeyboardWidthMode.ONE_HAND_LEFT
+                                    KeyboardWidthMode.ONE_HAND_LEFT -> KeyboardWidthMode.ONE_HAND_RIGHT
+                                    KeyboardWidthMode.ONE_HAND_RIGHT -> KeyboardWidthMode.FULL
+                                }
+                                scope.launch { fallbackSettingsRepo.setKeyboardWidthMode(nextWidth) }
+                                toastBanner = nextWidth.label
+                            }
                         }
                     },
                 )

@@ -107,8 +107,17 @@ private enum class AppTab(
 }
 
 class MainActivity : ComponentActivity() {
+    private var requestedStartTab by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        requestedStartTab = intent.getStringExtra("extra_start_tab")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedStartTab = intent?.getStringExtra("extra_start_tab")
 
         // STEP 1: Configure Firebase App Check with launch intent before UI or Firebase calls.
         configureAppCheck(this, intent)
@@ -175,6 +184,8 @@ class MainActivity : ComponentActivity() {
                         shortcutsRepository = shortcutsRepository,
                         predictionEngine = predictionEngine,
                         updateCenter = updateCenter,
+                        requestedStartTab = requestedStartTab,
+                        onClearRequestedStartTab = { requestedStartTab = null },
                     )
                 }
             }
@@ -192,6 +203,8 @@ private fun KeyScribeAppShell(
     shortcutsRepository: TextShortcutsRepository,
     predictionEngine: TextPredictionEngine,
     updateCenter: UpdateCenterRepository,
+    requestedStartTab: String? = null,
+    onClearRequestedStartTab: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -218,15 +231,28 @@ private fun KeyScribeAppShell(
         hasMic = granted
     }
 
+    LaunchedEffect(requestedStartTab) {
+        if (!requestedStartTab.isNullOrBlank()) {
+            AppTab.entries.find { it.name == requestedStartTab }?.let { currentTab = it }
+            onClearRequestedStartTab()
+        }
+    }
+
     LaunchedEffect(Unit) {
         ImeEventBus.consumePendingMathRequest()?.let { pending ->
             incomingMathText = pending.text
             currentTab = AppTab.STUDIO
         }
         ImeEventBus.events.collect { event ->
-            if (event is ImeBridgeEvent.MathProcessTextRequested) {
-                incomingMathText = event.text
-                currentTab = AppTab.STUDIO
+            when (event) {
+                is ImeBridgeEvent.MathProcessTextRequested -> {
+                    incomingMathText = event.text
+                    currentTab = AppTab.STUDIO
+                }
+                is ImeBridgeEvent.RequestOpenTab -> {
+                    AppTab.entries.find { it.name == event.tabName }?.let { currentTab = it }
+                }
+                else -> Unit
             }
         }
     }

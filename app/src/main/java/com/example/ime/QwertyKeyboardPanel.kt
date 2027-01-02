@@ -6,8 +6,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -49,8 +53,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -64,6 +72,10 @@ import com.example.data.KeyboardLayoutMode
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardStylePreset
 import com.example.data.KeyboardWidthMode
+import com.example.data.SwipeGestureAction
+import com.example.data.SwipeGestureDetectorLogic
+import com.example.data.SwipeGestureDirection
+import com.example.text.AutoCorrectRule
 import com.example.text.TextPredictionEngine
 import com.example.text.TextShortcut
 import com.example.text.TextShortcutsRepository
@@ -98,6 +110,7 @@ fun QwertyKeyboardPanel(
     settings: KeyboardSettings,
     sessionInfo: InputSessionInfo,
     shortcuts: List<TextShortcut> = emptyList(),
+    autoCorrectRules: List<AutoCorrectRule> = emptyList(),
     learnedWords: Map<String, Int> = emptyMap(),
     onWordCommitted: (String) -> Unit = {},
     onAutoCorrected: (original: String, corrected: String) -> Unit = { _, _ -> },
@@ -106,6 +119,8 @@ fun QwertyKeyboardPanel(
     onOpenTrackpad: () -> Unit,
     onOpenEmoji: (() -> Unit)? = null,
     onEnterEditMode: () -> Unit = {},
+    isEditMode: Boolean = false,
+    onSwipeGesture: (SwipeGestureDirection, SwipeGestureAction) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     if (settings.stylePreset == KeyboardStylePreset.T9) {
@@ -114,6 +129,7 @@ fun QwertyKeyboardPanel(
             settings = settings,
             sessionInfo = sessionInfo,
             shortcuts = shortcuts,
+            autoCorrectRules = autoCorrectRules,
             onWordCommitted = onWordCommitted,
             onShortcutExpanded = onShortcutExpanded,
             modifier = modifier,
@@ -122,8 +138,11 @@ fun QwertyKeyboardPanel(
     }
     val palette = LocalKeyboardPalette.current
     val haptics = rememberKeyboardHapticController()
+    val density = LocalDensity.current
     val latestSettings by rememberUpdatedState(settings)
+    val latestOnSwipeGesture by rememberUpdatedState(onSwipeGesture)
     val latestShortcuts by rememberUpdatedState(shortcuts)
+    val latestAutoCorrectRules by rememberUpdatedState(autoCorrectRules)
     val latestLearnedWords by rememberUpdatedState(learnedWords)
     var shiftState by remember { mutableStateOf(ShiftState.ONCE) }
     var keyPage by remember { mutableStateOf(KeyPage.LETTERS) }
@@ -177,11 +196,12 @@ fun QwertyKeyboardPanel(
             latestSettings.autoApplyAutocorrectOnSpace &&
             !sessionInfo.isPasswordField &&
             !sessionInfo.isIncognitoField
-        if (canAutoCorrect && activeWord.length >= 3) {
+        if (canAutoCorrect && activeWord.length >= 2) {
             val fix = TextPredictionEngine.bestAutoCorrect(
                 currentWord = activeWord,
                 activeLanguages = latestSettings.activeLanguages,
                 learnedWords = latestLearnedWords,
+                customAutoCorrectRules = latestAutoCorrectRules,
             )
             if (fix != null && fix.text != activeWord) {
                 controller.replaceWordBeforeCursor(activeWord.length, "${fix.text} ")
@@ -230,6 +250,74 @@ fun QwertyKeyboardPanel(
                             val event = awaitPointerEvent()
                             if (event.changes.any { it.type == PointerType.Stylus && it.pressed }) {
                                 onStylusDetected()
+                            }
+                        }
+                    }
+                }
+            }
+            .pointerInput(isEditMode, settings.swipeGesturesEnabled, settings.swipeGestureSensitivity) {
+                if (!isEditMode && latestSettings.swipeGesturesEnabled) {
+                    val triggerPx = with(density) {
+                        latestSettings.swipeGestureSensitivity.triggerDistanceDp.dp.toPx()
+                    }
+                    awaitEachGesture {
+                        val firstDownEvent = awaitPointerEvent(PointerEventPass.Main)
+                        val down = firstDownEvent.changes.firstOrNull { it.changedToDown() } ?: return@awaitEachGesture
+                        if (firstDownEvent.changes.count { it.pressed } > 1) return@awaitEachGesture
+                        val pointerId = down.id
+                        val startPos = down.position
+                        var triggered = false
+                        while (true) {
+                            val pass = if (triggered) PointerEventPass.Initial else PointerEventPass.Main
+                            val event = awaitPointerEvent(pass)
+                            if (event.changes.count { it.pressed } > 1) {
+                                break
+                            }
+                            val tracked = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (!triggered && tracked.isConsumed) {
+                                break
+                            }
+                            if (!tracked.pressed || tracked.changedToUp()) {
+                                if (triggered) tracked.consume()
+                                break
+                            }
+                            if (!triggered) {
+                                val dx = tracked.position.x - startPos.x
+                                val dy = tracked.position.y - startPos.y
+                                val direction = SwipeGestureDetectorLogic.resolveDirection(
+                                    dx = dx,
+                                    dy = dy,
+                                    triggerDistancePx = triggerPx,
+                                )
+                                if (direction != null) {
+                                    val action = when (direction) {
+                                        SwipeGestureDirection.LEFT -> latestSettings.swipeLeftAction
+                                        SwipeGestureDirection.RIGHT -> latestSettings.swipeRightAction
+                                        SwipeGestureDirection.UP -> latestSettings.swipeUpAction
+                                        SwipeGestureDirection.DOWN -> latestSettings.swipeDownAction
+                                    }
+                                    if (action != SwipeGestureAction.NONE) {
+                                        triggered = true
+                                        tracked.consume()
+                                        if (action == SwipeGestureAction.TOGGLE_CAPS) {
+                                            tapHaptic(KeyHapticCategory.ACTIONS)
+                                            if (keyPage != KeyPage.LETTERS) {
+                                                keyPage = KeyPage.LETTERS
+                                            }
+                                            shiftState = when (shiftState) {
+                                                ShiftState.OFF -> ShiftState.ONCE
+                                                ShiftState.ONCE -> ShiftState.LOCKED
+                                                ShiftState.LOCKED -> ShiftState.OFF
+                                            }
+                                        } else {
+                                            latestOnSwipeGesture(direction, action)
+                                        }
+                                    } else {
+                                        break
+                                    }
+                                }
+                            } else {
+                                tracked.consume()
                             }
                         }
                     }
@@ -412,6 +500,14 @@ fun QwertyKeyboardPanel(
                         onRepeatDelete = {
                             tapHaptic(KeyHapticCategory.BACKSPACE_REPEAT)
                             controller.deleteBackward(1)
+                        },
+                        onSwipeLeftDeleteWord = if (settings.swipeGesturesEnabled && settings.backspaceSwipeDeleteWord) {
+                            {
+                                tapHaptic(KeyHapticCategory.BACKSPACE)
+                                controller.deleteLastWord()
+                            }
+                        } else {
+                            null
                         },
                     )
                 }
@@ -812,36 +908,88 @@ internal fun BackspaceKeyCap(
     iconSize: Dp = 20.dp,
     onDelete: () -> Unit,
     onRepeatDelete: () -> Unit,
+    onSwipeLeftDeleteWord: (() -> Unit)? = null,
 ) {
     val palette = LocalKeyboardPalette.current
     val visualStyle = LocalKeyboardVisualStyle.current
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val latestOnSwipeLeftWord by rememberUpdatedState(onSwipeLeftDeleteWord)
     var isHolding by remember { mutableStateOf(false) }
+    var isSwipingWord by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
             .graphicsLayer {
-                val s = if (isHolding) 0.94f else 1f
+                val s = if (isHolding || isSwipingWord) 0.94f else 1f
                 scaleX = s
                 scaleY = s
             }
             .keyCapGlow(
                 style = visualStyle,
                 cornerRadius = cornerRadius,
-                pressed = isHolding,
-                isAccentKey = false,
+                pressed = isHolding || isSwipingWord,
+                isAccentKey = isSwipingWord,
             )
             .clip(RoundedCornerShape(cornerRadius))
-            .background(if (isHolding) palette.keyPressed else palette.keySpecial)
-            .border(0.75.dp, palette.border.copy(alpha = 0.55f), RoundedCornerShape(cornerRadius))
+            .background(
+                when {
+                    isSwipingWord -> palette.accent.copy(alpha = 0.24f)
+                    isHolding -> palette.keyPressed
+                    else -> palette.keySpecial
+                }
+            )
+            .border(
+                width = if (isSwipingWord) 1.dp else 0.75.dp,
+                color = if (isSwipingWord) palette.accent else palette.border.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(cornerRadius),
+            )
+            .pointerInput(onSwipeLeftDeleteWord != null) {
+                if (onSwipeLeftDeleteWord != null) {
+                    val firstTriggerPx = with(density) { 28.dp.toPx() }
+                    val repeatStepPx = with(density) { 32.dp.toPx() }
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var totalDx = 0f
+                        var deletedInitial = false
+                        val dragResult = awaitHorizontalTouchSlopOrCancellation(down.id) { change, overSlop ->
+                            if (overSlop < 0f) {
+                                change.consume()
+                                totalDx += overSlop
+                            }
+                        }
+                        if (dragResult != null) {
+                            isSwipingWord = true
+                            isHolding = false
+                            try {
+                                horizontalDrag(dragResult.id) { change ->
+                                    val dx = change.positionChange().x
+                                    change.consume()
+                                    totalDx += dx
+                                    if (!deletedInitial && totalDx <= -firstTriggerPx) {
+                                        deletedInitial = true
+                                        totalDx += firstTriggerPx
+                                        latestOnSwipeLeftWord?.invoke()
+                                    } else if (deletedInitial && totalDx <= -repeatStepPx) {
+                                        totalDx += repeatStepPx
+                                        latestOnSwipeLeftWord?.invoke()
+                                    }
+                                }
+                            } finally {
+                                isSwipingWord = false
+                            }
+                        }
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { onDelete() },
+                    onTap = { if (!isSwipingWord) onDelete() },
                     onPress = {
                         isHolding = true
                         val repeatJob = scope.launch {
                             delay(340)
-                            while (isHolding) {
+                            while (isHolding && !isSwipingWord) {
                                 onRepeatDelete()
                                 delay(48)
                             }
@@ -857,7 +1005,7 @@ internal fun BackspaceKeyCap(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.Backspace,
             contentDescription = "Backspace",
-            tint = palette.keyText,
+            tint = if (isSwipingWord) palette.accent else palette.keyText,
             modifier = Modifier.size(iconSize),
         )
     }

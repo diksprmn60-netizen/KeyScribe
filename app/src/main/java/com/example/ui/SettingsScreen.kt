@@ -10,7 +10,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -50,6 +52,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,6 +77,7 @@ import com.example.data.ImeEventBus
 import com.example.data.KeyboardSettings
 import com.example.data.SettingsRepository
 import com.example.data.UpdateCenterRepository
+import com.example.expression.ExpressionPackCatalog
 import com.example.expression.ExpressionPackRepository
 import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.DisplayFontFamily
@@ -124,13 +129,23 @@ fun SettingsScreen(
     }
 
     var activeDeckName by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeSubPageName by rememberSaveable { mutableStateOf<String?>(null) }
     var showThemeBuilder by rememberSaveable { mutableStateOf(false) }
     val activeDeck = remember(activeDeckName) {
         activeDeckName?.let { name -> SettingsDeck.entries.find { it.name == name } }
     }
+    val activeSubPage = remember(activeSubPageName, activeDeck) {
+        activeSubPageName?.let { name ->
+            SettingsSubPage.entries.find { it.name == name && it.parentDeck == activeDeck }
+        }
+    }
 
-    BackHandler(enabled = activeDeck != null && !showThemeBuilder) {
-        activeDeckName = null
+    BackHandler(enabled = (activeSubPage != null || activeDeck != null) && !showThemeBuilder) {
+        if (activeSubPage != null) {
+            activeSubPageName = null
+        } else {
+            activeDeckName = null
+        }
     }
 
     var isCheckingUpdates by remember { mutableStateOf(false) }
@@ -191,7 +206,7 @@ fun SettingsScreen(
             }
         }
         SettingsDeck.HAPTICS -> if (settings.hapticsEnabled) "On · ${settings.hapticPreset.label}" else "Off"
-        SettingsDeck.TOOLBAR -> "${settings.visibleToolbarModes.size} tools · 40 packs"
+        SettingsDeck.TOOLBAR -> "${settings.visibleToolbarModes.size} tools · ${ExpressionPackCatalog.ALL_PACKS.size} packs"
         SettingsDeck.VOICE -> "${settings.activeVoiceLanguageTag} · ${settings.voiceEngineMode.label}"
         SettingsDeck.STORAGE -> "${settings.totalVaultLimitMb} MB · ${if (settings.autoCheckUpdates) "Auto" else "Manual"}"
     }
@@ -315,7 +330,10 @@ fun SettingsScreen(
                                     deck = item,
                                     summary = deckSummary(item),
                                     needsAttention = item == SettingsDeck.SETUP && readyCount < 3,
-                                    onClick = { activeDeckName = item.name },
+                                    onClick = {
+                                        activeSubPageName = null
+                                        activeDeckName = item.name
+                                    },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -328,7 +346,8 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
         } else {
-            // Focused Deck Detail View with quick horizontal deck flipper
+            // Focused Deck / Sub-Setting View with breadcrumb header & quick horizontal deck flipper
+            val currentSubPage = activeSubPage
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
@@ -337,32 +356,65 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(
-                        onClick = { activeDeckName = null },
-                        modifier = Modifier.testTag("settings_deck_back"),
+                        onClick = {
+                            if (currentSubPage != null) {
+                                activeSubPageName = null
+                            } else {
+                                activeDeckName = null
+                            }
+                        },
+                        modifier = Modifier.testTag(
+                            if (currentSubPage != null) "settings_subpage_back" else "settings_deck_back"
+                        ),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Settings decks",
+                            contentDescription = if (currentSubPage != null) {
+                                "Back to ${deck.title}"
+                            } else {
+                                "Back to Settings decks"
+                            },
                             tint = colors.onBackground,
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = deck.title,
-                            fontFamily = DisplayFontFamily,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = deck.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (currentSubPage != null) {
+                            Text(
+                                text = deck.title,
+                                fontFamily = MonoFontFamily,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = stringResource(currentSubPage.titleRes),
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            Text(
+                                text = deck.title,
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = deck.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
 
@@ -384,7 +436,10 @@ fun SettingsScreen(
                                     if (selected) colors.primary else colors.outlineVariant,
                                     RoundedCornerShape(999.dp),
                                 )
-                                .clickable { activeDeckName = item.name }
+                                .clickable {
+                                    activeSubPageName = null
+                                    activeDeckName = item.name
+                                }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("deck_tab_${item.name.lowercase()}"),
                             verticalAlignment = Alignment.CenterVertically,
@@ -408,118 +463,253 @@ fun SettingsScreen(
                     }
                 }
 
-                Column(
+                val triggerCheckUpdates: () -> Unit = {
+                    isCheckingUpdates = true
+                    updateStatusBanner = null
+                    scope.launch {
+                        settingsRepository.setUpdateFeedUrl(feedUrlDraft)
+                        val summary = updateCenter.checkAllUpdates(
+                            onlineAiEnabled = settings.onlineAiEnabled,
+                            customFeedUrl = feedUrlDraft.trim(),
+                            handwritingLang = settings.handwritingLanguageTag,
+                        )
+                        updateStatusBanner = summary.remoteFeedStatus +
+                            if (summary.updatesFound > 0) " · ${summary.updatesFound} pack(s) need attention" else " · All up to date"
+                        isCheckingUpdates = false
+                    }
+                }
+
+                val triggerDownloadInkModel: () -> Unit = {
+                    isDownloadingModel = true
+                    scope.launch {
+                        val rec = HandwritingRecognizer()
+                        val ok = rec.ensureModelDownloaded(settings.handwritingLanguageTag)
+                        rec.close()
+                        updateStatusBanner = if (ok) {
+                            "Downloaded Digital Ink pack (${settings.handwritingLanguageTag})"
+                        } else {
+                            "Digital Ink download failed. Check network connection."
+                        }
+                        updateCenter.checkAllUpdates(
+                            settings.onlineAiEnabled,
+                            settings.updateFeedUrl,
+                            settings.handwritingLanguageTag,
+                        )
+                        isDownloadingModel = false
+                    }
+                }
+
+                AnimatedContent(
+                    targetState = currentSubPage,
+                    transitionSpec = {
+                        if (targetState != null && initialState == null) {
+                            (fadeIn(tween(180)) + slideInHorizontally(tween(200)) { it / 12 }) togetherWith
+                                (fadeOut(tween(120)) + slideOutHorizontally(tween(160)) { -it / 16 })
+                        } else if (targetState == null && initialState != null) {
+                            (fadeIn(tween(180)) + slideInHorizontally(tween(200)) { -it / 12 }) togetherWith
+                                (fadeOut(tween(120)) + slideOutHorizontally(tween(160)) { it / 16 })
+                        } else {
+                            fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    when (deck) {
-                        SettingsDeck.SETUP -> SetupAndPrivacyDeckPanel(
-                            settings = settings,
-                            settingsRepository = settingsRepository,
-                            isImeEnabled = isImeEnabled,
-                            isImeSelected = isImeSelected,
-                            hasMicPermission = hasMicPermission,
-                            onOpenImeSettings = onOpenImeSettings,
-                            onShowImePicker = onShowImePicker,
-                            onRequestMic = onRequestMic,
-                            scope = scope,
-                        )
-                        SettingsDeck.STYLE -> KeyboardLayoutTweaksSection(
-                            settings = settings,
-                            settingsRepository = settingsRepository,
-                        )
-                        SettingsDeck.THEME -> KeypadAppearanceSettingsSection(
-                            settings = settings,
-                            settingsRepository = settingsRepository,
-                            onOpenThemeBuilder = { showThemeBuilder = true },
-                        )
-                        SettingsDeck.TYPING -> TypingAndAiDeckPanel(
-                            settings = settings,
-                            settingsRepository = settingsRepository,
-                            shortcutsRepository = effectiveShortcutsRepo,
-                            updateCenter = updateCenter,
-                            scope = scope,
-                        )
-                        SettingsDeck.HAPTICS -> HapticsSettingsSection(
-                            settings = settings,
-                            settingsRepository = settingsRepository,
-                        )
-                        SettingsDeck.TOOLBAR -> ToolbarAndPacksDeckPanel(
-                            settings = settings,
-                            settingsRepository = settingsRepository,
-                            expressionRepository = expressionRepository,
-                            packStates = packStates,
-                            packsNotice = packsNotice,
-                            onOpenPacksDialog = { showPacksDialog = true },
-                            onPacksNotice = { packsNotice = it },
-                            scope = scope,
-                        )
-                        SettingsDeck.VOICE -> VoiceAndMiniDeckPanel(
-                            settings = settings,
-                            settingsRepository = settingsRepository,
-                            tinyAsrInfo = tinyAsrInfo,
-                            voiceLangManager = voiceLangManager,
-                            voiceLangStatuses = voiceLangStatuses,
-                            miniWindowState = miniWindowState,
-                            hasOverlayPermission = hasOverlayPermission,
-                            overlayNotice = overlayNotice,
-                            onOverlayNotice = { overlayNotice = it },
-                            scope = scope,
-                        )
-                        SettingsDeck.STORAGE -> StorageAndUpdatesDeckPanel(
-                            settings = settings,
-                            settingsRepository = settingsRepository,
-                            toolVersions = toolVersions,
-                            lastCheckText = lastCheckText,
-                            feedUrlDraft = feedUrlDraft,
-                            onFeedUrlChange = { feedUrlDraft = it },
-                            isCheckingUpdates = isCheckingUpdates,
-                            onCheckUpdates = {
-                                isCheckingUpdates = true
-                                updateStatusBanner = null
-                                scope.launch {
-                                    settingsRepository.setUpdateFeedUrl(feedUrlDraft)
-                                    val summary = updateCenter.checkAllUpdates(
-                                        onlineAiEnabled = settings.onlineAiEnabled,
-                                        customFeedUrl = feedUrlDraft.trim(),
-                                        handwritingLang = settings.handwritingLanguageTag,
+                        .fillMaxWidth(),
+                    label = "settingsSubPageTransition",
+                ) { subPage ->
+                    key(deck, subPage) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            val openSubPage: (SettingsSubPage) -> Unit = { target ->
+                                activeSubPageName = target.name
+                            }
+                            if (subPage == null) {
+                                when (deck) {
+                                    SettingsDeck.SETUP -> SetupAndPrivacyDeckPanel(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        isImeEnabled = isImeEnabled,
+                                        isImeSelected = isImeSelected,
+                                        hasMicPermission = hasMicPermission,
+                                        onOpenImeSettings = onOpenImeSettings,
+                                        onShowImePicker = onShowImePicker,
+                                        onRequestMic = onRequestMic,
+                                        scope = scope,
                                     )
-                                    updateStatusBanner = summary.remoteFeedStatus +
-                                        if (summary.updatesFound > 0) " · ${summary.updatesFound} pack(s) need attention" else " · All up to date"
-                                    isCheckingUpdates = false
-                                }
-                            },
-                            isDownloadingModel = isDownloadingModel,
-                            onDownloadInkModel = {
-                                isDownloadingModel = true
-                                scope.launch {
-                                    val rec = HandwritingRecognizer()
-                                    val ok = rec.ensureModelDownloaded(settings.handwritingLanguageTag)
-                                    rec.close()
-                                    updateStatusBanner = if (ok) {
-                                        "Downloaded Digital Ink pack (${settings.handwritingLanguageTag})"
-                                    } else {
-                                        "Digital Ink download failed. Check network connection."
-                                    }
-                                    updateCenter.checkAllUpdates(
-                                        settings.onlineAiEnabled,
-                                        settings.updateFeedUrl,
-                                        settings.handwritingLanguageTag,
+                                    SettingsDeck.STYLE -> KeyboardLayoutTweaksSection(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        onOpenSubPage = openSubPage,
                                     )
-                                    isDownloadingModel = false
+                                    SettingsDeck.THEME -> KeypadAppearanceSettingsSection(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        onOpenThemeBuilder = { showThemeBuilder = true },
+                                        onOpenSubPage = openSubPage,
+                                    )
+                                    SettingsDeck.TYPING -> TypingAndAiDeckPanel(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        updateCenter = updateCenter,
+                                        onOpenSubPage = openSubPage,
+                                        scope = scope,
+                                    )
+                                    SettingsDeck.HAPTICS -> HapticsSettingsSection(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        onOpenSubPage = openSubPage,
+                                    )
+                                    SettingsDeck.TOOLBAR -> ToolbarAndPacksDeckPanel(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        packStates = packStates,
+                                        onOpenSubPage = openSubPage,
+                                        scope = scope,
+                                    )
+                                    SettingsDeck.VOICE -> VoiceAndMiniDeckPanel(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        miniWindowState = miniWindowState,
+                                        onOpenSubPage = openSubPage,
+                                        scope = scope,
+                                    )
+                                    SettingsDeck.STORAGE -> StorageAndUpdatesDeckPanel(
+                                        settings = settings,
+                                        toolVersions = toolVersions,
+                                        lastCheckText = lastCheckText,
+                                        isCheckingUpdates = isCheckingUpdates,
+                                        onCheckUpdates = triggerCheckUpdates,
+                                        updateStatusBanner = updateStatusBanner,
+                                        backupBanner = backupBanner,
+                                        onExportBackup = { exportBackupLauncher.launch("keyscribe_backup_v2.json") },
+                                        onOpenSubPage = openSubPage,
+                                    )
                                 }
-                            },
-                            updateStatusBanner = updateStatusBanner,
-                            backupBanner = backupBanner,
-                            onExportBackup = { exportBackupLauncher.launch("keyscribe_backup_v2.json") },
-                            scope = scope,
-                        )
+                            } else {
+                                when (subPage) {
+                                    SettingsSubPage.STYLE_TOOLBAR_STRIP -> StyleToolbarStripSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                    )
+                                    SettingsSubPage.STYLE_KEYS_SPACING -> StyleKeysGeometrySubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                    )
+                                    SettingsSubPage.THEME_POSITION -> ThemePositionSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                    )
+                                    SettingsSubPage.TYPING_LANGUAGES_AUTOCORRECT -> MultiLanguageAndAutocorrectSection(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                    )
+                                    SettingsSubPage.TYPING_SHORTCUTS -> TextShortcutsSettingsSection(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        shortcutsRepository = effectiveShortcutsRepo,
+                                    )
+                                    SettingsSubPage.TYPING_AI_KEYS -> TypingAiAndKeysSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        updateCenter = updateCenter,
+                                        scope = scope,
+                                    )
+                                    SettingsSubPage.TYPING_TRACKPAD_OCR -> TypingTrackpadOcrSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        scope = scope,
+                                    )
+                                    SettingsSubPage.TYPING_GESTURES -> TypingSwipeGesturesSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        scope = scope,
+                                    )
+                                    SettingsSubPage.TYPING_USER_DICTIONARY -> UserDictionarySubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        shortcutsRepository = effectiveShortcutsRepo,
+                                    )
+                                    SettingsSubPage.HAPTICS_PER_KEY -> HapticsPerKeySubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                    )
+                                    SettingsSubPage.TOOLBAR_FEATURES_ORDER -> ToolbarFeaturesOrderSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        scope = scope,
+                                    )
+                                    SettingsSubPage.TOOLBAR_EXPRESSION_PACKS -> ToolbarExpressionPacksSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        expressionRepository = expressionRepository,
+                                        packStates = packStates,
+                                        packsNotice = packsNotice,
+                                        onOpenPacksDialog = { showPacksDialog = true },
+                                        onPacksNotice = { packsNotice = it },
+                                        scope = scope,
+                                    )
+                                    SettingsSubPage.TOOLBAR_UTILITY_CLIPBOARD -> ToolbarUtilityClipboardSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        scope = scope,
+                                    )
+                                    SettingsSubPage.VOICE_TINYASR_PACKS -> VoiceTinyAsrSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        tinyAsrInfo = tinyAsrInfo,
+                                    )
+                                    SettingsSubPage.VOICE_LANGUAGES -> VoiceLanguagesSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        voiceLangManager = voiceLangManager,
+                                        voiceLangStatuses = voiceLangStatuses,
+                                        scope = scope,
+                                    )
+                                    SettingsSubPage.VOICE_NOTCH_OVERLAY -> VoiceNotchOverlaySubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        miniWindowState = miniWindowState,
+                                        hasOverlayPermission = hasOverlayPermission,
+                                        overlayNotice = overlayNotice,
+                                        onOverlayNotice = { overlayNotice = it },
+                                        scope = scope,
+                                    )
+                                    SettingsSubPage.VOICE_HARDWARE_SHORTCUTS -> VoiceHardwareShortcutsSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        scope = scope,
+                                    )
+                                    SettingsSubPage.STORAGE_VAULT_EXPORT -> StorageVaultExportSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        backupBanner = backupBanner,
+                                        onExportBackup = { exportBackupLauncher.launch("keyscribe_backup_v2.json") },
+                                        scope = scope,
+                                    )
+                                    SettingsSubPage.STORAGE_UPDATES_MODELS -> StorageUpdatesModelsSubPage(
+                                        settings = settings,
+                                        settingsRepository = settingsRepository,
+                                        toolVersions = toolVersions,
+                                        lastCheckText = lastCheckText,
+                                        feedUrlDraft = feedUrlDraft,
+                                        onFeedUrlChange = { feedUrlDraft = it },
+                                        isCheckingUpdates = isCheckingUpdates,
+                                        onCheckUpdates = triggerCheckUpdates,
+                                        isDownloadingModel = isDownloadingModel,
+                                        onDownloadInkModel = triggerDownloadInkModel,
+                                        updateStatusBanner = updateStatusBanner,
+                                        scope = scope,
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
         }

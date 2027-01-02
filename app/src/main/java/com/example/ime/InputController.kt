@@ -73,6 +73,7 @@ interface InputController {
     fun hasAudioPermission(): Boolean
     fun openSettingsApp() = Unit
     fun toggleFloatingOverlay() = Unit
+    fun requestOverlayPermission() = Unit
     fun onSelectVoiceLanguage(tag: String) = Unit
     fun onSelectHandwritingLanguage(tag: String) = Unit
     fun onSurfaceModeChanged(mode: KeyboardSurfaceMode) = Unit

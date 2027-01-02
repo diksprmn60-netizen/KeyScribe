@@ -241,13 +241,20 @@ object StickerRenderer {
         canvas.drawRoundRect(rect, corner, corner, borderPaint)
 
         // Caption pill text
+        val caption = item.display.take(14)
+        val baseCapSize = (sizePx * 0.11f).coerceAtLeast(12f)
+        val scaledCapSize = when {
+            caption.length >= 12 -> baseCapSize * 0.84f
+            caption.length >= 10 -> baseCapSize * 0.92f
+            else -> baseCapSize
+        }
         val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = item.accentColorHex.toInt()
             textAlign = Paint.Align.CENTER
-            textSize = (sizePx * 0.11f).coerceAtLeast(12f)
+            textSize = scaledCapSize
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(item.display.take(12), cx, sizePx * 0.855f, capPaint)
+        canvas.drawText(caption, cx, sizePx * 0.855f, capPaint)
         return bmp
     }
 

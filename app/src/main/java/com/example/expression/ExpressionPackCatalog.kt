@@ -3,9 +3,9 @@ package com.example.expression
 import com.example.R
 
 /**
- * Curated catalog of 40 downloadable expression packs:
+ * Curated catalog of 44 downloadable expression packs:
  * - 13 Emoji packs
- * - 14 Sticker packs (static PNG & animated GIF including Nano Banana art)
+ * - 18 Sticker packs (static PNG & animated GIF including Nano Banana art)
  * - 13 Emoticon (kaomoji) packs
  * Starter pack in each category is pre-installed offline so the picker works immediately.
  */
@@ -539,6 +539,74 @@ object ExpressionPackCatalog {
                 StickerSpec("🥳", "BOOM!", 0xFF381629, 0xFFF43F5E, StickerMotion.BEAT, "party win"),
                 StickerSpec("💯", "SLAY!", 0xFF2B1A40, 0xFFC084FC, StickerMotion.PULSE, "perfect 100"),
                 StickerSpec("🌟", "LEGIT!", 0xFF36280B, 0xFFFBBF24, StickerMotion.SPARKLE, "star gold"),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_nanobanana_kantoran",
+            title = "Kantoran ID GIF",
+            subtitle = "Animated GIF stiker kantoran, ngopi & tanggal muda",
+            accent = 0xFF38BDF8,
+            animated = true,
+            entries = listOf(
+                StickerSpec("☕", "NGOPI DULU", 0xFF0E2538, 0xFF38BDF8, StickerMotion.WIGGLE, "ngopi kantoran coffee masuk pagi nano", R.drawable.img_sticker_kantoran_1798856684540),
+                StickerSpec("💸", "GAJIAN!", 0xFF102E22, 0xFF4ADE80, StickerMotion.SPARKLE, "gajian payday kantoran cair nano", R.drawable.img_sticker_gajian_1798856687273),
+                StickerSpec("🐱", "WFA MODE", 0xFF1A223B, 0xFF7DD3FC, StickerMotion.FLOAT, "wfa wfh kerja santai laptop nano", R.drawable.img_sticker_kantoran_1798856684540),
+                StickerSpec("💼", "OTW KANTOR", 0xFF192438, 0xFF60A5FA, StickerMotion.BOUNCE, "otw macet kantor pagi"),
+                StickerSpec("💻", "MEETING LG", 0xFF281A3D, 0xFFC084FC, StickerMotion.PULSE, "meeting zoom gmeet call"),
+                StickerSpec("🍱", "MAKAN SIANG", 0xFF33220E, 0xFFFBBF24, StickerMotion.WIGGLE, "makan siang istirahat lunch"),
+                StickerSpec("🏃", "PULANG YUK", 0xFF0E2D2C, 0xFF2DD4BF, StickerMotion.BOUNCE, "pulang tenggo jam 5"),
+                StickerSpec("😴", "TGL TUA", 0xFF2E1624, 0xFFF472B6, StickerMotion.FLOAT, "tanggal tua bokek kantong"),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_nanobanana_kuliahan",
+            title = "Anak Kuliahan GIF",
+            subtitle = "Animated GIF stiker mahasiswa, skripsi & anak kos",
+            accent = 0xFFFBBF24,
+            animated = true,
+            entries = listOf(
+                StickerSpec("📚", "SKRIPSIAN", 0xFF33210D, 0xFFFBBF24, StickerMotion.WIGGLE, "skripsi revisi dosen kuliahan nano", R.drawable.img_sticker_kuliahan_1798856686457),
+                StickerSpec("🍜", "MIE KOSAN!", 0xFF381A0E, 0xFFFB923C, StickerMotion.BOUNCE, "mie instan anak kos akhir bulan nano", R.drawable.img_sticker_kuliahan_1798856686457),
+                StickerSpec("🎓", "ACC DOSEN!", 0xFF0F2D24, 0xFF34D399, StickerMotion.SPARKLE, "acc dosen lulus sidang wisuda nano", R.drawable.img_sticker_gajian_1798856687273),
+                StickerSpec("⏰", "KELAS PAGI", 0xFF2F1426, 0xFFF43F5E, StickerMotion.BEAT, "telat kelas pagi kuliah"),
+                StickerSpec("🫡", "NITIP ABSEN", 0xFF10273B, 0xFF38BDF8, StickerMotion.WIGGLE, "nitip absen teman kuliah"),
+                StickerSpec("🔥", "KEBUT SKS", 0xFF381610, 0xFFFB923C, StickerMotion.PULSE, "sks sistem kebut semalam ujian"),
+                StickerSpec("☕", "NUGAS POL", 0xFF26193B, 0xFFA78BFA, StickerMotion.FLOAT, "nugas begadang deadline tugas"),
+                StickerSpec("🎉", "WISUDA KPN", 0xFF2F230C, 0xFFFDE047, StickerMotion.SPIN, "wisuda lulus kuliah"),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_nanobanana_korporat",
+            title = "Budak Korporat GIF",
+            subtitle = "Animated GIF stiker lembur, ASAP & butuh healing",
+            accent = 0xFFF43F5E,
+            animated = true,
+            entries = listOf(
+                StickerSpec("🐹", "REVISI LG", 0xFF381322, 0xFFF43F5E, StickerMotion.BEAT, "revisi asap deadline budak korporat nano", R.drawable.img_sticker_korporat_1798856686862),
+                StickerSpec("⏳", "ASAP NIH!", 0xFF38190E, 0xFFFB923C, StickerMotion.WIGGLE, "asap urgent boss lembur nano", R.drawable.img_sticker_korporat_1798856686862),
+                StickerSpec("💸", "GAJI LEWAT", 0xFF102B26, 0xFF2DD4BF, StickerMotion.FLOAT, "gaji numpang lewat bayar cicilan nano", R.drawable.img_sticker_gajian_1798856687273),
+                StickerSpec("😵", "LEMBUR!", 0xFF291438, 0xFFE879F9, StickerMotion.PULSE, "lembur overtime kerja malam"),
+                StickerSpec("📩", "SIAP BOSS", 0xFF0E2438, 0xFF38BDF8, StickerMotion.BOUNCE, "noted siap pak bu boss"),
+                StickerSpec("🔋", "LOWBAT", 0xFF241B2E, 0xFFA78BFA, StickerMotion.FLOAT, "capek burnout lelah butuh cuti"),
+                StickerSpec("🏖️", "BUTUH CUTI", 0xFF0F2D22, 0xFF4ADE80, StickerMotion.SPARKLE, "healing cuti liburan weekend"),
+                StickerSpec("🙏", "NOTED YA", 0xFF33240F, 0xFFFBBF24, StickerMotion.WIGGLE, "baik terima kasih noted"),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_nanobanana_pengangguran",
+            title = "Pengangguran GIF",
+            subtitle = "Animated GIF tim rebahan, mager & pejuang loker",
+            accent = 0xFFA78BFA,
+            animated = true,
+            entries = listOf(
+                StickerSpec("🛋️", "REBAHAN!", 0xFF23183D, 0xFFA78BFA, StickerMotion.FLOAT, "rebahan santai beanbag pengangguran nano", R.drawable.img_sticker_pengangguran_1798856687159),
+                StickerSpec("📱", "MAGER POL", 0xFF162038, 0xFF7DD3FC, StickerMotion.WIGGLE, "mager males gerak scroll hp nano", R.drawable.img_sticker_pengangguran_1798856687159),
+                StickerSpec("💸", "DOAIN CAIR", 0xFF112C20, 0xFF4ADE80, StickerMotion.SPARKLE, "cair rezeki freelance loker nano", R.drawable.img_sticker_gajian_1798856687273),
+                StickerSpec("🛌", "TIDUR SIANG", 0xFF1A1E3B, 0xFF818CF8, StickerMotion.FLOAT, "tidur siang mimpi indah zzz"),
+                StickerSpec("🔍", "INFO LOKER", 0xFF0D2836, 0xFF22D3EE, StickerMotion.PULSE, "info loker kerja lowongan"),
+                StickerSpec("☕", "SANTUY AJA", 0xFF2E2214, 0xFFFDBA74, StickerMotion.BOUNCE, "santuy kalem slow living"),
+                StickerSpec("🎮", "PUSH RANK", 0xFF33152A, 0xFFF472B6, StickerMotion.BEAT, "mabar game push rank"),
+                StickerSpec("🌙", "BEGADANG", 0xFF151936, 0xFFC084FC, StickerMotion.SPIN, "begadang malam insomnia"),
             ),
         ),
     )

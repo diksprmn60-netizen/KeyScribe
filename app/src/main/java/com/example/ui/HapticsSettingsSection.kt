@@ -107,13 +107,12 @@ private val HAPTIC_SLIDER_ITEMS = listOf(
 fun HapticsSettingsSection(
     settings: KeyboardSettings,
     settingsRepository: SettingsRepository,
+    onOpenSubPage: (SettingsSubPage) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
-    val palette = LocalKeyboardPalette.current
     val scope = rememberCoroutineScope()
     val haptics = rememberKeyboardHapticController()
     val hasVibrator = remember(haptics) { haptics.hasVibrator }
-    val hasAmplitudeControl = remember(haptics) { haptics.hasAmplitudeControl }
     val systemMuted = settings.hapticsRespectSystem && !haptics.isSystemAllowed()
 
     SectionCard(
@@ -197,71 +196,6 @@ fun HapticsSettingsSection(
                     }
                 }
 
-                // Per-category intensity sliders
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HAPTIC_SLIDER_ITEMS.forEach { item ->
-                        val savedValue = settings.hapticIntensityFor(item.category)
-                        var sliderPos by remember(savedValue) { mutableFloatStateOf(savedValue.toFloat()) }
-                        val roundedPct = sliderPos.roundToInt().coerceIn(0, 100)
-                        val pulseSpec = computeHapticPulse(
-                            category = item.category,
-                            intensityPercent = roundedPct,
-                            hasAmplitudeControl = hasAmplitudeControl,
-                        )
-                        val readout = if (pulseSpec == null) {
-                            "Muted"
-                        } else {
-                            "$roundedPct% · ${pulseSpec.durationMs} ms"
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = colors.onSurface,
-                                    )
-                                    Text(
-                                        text = item.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurfaceVariant,
-                                    )
-                                }
-                                Text(
-                                    text = readout,
-                                    fontFamily = MonoFontFamily,
-                                    fontSize = 11.sp,
-                                    color = if (roundedPct == 0) colors.onSurfaceVariant else colors.primary,
-                                )
-                            }
-                            Slider(
-                                value = sliderPos,
-                                onValueChange = { sliderPos = it },
-                                onValueChangeFinished = {
-                                    val finalVal = sliderPos.roundToInt().coerceIn(0, 100)
-                                    scope.launch {
-                                        settingsRepository.setHapticCategoryIntensity(item.category, finalVal)
-                                    }
-                                    haptics.preview(
-                                        category = item.category,
-                                        intensityPercent = finalVal,
-                                        respectSystem = settings.hapticsRespectSystem,
-                                    )
-                                },
-                                valueRange = 0f..100f,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("haptic_slider_${item.category.name.lowercase()}"),
-                            )
-                        }
-                    }
-                }
-
                 ToggleRow(
                     title = stringResource(R.string.haptics_respect_system_title),
                     subtitle = stringResource(R.string.haptics_respect_system_subtitle),
@@ -269,88 +203,13 @@ fun HapticsSettingsSection(
                     onCheckedChange = { scope.launch { settingsRepository.setHapticsRespectSystem(it) } },
                 )
 
-                // Live Test-Feel Keycap Strip
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(R.string.haptics_test_strip_label),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = colors.onSurface,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        HapticPreviewKeyCap(
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("haptic_test_letter"),
-                            bgColor = palette.keyNormal,
-                            borderColor = palette.border,
-                            onClick = { haptics.perform(KeyHapticCategory.LETTERS, settings) },
-                        ) {
-                            Text(
-                                text = "A",
-                                fontFamily = DisplayFontFamily,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.keyText,
-                            )
-                        }
-                        HapticPreviewKeyCap(
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("haptic_test_backspace"),
-                            bgColor = palette.keySpecial,
-                            borderColor = palette.border,
-                            onClick = { haptics.perform(KeyHapticCategory.BACKSPACE, settings) },
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                contentDescription = "Test backspace haptic",
-                                tint = palette.keyText,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        HapticPreviewKeyCap(
-                            modifier = Modifier
-                                .weight(1.4f)
-                                .testTag("haptic_test_space"),
-                            bgColor = palette.keyNormal,
-                            borderColor = palette.border,
-                            onClick = { haptics.perform(KeyHapticCategory.SPACE, settings) },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SpaceBar,
-                                contentDescription = "Test spacebar haptic",
-                                tint = palette.keyText,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        HapticPreviewKeyCap(
-                            modifier = Modifier
-                                .weight(1.1f)
-                                .testTag("haptic_test_action"),
-                            bgColor = colors.primary,
-                            borderColor = colors.primary,
-                            onClick = { haptics.perform(KeyHapticCategory.ACTIONS, settings) },
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardReturn,
-                                contentDescription = "Test action key haptic",
-                                tint = colors.onPrimary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
+                SubSettingNavRow(
+                    subPage = SettingsSubPage.HAPTICS_PER_KEY,
+                    summaryBadge = "Letters ${settings.hapticLettersIntensity}% · Space ${settings.hapticSpaceIntensity}% · Trackpad ${settings.hapticTrackpadIntensity}%",
+                    onClick = { onOpenSubPage(SettingsSubPage.HAPTICS_PER_KEY) },
+                )
 
-                if (!hasAmplitudeControl && hasVibrator) {
-                    Text(
-                        text = "This motor uses fixed strength; sliders adjust pulse duration for clear feel differences.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
+                HapticTestFeelStrip(settings = settings)
 
                 OutlinedButton(
                     onClick = {
@@ -373,6 +232,200 @@ fun HapticsSettingsSection(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(stringResource(R.string.haptics_reset_defaults), fontSize = 13.sp)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun HapticsPerKeySubPage(
+    settings: KeyboardSettings,
+    settingsRepository: SettingsRepository,
+) {
+    val colors = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val haptics = rememberKeyboardHapticController()
+    val hasVibrator = remember(haptics) { haptics.hasVibrator }
+    val hasAmplitudeControl = remember(haptics) { haptics.hasAmplitudeControl }
+
+    SectionCard(
+        title = stringResource(R.string.sub_haptics_per_key_title),
+        icon = Icons.Filled.Vibration,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            HAPTIC_SLIDER_ITEMS.forEach { item ->
+                val savedValue = settings.hapticIntensityFor(item.category)
+                var sliderPos by remember(savedValue) { mutableFloatStateOf(savedValue.toFloat()) }
+                val roundedPct = sliderPos.roundToInt().coerceIn(0, 100)
+                val pulseSpec = computeHapticPulse(
+                    category = item.category,
+                    intensityPercent = roundedPct,
+                    hasAmplitudeControl = hasAmplitudeControl,
+                )
+                val readout = if (pulseSpec == null) {
+                    "Muted"
+                } else {
+                    "$roundedPct% · ${pulseSpec.durationMs} ms"
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colors.onSurface,
+                            )
+                            Text(
+                                text = item.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = readout,
+                            fontFamily = MonoFontFamily,
+                            fontSize = 11.sp,
+                            color = if (roundedPct == 0) colors.onSurfaceVariant else colors.primary,
+                        )
+                    }
+                    Slider(
+                        value = sliderPos,
+                        onValueChange = { sliderPos = it },
+                        onValueChangeFinished = {
+                            val finalVal = sliderPos.roundToInt().coerceIn(0, 100)
+                            scope.launch {
+                                settingsRepository.setHapticCategoryIntensity(item.category, finalVal)
+                            }
+                            haptics.preview(
+                                category = item.category,
+                                intensityPercent = finalVal,
+                                respectSystem = settings.hapticsRespectSystem,
+                            )
+                        },
+                        valueRange = 0f..100f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("haptic_slider_${item.category.name.lowercase()}"),
+                    )
+                }
+            }
+        }
+
+        if (!hasAmplitudeControl && hasVibrator) {
+            Text(
+                text = "This motor uses fixed strength; sliders adjust pulse duration for clear feel differences.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+
+        HapticTestFeelStrip(settings = settings)
+
+        OutlinedButton(
+            onClick = {
+                scope.launch { settingsRepository.resetHapticsToDefaults() }
+                haptics.preview(
+                    category = KeyHapticCategory.ACTIONS,
+                    intensityPercent = HapticPreset.MEDIUM.actions,
+                    respectSystem = true,
+                )
+            },
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("haptic_reset_defaults"),
+        ) {
+            Icon(
+                Icons.Filled.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(stringResource(R.string.haptics_reset_defaults), fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun HapticTestFeelStrip(settings: KeyboardSettings) {
+    val colors = MaterialTheme.colorScheme
+    val palette = LocalKeyboardPalette.current
+    val haptics = rememberKeyboardHapticController()
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.haptics_test_strip_label),
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.onSurface,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            HapticPreviewKeyCap(
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("haptic_test_letter"),
+                bgColor = palette.keyNormal,
+                borderColor = palette.border,
+                onClick = { haptics.perform(KeyHapticCategory.LETTERS, settings) },
+            ) {
+                Text(
+                    text = "A",
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.keyText,
+                )
+            }
+            HapticPreviewKeyCap(
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("haptic_test_backspace"),
+                bgColor = palette.keySpecial,
+                borderColor = palette.border,
+                onClick = { haptics.perform(KeyHapticCategory.BACKSPACE, settings) },
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Backspace,
+                    contentDescription = "Test backspace haptic",
+                    tint = palette.keyText,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            HapticPreviewKeyCap(
+                modifier = Modifier
+                    .weight(1.4f)
+                    .testTag("haptic_test_space"),
+                bgColor = palette.keyNormal,
+                borderColor = palette.border,
+                onClick = { haptics.perform(KeyHapticCategory.SPACE, settings) },
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SpaceBar,
+                    contentDescription = "Test spacebar haptic",
+                    tint = palette.keyText,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            HapticPreviewKeyCap(
+                modifier = Modifier
+                    .weight(1.1f)
+                    .testTag("haptic_test_action"),
+                bgColor = colors.primary,
+                borderColor = colors.primary,
+                onClick = { haptics.perform(KeyHapticCategory.ACTIONS, settings) },
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardReturn,
+                    contentDescription = "Test action key haptic",
+                    tint = colors.onPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

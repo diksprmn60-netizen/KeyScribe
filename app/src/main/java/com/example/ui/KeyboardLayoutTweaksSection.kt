@@ -75,6 +75,7 @@ import kotlin.math.roundToInt
 fun KeyboardLayoutTweaksSection(
     settings: KeyboardSettings,
     settingsRepository: SettingsRepository,
+    onOpenSubPage: (SettingsSubPage) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -182,118 +183,22 @@ fun KeyboardLayoutTweaksSection(
 
         HorizontalDivider(color = colors.outlineVariant)
 
-        // Toolbar & Strip Sizing
         Text(
-            text = stringResource(R.string.layout_toolbar_sizing_label),
+            text = stringResource(R.string.settings_subpages_section_title),
             fontFamily = DisplayFontFamily,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.primary,
         )
-        LayoutIntSliderRow(
-            label = "Toolbar height",
-            value = settings.toolbarHeightDp,
-            range = 28..76,
-            unit = "dp",
-            testTag = "slider_toolbar_height",
-            onValueChange = { scope.launch { settingsRepository.setToolbarHeightDp(it) } },
+        SubSettingNavRow(
+            subPage = SettingsSubPage.STYLE_TOOLBAR_STRIP,
+            summaryBadge = "${settings.toolbarHeightDp}dp bar · ${settings.toolbarIconSizeDp}dp icon · ${settings.predictionBarHeightDp}dp strip",
+            onClick = { onOpenSubPage(SettingsSubPage.STYLE_TOOLBAR_STRIP) },
         )
-        LayoutIntSliderRow(
-            label = "Toolbar icon size",
-            value = settings.toolbarIconSizeDp,
-            range = 12..32,
-            unit = "dp",
-            testTag = "slider_toolbar_icon_size",
-            onValueChange = { scope.launch { settingsRepository.setToolbarIconSizeDp(it) } },
-        )
-        LayoutIntSliderRow(
-            label = "Prediction bar height",
-            value = settings.predictionBarHeightDp,
-            range = 24..64,
-            unit = "dp",
-            testTag = "slider_prediction_bar_height",
-            onValueChange = { scope.launch { settingsRepository.setPredictionBarHeightDp(it) } },
-        )
-
-        HorizontalDivider(color = colors.outlineVariant)
-
-        // Button & Key Sizing
-        Text(
-            text = stringResource(R.string.layout_button_sizing_label),
-            fontFamily = DisplayFontFamily,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.primary,
-        )
-        LayoutIntSliderRow(
-            label = "Keyboard pad width",
-            value = settings.keyboardWidthPercent,
-            range = 70..100,
-            unit = "%",
-            testTag = "slider_keyboard_width",
-            onValueChange = { scope.launch { settingsRepository.setKeyboardWidthPercent(it) } },
-        )
-        LayoutIntSliderRow(
-            label = "Key height",
-            value = settings.keyHeightDp,
-            range = 32..80,
-            unit = "dp",
-            testTag = "slider_key_height",
-            onValueChange = { scope.launch { settingsRepository.setKeyHeightDp(it) } },
-        )
-        LayoutIntSliderRow(
-            label = "Bottom row scale",
-            value = settings.bottomRowScalePercent,
-            range = 85..120,
-            unit = "%",
-            testTag = "slider_bottom_row_scale",
-            onValueChange = { scope.launch { settingsRepository.setBottomRowScalePercent(it) } },
-        )
-        LayoutIntSliderRow(
-            label = "Key font size",
-            value = settings.keyFontSizeSp,
-            range = 13..26,
-            unit = "sp",
-            testTag = "slider_key_font",
-            onValueChange = { scope.launch { settingsRepository.setKeyFontSizeSp(it) } },
-        )
-        LayoutIntSliderRow(
-            label = "Button horizontal gap",
-            value = settings.keyGapDp,
-            range = 2..12,
-            unit = "dp",
-            testTag = "slider_key_gap",
-            onValueChange = { scope.launch { settingsRepository.setKeyGapDp(it) } },
-        )
-        LayoutIntSliderRow(
-            label = "Row vertical gap",
-            value = settings.keyRowGapDp,
-            range = 2..12,
-            unit = "dp",
-            testTag = "slider_key_row_gap",
-            onValueChange = { scope.launch { settingsRepository.setKeyRowGapDp(it) } },
-        )
-        LayoutIntSliderRow(
-            label = "Corner radius",
-            value = settings.keyCornerRadiusDp,
-            range = 4..16,
-            unit = "dp",
-            testTag = "slider_key_radius",
-            onValueChange = { scope.launch { settingsRepository.setKeyCornerRadiusDp(it) } },
-        )
-
-        ToggleRow(
-            title = stringResource(R.string.layout_show_number_row_title),
-            subtitle = stringResource(R.string.layout_show_number_row_subtitle),
-            checked = settings.showNumberRow,
-            onCheckedChange = { scope.launch { settingsRepository.setShowNumberRow(it) } },
-        )
-
-        ToggleRow(
-            title = stringResource(R.string.layout_bold_keys_title),
-            subtitle = stringResource(R.string.layout_bold_keys_subtitle),
-            checked = settings.keyFontBold,
-            onCheckedChange = { scope.launch { settingsRepository.setKeyFontBold(it) } },
+        SubSettingNavRow(
+            subPage = SettingsSubPage.STYLE_KEYS_SPACING,
+            summaryBadge = "${settings.keyboardWidthPercent}% width · ${settings.keyHeightDp}dp key · ${settings.keyFontSizeSp}sp",
+            onClick = { onOpenSubPage(SettingsSubPage.STYLE_KEYS_SPACING) },
         )
 
         OutlinedButton(
@@ -306,6 +211,144 @@ fun KeyboardLayoutTweaksSection(
             Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.size(6.dp))
             Text(stringResource(R.string.layout_reset_tweaks), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+fun StyleToolbarStripSubPage(
+    settings: KeyboardSettings,
+    settingsRepository: SettingsRepository,
+) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LiveMiniKeyboardPreview(settings = settings)
+        SectionCard(
+            title = stringResource(R.string.layout_toolbar_sizing_label),
+            icon = Icons.Filled.ViewAgenda,
+        ) {
+            LayoutIntSliderRow(
+                label = "Toolbar height",
+                value = settings.toolbarHeightDp,
+                range = 28..76,
+                unit = "dp",
+                testTag = "slider_toolbar_height",
+                onValueChange = { scope.launch { settingsRepository.setToolbarHeightDp(it) } },
+            )
+            LayoutIntSliderRow(
+                label = "Toolbar icon size",
+                value = settings.toolbarIconSizeDp,
+                range = 12..32,
+                unit = "dp",
+                testTag = "slider_toolbar_icon_size",
+                onValueChange = { scope.launch { settingsRepository.setToolbarIconSizeDp(it) } },
+            )
+            LayoutIntSliderRow(
+                label = "Prediction bar height",
+                value = settings.predictionBarHeightDp,
+                range = 24..64,
+                unit = "dp",
+                testTag = "slider_prediction_bar_height",
+                onValueChange = { scope.launch { settingsRepository.setPredictionBarHeightDp(it) } },
+            )
+        }
+    }
+}
+
+@Composable
+fun StyleKeysGeometrySubPage(
+    settings: KeyboardSettings,
+    settingsRepository: SettingsRepository,
+) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LiveMiniKeyboardPreview(settings = settings)
+        SectionCard(
+            title = stringResource(R.string.layout_button_sizing_label),
+            icon = Icons.Filled.Tune,
+        ) {
+            LayoutIntSliderRow(
+                label = "Keyboard pad width",
+                value = settings.keyboardWidthPercent,
+                range = 70..100,
+                unit = "%",
+                testTag = "slider_keyboard_width",
+                onValueChange = { scope.launch { settingsRepository.setKeyboardWidthPercent(it) } },
+            )
+            LayoutIntSliderRow(
+                label = "Key height",
+                value = settings.keyHeightDp,
+                range = 32..80,
+                unit = "dp",
+                testTag = "slider_key_height",
+                onValueChange = { scope.launch { settingsRepository.setKeyHeightDp(it) } },
+            )
+            LayoutIntSliderRow(
+                label = "Bottom row scale",
+                value = settings.bottomRowScalePercent,
+                range = 85..120,
+                unit = "%",
+                testTag = "slider_bottom_row_scale",
+                onValueChange = { scope.launch { settingsRepository.setBottomRowScalePercent(it) } },
+            )
+            LayoutIntSliderRow(
+                label = "Key font size",
+                value = settings.keyFontSizeSp,
+                range = 13..26,
+                unit = "sp",
+                testTag = "slider_key_font",
+                onValueChange = { scope.launch { settingsRepository.setKeyFontSizeSp(it) } },
+            )
+            LayoutIntSliderRow(
+                label = "Button horizontal gap",
+                value = settings.keyGapDp,
+                range = 2..12,
+                unit = "dp",
+                testTag = "slider_key_gap",
+                onValueChange = { scope.launch { settingsRepository.setKeyGapDp(it) } },
+            )
+            LayoutIntSliderRow(
+                label = "Row vertical gap",
+                value = settings.keyRowGapDp,
+                range = 2..12,
+                unit = "dp",
+                testTag = "slider_key_row_gap",
+                onValueChange = { scope.launch { settingsRepository.setKeyRowGapDp(it) } },
+            )
+            LayoutIntSliderRow(
+                label = "Corner radius",
+                value = settings.keyCornerRadiusDp,
+                range = 4..16,
+                unit = "dp",
+                testTag = "slider_key_radius",
+                onValueChange = { scope.launch { settingsRepository.setKeyCornerRadiusDp(it) } },
+            )
+
+            ToggleRow(
+                title = stringResource(R.string.layout_show_number_row_title),
+                subtitle = stringResource(R.string.layout_show_number_row_subtitle),
+                checked = settings.showNumberRow,
+                onCheckedChange = { scope.launch { settingsRepository.setShowNumberRow(it) } },
+            )
+
+            ToggleRow(
+                title = stringResource(R.string.layout_bold_keys_title),
+                subtitle = stringResource(R.string.layout_bold_keys_subtitle),
+                checked = settings.keyFontBold,
+                onCheckedChange = { scope.launch { settingsRepository.setKeyFontBold(it) } },
+            )
+
+            OutlinedButton(
+                onClick = { scope.launch { settingsRepository.resetKeypadSizeAndLayout() } },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("settings_reset_layout_tweaks"),
+            ) {
+                Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.size(6.dp))
+                Text(stringResource(R.string.layout_reset_tweaks), fontSize = 12.sp)
+            }
         }
     }
 }

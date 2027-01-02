@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardWidthMode
+import com.example.text.AutoCorrectRule
+import com.example.text.TextPredictionEngine
 import com.example.text.TextShortcut
 import com.example.text.TextShortcutsRepository
 import com.example.ui.theme.DisplayFontFamily
@@ -135,6 +137,7 @@ fun T9KeyboardPanel(
     settings: KeyboardSettings,
     sessionInfo: InputSessionInfo,
     shortcuts: List<TextShortcut> = emptyList(),
+    autoCorrectRules: List<AutoCorrectRule> = emptyList(),
     onWordCommitted: (String) -> Unit = {},
     onShortcutExpanded: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
@@ -143,6 +146,7 @@ fun T9KeyboardPanel(
     val haptics = rememberKeyboardHapticController()
     val latestSettings by rememberUpdatedState(settings)
     val latestShortcuts by rememberUpdatedState(shortcuts)
+    val latestAutoCorrectRules by rememberUpdatedState(autoCorrectRules)
     var inputMode by remember { mutableStateOf(T9InputMode.TITLE) }
     var activeKeyPrimary by remember { mutableStateOf<String?>(null) }
     var activeTapIndex by remember { mutableIntStateOf(0) }
@@ -193,6 +197,21 @@ fun T9KeyboardPanel(
             if (match != null) {
                 controller.replaceWordBeforeCursor(activeWord.length, "${match.expansion} ")
                 onShortcutExpanded(match.trigger, match.expansion)
+                return
+            }
+        }
+        val canAutoCorrect = latestSettings.autocorrectEnabled &&
+            latestSettings.autoApplyAutocorrectOnSpace &&
+            !sessionInfo.isPasswordField &&
+            !sessionInfo.isIncognitoField
+        if (canAutoCorrect && activeWord.length >= 2) {
+            val fix = TextPredictionEngine.bestAutoCorrect(
+                currentWord = activeWord,
+                activeLanguages = latestSettings.activeLanguages,
+                customAutoCorrectRules = latestAutoCorrectRules,
+            )
+            if (fix != null && fix.text != activeWord) {
+                controller.replaceWordBeforeCursor(activeWord.length, "${fix.text} ")
                 return
             }
         }

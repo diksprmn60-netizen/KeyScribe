@@ -4,14 +4,26 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 
 ## [Unreleased]
 
+### Pending
+- **Lectio & Lectio Web PWA compatibility**: align file naming, database schema, and folder structure once the Lectio specification is supplied.
+
+## [1.2.0] - 2027-01-01
+
+### Added
+- **Dynamic Island Floating Notch**: top-notch overlay anchored to the camera cutout with smooth spring/fling pull-off physics, live audio waveform, status text, and quick actions (**Expand**, **Voice**, **Capture & Pin**, **Scan**, **Math Solver**, and **Settings**), with safe fallback when overlay permission is disabled.
+- **Calm Sub-Settings Architecture**: split dense configuration groups (`Layout & Style`, `Themes & Width`, `Typing & AI`, `Haptics`, `Toolbar & Packs`, `Voice & Mini`, `Storage & Updates`) into dedicated drill-down sub-pages with `BackHandler` navigation.
+- **Directional Keyboard Swipe Gestures**: new `Swipe Gestures & Shortcuts` sub-setting to customize swipe Left/Right/Up/Down actions (e.g., swipe left to delete word, swipe down to collapse into the Dynamic Island), sensitivity threshold, and continuous Backspace swipe-to-delete-word.
+- **User Dictionary & Gen Z Indonesian Slang**: `User Dictionary & Gen Z Slang` sub-setting with separate `Shortcut Words` and `Auto-Correct` tabs, search, rename-safe add/edit/delete CRUD, and one-tap **Gen Z Indo Kekinian** lexicon & shorthand auto-fix loader (`TextPredictionEngine` updated with Indonesian Gen Z words, bigrams, and English `"key"` lexicon fix).
+- **44 Expression Packs & Indonesian Nano Banana GIF Stickers**: expanded catalog from 40 to **44 packs** (`13 Emoji`, `18 Stickers`, `13 Emoticons`), adding 4 animated GIF89a packs with custom Nano Banana artwork for Indonesian youth culture (**Kantoran ID GIF**, **Anak Kuliahan GIF**, **Budak Korporat GIF**, and **Pengangguran GIF**) and adaptive caption scaling in `StickerRenderer`.
+- **Dynamic Island Concept Attribution**: added credit and direct Reddit link for **Nochu** (`nochu.app`) by **u/Abster2970** (`r/SideProject`) in the in-app **Guide** tab, **Dynamic Island & Auto-Collapse** sub-setting, and `README.md`.
+- **Unit & Robolectric Tests**: added `KeyboardSwipeGesturesTest` and `UserDictionaryGenZTest`, and updated `TextPredictionAndShortcutsTest` to cover all 44 packs and the 4 Indonesian Nano Banana GIF packs.
+
 ### Changed
 - Clarified the scanner's implemented offline OCR/barcode capabilities versus planned offline translation and math solving in the README and Guide / About screen.
 - Documented that Google on-device components are task-specific local providers and Gemini is an explicitly enabled optional online assistant.
 - Expanded user-facing version semantics for product version, Android version code, debug builds, and CI traceability.
 - Added bulk clipboard export to Android note apps with selection/all-items actions and an explicit keep-or-remove choice after the share sheet closes.
-
-### Pending
-- **Lectio & Lectio Web PWA compatibility**: align file naming, database schema, and folder structure once the Lectio specification is supplied.
+- Bumped application version to `1.2.0` (`versionCode = 3`) with `applicationId` preserved as `com.aistudio.keyscribe.kvnqtx`.
 
 ## [1.1.0] - 2026-12-31
 

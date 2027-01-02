@@ -1,70 +1,51 @@
 package com.example.ime
 
+import android.Manifest
 import android.app.Service
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
+import android.view.WindowInsets
 import android.view.WindowManager
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Functions
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Screenshot
-import androidx.compose.material.icons.filled.UnfoldLess
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.AbstractComposeView
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
 import com.example.data.ImeBridgeEvent
 import com.example.data.ImeEventBus
 import com.example.data.MiniWindowTool
 import com.example.data.SettingsRepository
-import com.example.ui.theme.DisplayFontFamily
+import com.example.scanner.ScanMode
+import com.example.scanner.SmartScannerActivity
 import com.example.ui.theme.KeyScribeTheme
-import com.example.ui.theme.LocalKeyboardPalette
-import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -73,9 +54,10 @@ import kotlin.math.roundToInt
 private const val TAG = "FloatingOverlay"
 
 /**
- * Optional draggable SYSTEM_ALERT_WINDOW mini-window showing live voice
- * transcribing, math results, and one-tap screen capture above other apps.
- * Strictly opt-in and auto-closes if permission is revoked or dismissed.
+ * Top camera-cutout Dynamic Island overlay service with smooth pull-off,
+ * fling deceleration, and magnetic snap-back physics.
+ * Provides instant access to Expand Keyboard, Voice, Math Solver, Scan,
+ * Screenshot Capture (SS), Pin, and Settings over any app.
  */
 class FloatingOverlayService : Service() {
 
@@ -85,6 +67,15 @@ class FloatingOverlayService : Service() {
     private var overlayView: AbstractComposeView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private lateinit var settingsRepository: SettingsRepository
+
+    private var cutoutCenterXPx by mutableIntStateOf(0)
+    private var cutoutHeightPx by mutableIntStateOf(0)
+    private var startExpandedState by mutableStateOf(false)
+    private var dockState by mutableStateOf(NotchDockState.DOCKED)
+    private var pullAccumulatorY by mutableFloatStateOf(0f)
+    private var overlayWidthPx by mutableIntStateOf(0)
+    private var overlayHeightPx by mutableIntStateOf(0)
+    private var windowAnimJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -96,14 +87,22 @@ class FloatingOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_START_EXPANDED -> startExpandedState = true
+            ACTION_START_DOCKED -> {
+                startExpandedState = false
+                dockState = NotchDockState.DOCKED
+            }
+            else -> startExpandedState = true
         }
 
         if (!Settings.canDrawOverlays(this)) {
             ImeEventBus.emit(
-                ImeBridgeEvent.BridgeError("Enable 'Display over other apps' in Settings to use the floating mini-window.")
+                ImeBridgeEvent.BridgeError("Enable 'Display over other apps' in Settings to dock at the camera notch.")
             )
             stopSelf()
             return START_NOT_STICKY
@@ -111,15 +110,89 @@ class FloatingOverlayService : Service() {
 
         if (overlayView == null) {
             attachOverlay()
+        } else if (intent?.action == ACTION_START_DOCKED) {
+            snapWindowToTopNotch()
         }
-        ImeEventBus.updateMiniWindow { it.copy(isOverlayActive = true) }
+        ImeEventBus.updateMiniWindow { it.copy(isOverlayActive = true, isNotchDocked = true) }
         return START_STICKY
+    }
+
+    private fun readCutoutMetrics(view: AbstractComposeView? = overlayView) {
+        val metrics = resources.displayMetrics
+        val screenW = metrics.widthPixels.coerceAtLeast(720)
+        var center = screenW / 2
+        var topCutoutH = (28 * metrics.density).roundToInt()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val cutout = view?.rootWindowInsets?.displayCutout
+                ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    runCatching { windowManager?.currentWindowMetrics?.windowInsets?.displayCutout }.getOrNull()
+                } else {
+                    null
+                }
+            if (cutout != null) {
+                val topRect = cutout.boundingRectTop
+                if (!topRect.isEmpty) {
+                    center = topRect.centerX()
+                    topCutoutH = topRect.height().coerceAtLeast(cutout.safeInsetTop)
+                } else if (cutout.safeInsetTop > 0) {
+                    topCutoutH = cutout.safeInsetTop
+                }
+            }
+        }
+        cutoutCenterXPx = center
+        cutoutHeightPx = topCutoutH
+    }
+
+    private fun snapWindowToTopNotch() {
+        val wm = windowManager ?: return
+        val view = overlayView ?: return
+        val p = layoutParams ?: return
+        val metrics = resources.displayMetrics
+        val widthEstimate = overlayWidthPx.takeIf { it > 0 } ?: (220 * metrics.density).roundToInt()
+        val targetX = NotchPhysics.computeNotchAnchorX(metrics.widthPixels, cutoutCenterXPx, widthEstimate)
+        animateWindowTo(view, wm, p, targetX, 0, dockOnFinish = true)
+    }
+
+    private fun animateWindowTo(
+        view: AbstractComposeView,
+        wm: WindowManager,
+        params: WindowManager.LayoutParams,
+        targetX: Int,
+        targetY: Int,
+        dockOnFinish: Boolean,
+    ) {
+        windowAnimJob?.cancel()
+        windowAnimJob = serviceScope.launch {
+            val anim = Animatable(IntOffset(params.x, params.y), IntOffset.VectorConverter)
+            anim.animateTo(
+                targetValue = IntOffset(targetX, targetY),
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) {
+                params.x = value.x
+                params.y = value.y
+                runCatching { wm.updateViewLayout(view, params) }
+            }
+            if (dockOnFinish) {
+                dockState = NotchDockState.DOCKED
+                pullAccumulatorY = 0f
+                ImeEventBus.updateMiniWindow { it.copy(isNotchDocked = true) }
+            } else {
+                dockState = NotchDockState.FLOATING
+                ImeEventBus.updateMiniWindow { it.copy(isNotchDocked = false) }
+            }
+        }
     }
 
     private fun attachOverlay() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         windowManager = wm
         val metrics = resources.displayMetrics
+        readCutoutMetrics(null)
+        val initialWidthPx = (220 * metrics.density).roundToInt()
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -133,49 +206,240 @@ class FloatingOverlayService : Service() {
             windowType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (metrics.widthPixels * 0.1f).roundToInt()
-            y = (metrics.heightPixels * 0.22f).roundToInt()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+            x = NotchPhysics.computeNotchAnchorX(metrics.widthPixels, cutoutCenterXPx, initialWidthPx)
+            y = 0
         }
         layoutParams = params
 
         val view = object : AbstractComposeView(this) {
+            override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+                readCutoutMetrics(this)
+                if (dockState == NotchDockState.DOCKED) {
+                    val p = this@FloatingOverlayService.layoutParams
+                    if (p != null) {
+                        val widthEstimate = overlayWidthPx.takeIf { it > 0 } ?: initialWidthPx
+                        val targetX = NotchPhysics.computeNotchAnchorX(
+                            metrics.widthPixels,
+                            cutoutCenterXPx,
+                            widthEstimate,
+                        )
+                        if (p.x != targetX || p.y != 0) {
+                            p.x = targetX
+                            p.y = 0
+                            runCatching { wm.updateViewLayout(this, p) }
+                        }
+                    }
+                }
+                return super.onApplyWindowInsets(insets)
+            }
+
             @Composable
             override fun Content() {
-                KeyScribeTheme(darkTheme = true) {
-                    FloatingMiniCard(
-                        onDrag = { dx, dy ->
-                            val p = this@FloatingOverlayService.layoutParams ?: return@FloatingMiniCard
-                            p.x = (p.x + dx.roundToInt()).coerceIn(0, (metrics.widthPixels - 120).coerceAtLeast(0))
-                            p.y = (p.y + dy.roundToInt()).coerceIn(48, (metrics.heightPixels - 160).coerceAtLeast(48))
-                            runCatching { wm.updateViewLayout(this, p) }
+                val settings by settingsRepository.settingsFlow.collectAsState(initial = com.example.data.KeyboardSettings())
+                val state by ImeEventBus.miniWindowState.collectAsState()
+                val haptics = rememberKeyboardHapticController()
+                var isExpanded by remember(startExpandedState) { mutableStateOf(startExpandedState) }
+                val darkTheme = settings.themeMode != com.example.data.KeyboardThemeMode.LIGHT
+
+                // Keep docked notch strictly centered on the camera cutout whenever width animates
+                LaunchedEffect(overlayWidthPx, dockState, cutoutCenterXPx) {
+                    if (dockState == NotchDockState.DOCKED && overlayWidthPx > 0) {
+                        val p = this@FloatingOverlayService.layoutParams ?: return@LaunchedEffect
+                        val targetView = overlayView ?: return@LaunchedEffect
+                        val nextX = NotchPhysics.computeNotchAnchorX(
+                            resources.displayMetrics.widthPixels,
+                            cutoutCenterXPx,
+                            overlayWidthPx,
+                        )
+                        if (p.x != nextX || p.y != 0) {
+                            p.x = nextX
+                            p.y = 0
+                            runCatching { wm.updateViewLayout(targetView, p) }
+                        }
+                    }
+                }
+
+                val density = resources.displayMetrics.density.coerceAtLeast(1f)
+                val cutoutDp = (cutoutHeightPx / density).dp
+                val pullProgress = NotchPhysics.computePullDetachmentProgress(pullAccumulatorY)
+                val stretchDp = if (dockState == NotchDockState.DETACHING) (16f * pullProgress).dp else 0.dp
+
+                KeyScribeTheme(
+                    darkTheme = darkTheme,
+                    themePreset = settings.themePreset,
+                    customTheme = settings.customTheme,
+                ) {
+                    DynamicIslandNotchContent(
+                        state = state,
+                        dockState = dockState,
+                        isExpanded = isExpanded,
+                        reasonLabel = if (dockState == NotchDockState.DOCKED) "Notch" else "Floating",
+                        isPinnedOpen = state.isPinnedOpen,
+                        cutoutHeightDp = cutoutDp,
+                        pullStretchDp = stretchDp,
+                        onToggleExpand = {
+                            haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                            isExpanded = !isExpanded
                         },
-                        onSnapEdge = {
-                            val p = this@FloatingOverlayService.layoutParams ?: return@FloatingMiniCard
-                            val snapRight = p.x + 120 > metrics.widthPixels / 2
-                            p.x = if (snapRight) (metrics.widthPixels - 280).coerceAtLeast(16) else 16
-                            runCatching { wm.updateViewLayout(this, p) }
-                            serviceScope.launch {
-                                settingsRepository.setOverlayPosition(
-                                    xFraction = p.x.toFloat() / metrics.widthPixels.coerceAtLeast(1),
-                                    yFraction = p.y.toFloat() / metrics.heightPixels.coerceAtLeast(1),
+                        onDragStart = {
+                            windowAnimJob?.cancel()
+                            if (dockState == NotchDockState.DOCKED) {
+                                pullAccumulatorY = 0f
+                            }
+                        },
+                        onDragDelta = { dx, dy ->
+                            val p = this@FloatingOverlayService.layoutParams ?: return@DynamicIslandNotchContent
+                            val m = resources.displayMetrics
+                            if (dockState == NotchDockState.DOCKED || dockState == NotchDockState.DETACHING) {
+                                pullAccumulatorY = (pullAccumulatorY + dy).coerceAtLeast(0f)
+                                if (pullAccumulatorY >= NotchPhysics.PULL_BREAKAWAY_PX) {
+                                    // Popped free from the top camera notch!
+                                    haptics.perform(KeyHapticCategory.LONG_PRESS, settings)
+                                    dockState = NotchDockState.FLOATING
+                                    ImeEventBus.updateMiniWindow { it.copy(isNotchDocked = false) }
+                                    p.x = (p.x + dx.roundToInt()).coerceIn(
+                                        NotchPhysics.SCREEN_EDGE_MARGIN_PX,
+                                        (m.widthPixels - overlayWidthPx - NotchPhysics.SCREEN_EDGE_MARGIN_PX).coerceAtLeast(0),
+                                    )
+                                    p.y = pullAccumulatorY.roundToInt().coerceAtLeast(48)
+                                    pullAccumulatorY = 0f
+                                    overlayView?.let { v -> runCatching { wm.updateViewLayout(v, p) } }
+                                } else if (pullAccumulatorY > 12f) {
+                                    dockState = NotchDockState.DETACHING
+                                } else {
+                                    dockState = NotchDockState.DOCKED
+                                }
+                            } else {
+                                val maxX = (m.widthPixels - overlayWidthPx.coerceAtLeast(160) - NotchPhysics.SCREEN_EDGE_MARGIN_PX).coerceAtLeast(0)
+                                val maxY = (m.heightPixels - overlayHeightPx.coerceAtLeast(80) - 36).coerceAtLeast(48)
+                                p.x = (p.x + dx.roundToInt()).coerceIn(NotchPhysics.SCREEN_EDGE_MARGIN_PX, maxX)
+                                p.y = (p.y + dy.roundToInt()).coerceIn(0, maxY)
+                                overlayView?.let { v -> runCatching { wm.updateViewLayout(v, p) } }
+                            }
+                        },
+                        onDragEnd = { vx, vy ->
+                            val p = this@FloatingOverlayService.layoutParams ?: return@DynamicIslandNotchContent
+                            val targetView = overlayView ?: return@DynamicIslandNotchContent
+                            val m = resources.displayMetrics
+                            if (dockState == NotchDockState.DETACHING) {
+                                // Released before breakaway -> spring snap cleanly back to top notch
+                                pullAccumulatorY = 0f
+                                dockState = NotchDockState.DOCKED
+                                snapWindowToTopNotch()
+                                return@DynamicIslandNotchContent
+                            }
+                            if (dockState == NotchDockState.FLOATING) {
+                                val landing = NotchPhysics.resolveFlingTarget(
+                                    startX = p.x,
+                                    startY = p.y,
+                                    velocityX = vx,
+                                    velocityY = vy,
+                                    viewWidthPx = overlayWidthPx.coerceAtLeast((220 * density).roundToInt()),
+                                    viewHeightPx = overlayHeightPx.coerceAtLeast((64 * density).roundToInt()),
+                                    screenWidthPx = m.widthPixels,
+                                    screenHeightPx = m.heightPixels,
+                                    cutoutCenterX = cutoutCenterXPx,
+                                )
+                                if (landing.shouldDock) {
+                                    haptics.perform(KeyHapticCategory.TRACKPAD_CLICK, settings)
+                                }
+                                animateWindowTo(
+                                    view = targetView,
+                                    wm = wm,
+                                    params = p,
+                                    targetX = landing.targetX,
+                                    targetY = landing.targetY,
+                                    dockOnFinish = landing.shouldDock,
                                 )
                             }
                         },
-                        onCopy = { text ->
-                            val cb = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cb?.setPrimaryClip(ClipData.newPlainText("KeyScribe", text))
+                        callbacks = DynamicIslandCallbacks(
+                            onExpandKeyboard = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                ImeEventBus.emit(ImeBridgeEvent.RestoreKeyboardMode("QWERTY", collapseOverlay = true))
+                                stopSelf()
+                            },
+                            onVoice = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                val hasMic = ContextCompat.checkSelfPermission(
+                                    this@FloatingOverlayService,
+                                    Manifest.permission.RECORD_AUDIO,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                ImeEventBus.updateMiniWindow {
+                                    it.copy(
+                                        activeTool = MiniWindowTool.VOICE,
+                                        statusMessage = if (hasMic) "Opening Voice…" else "Requesting Mic…",
+                                    )
+                                }
+                                if (hasMic) {
+                                    ImeEventBus.emit(ImeBridgeEvent.RestoreKeyboardMode("VOICE", collapseOverlay = false))
+                                } else {
+                                    TrampolineActivity.start(
+                                        this@FloatingOverlayService,
+                                        TrampolineActivity.ACTION_REQUEST_AUDIO,
+                                    )
+                                }
+                            },
+                            onMathSolver = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                ImeEventBus.updateMiniWindow {
+                                    it.copy(activeTool = MiniWindowTool.MATH, statusMessage = "Opening Math Solver…")
+                                }
+                                ImeEventBus.emit(ImeBridgeEvent.RestoreKeyboardMode("MATH", collapseOverlay = false))
+                            },
+                            onScan = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                SmartScannerActivity.start(this@FloatingOverlayService, ScanMode.OCR)
+                            },
+                            onScreenshot = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                TrampolineActivity.start(
+                                    this@FloatingOverlayService,
+                                    TrampolineActivity.ACTION_CAPTURE_SCREEN,
+                                )
+                            },
+                            onTogglePin = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                val nextPin = !state.isPinnedOpen
+                                ImeEventBus.updateMiniWindow { it.copy(isPinnedOpen = nextPin) }
+                                ImeEventBus.emit(ImeBridgeEvent.ToggleKeyboardPinRequested)
+                            },
+                            onOpenSettings = {
+                                haptics.perform(KeyHapticCategory.ACTIONS, settings)
+                                ImeEventBus.emit(ImeBridgeEvent.RequestOpenTab("SETTINGS"))
+                                val intent = Intent(this@FloatingOverlayService, MainActivity::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    putExtra("extra_start_tab", "SETTINGS")
+                                }
+                                startActivity(intent)
+                            },
+                            onCopy = { text ->
+                                val cb = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cb?.setPrimaryClip(ClipData.newPlainText("KeyScribe", text))
+                                ImeEventBus.updateMiniWindow { it.copy(statusMessage = "Copied") }
+                            },
+                            onInsert = { text ->
+                                ImeEventBus.emit(ImeBridgeEvent.PendingInsertFromApp(text))
+                            },
+                            onDockTop = {
+                                haptics.perform(KeyHapticCategory.TRACKPAD_CLICK, settings)
+                                snapWindowToTopNotch()
+                            },
+                            onClose = { stopSelf() },
+                        ),
+                        modifier = Modifier.onSizeChanged { size ->
+                            overlayWidthPx = size.width
+                            overlayHeightPx = size.height
                         },
-                        onInsert = { text ->
-                            ImeEventBus.emit(ImeBridgeEvent.PendingInsertFromApp(text))
-                        },
-                        onCaptureScreen = {
-                            TrampolineActivity.start(this@FloatingOverlayService, TrampolineActivity.ACTION_CAPTURE_SCREEN)
-                        },
-                        onClose = { stopSelf() },
                     )
                 }
             }
@@ -185,14 +449,15 @@ class FloatingOverlayService : Service() {
         try {
             wm.addView(view, params)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed attaching overlay window", e)
+            Log.e(TAG, "Failed attaching Dynamic Island overlay window", e)
             overlayView = null
             stopSelf()
         }
     }
 
     override fun onDestroy() {
-        ImeEventBus.updateMiniWindow { it.copy(isOverlayActive = false) }
+        windowAnimJob?.cancel()
+        ImeEventBus.updateMiniWindow { it.copy(isOverlayActive = false, isNotchDocked = false) }
         overlayView?.let { v ->
             runCatching { windowManager?.removeView(v) }
         }
@@ -205,6 +470,8 @@ class FloatingOverlayService : Service() {
 
     companion object {
         const val ACTION_START = "com.example.action.OVERLAY_START"
+        const val ACTION_START_DOCKED = "com.example.action.OVERLAY_START_DOCKED"
+        const val ACTION_START_EXPANDED = "com.example.action.OVERLAY_START_EXPANDED"
         const val ACTION_STOP = "com.example.action.OVERLAY_STOP"
 
         fun start(context: Context) {
@@ -213,209 +480,14 @@ class FloatingOverlayService : Service() {
             context.startService(intent)
         }
 
+        fun startDocked(context: Context) {
+            if (!Settings.canDrawOverlays(context)) return
+            val intent = Intent(context, FloatingOverlayService::class.java).apply { action = ACTION_START_DOCKED }
+            context.startService(intent)
+        }
+
         fun stop(context: Context) {
             context.stopService(Intent(context, FloatingOverlayService::class.java))
         }
-    }
-}
-
-@Composable
-private fun FloatingMiniCard(
-    onDrag: (Float, Float) -> Unit,
-    onSnapEdge: () -> Unit,
-    onCopy: (String) -> Unit,
-    onInsert: (String) -> Unit,
-    onCaptureScreen: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val palette = LocalKeyboardPalette.current
-    val state by ImeEventBus.miniWindowState.collectAsState()
-    var collapsed by remember { mutableStateOf(false) }
-
-    val dragMod = Modifier.pointerInput(Unit) {
-        detectDragGestures(
-            onDragEnd = { onSnapEdge() },
-            onDragCancel = { onSnapEdge() },
-            onDrag = { change, dragAmount ->
-                change.consume()
-                onDrag(dragAmount.x, dragAmount.y)
-            },
-        )
-    }
-
-    if (collapsed) {
-        Row(
-            modifier = dragMod
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(palette.toolbarBackground.copy(alpha = 0.94f))
-                .border(1.25.dp, palette.accent.copy(alpha = 0.8f), RoundedCornerShape(24.dp))
-                .clickable { collapsed = false }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(if (state.isListening) palette.accentVoice else palette.accent)
-            )
-            Text(
-                text = if (state.isListening) "LIVE" else state.activeTool.label.uppercase(),
-                fontFamily = MonoFontFamily,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.keyText,
-            )
-            Icon(
-                Icons.Filled.OpenInFull,
-                contentDescription = "Expand mini window",
-                tint = palette.accent,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    } else {
-        Column(
-            modifier = dragMod
-                .widthIn(min = 240.dp, max = 300.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(palette.trayBackground.copy(alpha = 0.96f))
-                .border(1.dp, palette.accent.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = when (state.activeTool) {
-                            MiniWindowTool.MATH -> Icons.Filled.Functions
-                            MiniWindowTool.CAPTURE -> Icons.Filled.Screenshot
-                            else -> Icons.Filled.Mic
-                        },
-                        contentDescription = null,
-                        tint = if (state.activeTool == MiniWindowTool.MATH) palette.accentMath else palette.accentVoice,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "${state.activeTool.label} · ${state.voiceLanguageTag}",
-                        fontFamily = MonoFontFamily,
-                        fontSize = 10.sp,
-                        color = palette.keySubText,
-                    )
-                }
-                Row {
-                    IconButton(onClick = { collapsed = true }) {
-                        Icon(
-                            Icons.Filled.UnfoldLess,
-                            contentDescription = "Collapse overlay",
-                            tint = palette.keySubText,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Close overlay",
-                            tint = palette.keySubText,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-
-            // Mini live waveform when listening
-            if (state.isListening) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(20.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    listOf(0.4f, 0.7f, 1f, 0.65f, 0.9f, 0.5f, 0.8f).forEach { w ->
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 2.dp)
-                                .width(3.dp)
-                                .height((5f + 14f * w * state.rmsLevel.coerceAtLeast(0.2f)).dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(palette.accentVoice)
-                        )
-                    }
-                }
-            }
-
-            val displayText = when {
-                state.mathAnswer.isNotBlank() && state.activeTool == MiniWindowTool.MATH ->
-                    "${state.mathEquation}\n= ${state.mathAnswer}"
-                state.partialText.isNotBlank() -> state.partialText
-                state.finalText.isNotBlank() -> state.finalText
-                state.errorMessage != null -> state.errorMessage.orEmpty()
-                else -> state.statusMessage
-            }
-
-            Text(
-                text = displayText,
-                fontFamily = if (state.activeTool == MiniWindowTool.MATH) MonoFontFamily else DisplayFontFamily,
-                fontSize = 12.sp,
-                color = palette.keyText,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(palette.canvasBg)
-                    .padding(8.dp),
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                OverlayMiniChip("Capture", onCaptureScreen, modifier = Modifier.weight(1f))
-                val copyVal = when {
-                    state.mathAnswer.isNotBlank() && state.activeTool == MiniWindowTool.MATH -> state.mathAnswer
-                    state.partialText.isNotBlank() -> state.partialText
-                    else -> state.finalText
-                }
-                if (copyVal.isNotBlank()) {
-                    OverlayMiniChip("Copy", { onCopy(copyVal) })
-                    OverlayMiniChip("Insert", { onInsert(copyVal) }, highlight = true)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OverlayMiniChip(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    highlight: Boolean = false,
-) {
-    val palette = LocalKeyboardPalette.current
-    Box(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (highlight) palette.accent else palette.keySpecial)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            fontFamily = DisplayFontFamily,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (highlight) androidx.compose.ui.graphics.Color(0xFF04131D) else palette.keyText,
-        )
     }
 }

@@ -6,17 +6,21 @@ KeyScribe is a native Android keyboard / Input Method Editor (IME) and offline-f
 
 ## Current version
 
-- **Product version (`VERSION`)**: `1.1.0`
-- **Android `versionName`**: `1.1.0` (`1.1.0-debug` for debug APKs)
-- **Android `versionCode`**: `2`
-- **CI artifact naming**: `KeyScribe-v1.1.0-debug+ci.<run>-<sha>.apk` + `build-info.txt`
+- **Product version (`VERSION`)**: `1.2.0`
+- **Android `versionName`**: `1.2.0` (`1.2.0-debug` for debug APKs)
+- **Android `versionCode`**: `3`
+- **CI artifact naming**: `KeyScribe-v1.2.0-debug+ci.<run>-<sha>.apk` + `build-info.txt`
 
 The canonical version lives in root [VERSION](VERSION) and must match `versionName` in `app/build.gradle.kts` (`bash scripts/verify-version.sh`). In Help / About, the product version names the release baseline, `versionCode` orders Android updates, and `-debug` marks a test build.
 
 ## Progress & implemented features
 
 ### Keyboard & Personalization
-- **Deck-based Settings Hub**: 8 calm, focused setup decks (`Setup & Privacy`, `Layout & Style`, `Themes & Width`, `Typing & AI`, `Haptics`, `Toolbar & Packs`, `Voice & Mini`, `Storage & Updates`).
+- **Dynamic Island Floating Notch**: Top-notch floating overlay anchored near the front camera cutout with pull-off/fling drag physics, live voice waveform, status indicator, and one-tap **Expand**, **Voice**, **Capture & Pin**, **Scan**, **Math Solver**, and **Settings** actions (with safe fallback when System Overlay permission is off).
+- **Deck-based Settings & Calm Sub-Settings**: 8 focused setup decks (`Setup & Privacy`, `Layout & Style`, `Themes & Width`, `Typing & AI`, `Haptics`, `Toolbar & Packs`, `Voice & Mini`, `Storage & Updates`) with dedicated drill-down sub-pages for dense tuning controls.
+- **Custom Directional Swipe Gestures**: Configurable per-direction keyboard gestures (swipe left to delete word, swipe down to collapse into the Dynamic Island, swipe sensitivity threshold, and Backspace slide-to-delete-word).
+- **User Dictionary & Gen Z Indonesian Lexicon**: Dedicated custom Shortcut Words & Auto-Correction manager (add, edit, rename, search, delete) plus one-tap **Gen Z Indo Kekinian** slang & shorthand pack alongside bilingual EN/ID next-word predictions.
+- **44 Offline Expression Packs (incl. Nano Banana Animated GIFs)**: **13 Emoji**, **18 Sticker** (static PNG & looping GIF89a), and **13 Emoticon** packs—featuring 8 Nano Banana GIF packs including 4 Indonesian youth packs (**Kantoran ID GIF**, **Anak Kuliahan GIF**, **Budak Korporat GIF**, and **Pengangguran GIF**).
 - **Layout Presets & T9**: Resize the keyboard pad and keys, including a **Large Thumb** preset; reorder toolbar tools and switch between Google, Samsung, iOS, Fleksy, and **T9 nine-key** presets.
 - **Phone & Tablet Layouts**: The app uses a navigation rail on wider windows, a three-column Settings hub on tablet-sized windows, and adaptive split keyboard rows on wide touch layouts. Extra-wide keyboards are centered and capped; a connected physical keyboard keeps KeyScribe's quick-action mini pill available by default.
 - **Quick Paste & Mini Prompter**: Reposition the temporary clipboard preview bar and keep the Quick Paste action wherever it fits in the toolbar order.
@@ -31,8 +35,9 @@ The canonical version lives in root [VERSION](VERSION) and must match `versionNa
 - **Editing, Markup & Security**: Pen, translucent Highlighter, **permanent Redaction Box** (removes pixels and intersecting OCR text from exports), reusable **Drawable Signature Stamp**, **AES-128-CBC** password-locked searchable PDFs (`3 Tr` invisible text layer), and optional **AES-256-GCM** encrypted on-device scan vault.
 - **Smart Export & Cloud Routing**: Auto-suggested filenames (dates, invoice/ref numbers, headings) with category tags, watermark-free export to **PDF, DOCX, TXT, and JPG** with compression presets & live size estimates, and one-tap **Share / Cloud** & **Save As** (SAF) routing.
 
-### In-App Guide & Companion Apps
+### In-App Guide, Companion Apps & Credits
 - **Guide tab (`Guide`)**: Illustrated overview of KeyScribe features, step-by-step how-to walkthroughs, live version info, and companion app details for **Lectio** and **Lectio Web PWA**.
+- **Dynamic Island Inspiration Credit**: Inspired by **[Nochu](https://www.reddit.com/r/SideProject/s/9Qznu84riw)** (`nochu.app`) by **u/Abster2970** on `r/SideProject` (pull-off notch & fling physics), credited inside the Guide tab and Dynamic Island settings.
 - **Offline scanner roadmap**: See [Scanner implementation plan](docs/SCANNER_IMPLEMENTATION_PLAN.md) for the planned translation and offline math pipeline, and [Math Solver design](docs/MATH_SOLVER_DESIGN.md) for solver provider status.
 
 ### Pending / Next Up

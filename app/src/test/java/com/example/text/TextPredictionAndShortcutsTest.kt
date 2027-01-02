@@ -83,17 +83,28 @@ class TextPredictionAndShortcutsTest {
     }
 
     @Test
-    fun expressionCatalogHasFortyPacksIncludingNanoBananaGifs() {
+    fun expressionCatalogHasFortyFourPacksIncludingNanoBananaIndonesianGifs() {
         assertEquals(13, ExpressionPackCatalog.EMOJI_PACKS.size)
-        assertEquals(14, ExpressionPackCatalog.STICKER_PACKS.size)
+        assertEquals(18, ExpressionPackCatalog.STICKER_PACKS.size)
         assertEquals(13, ExpressionPackCatalog.EMOTICON_PACKS.size)
-        assertEquals(40, ExpressionPackCatalog.ALL_PACKS.size)
+        assertEquals(44, ExpressionPackCatalog.ALL_PACKS.size)
 
         val nanoPacks = ExpressionPackCatalog.STICKER_PACKS.filter { it.id.startsWith("sticker_nanobanana_") }
-        assertEquals(4, nanoPacks.size)
+        assertEquals(8, nanoPacks.size)
         nanoPacks.forEach { pack ->
             assertTrue("Expected animated Nano Banana pack ${pack.id}", pack.isAnimated)
             assertTrue("Expected bundled artwork in ${pack.id}", pack.items.any { it.hasBundledArt })
+        }
+        listOf(
+            "sticker_nanobanana_kantoran",
+            "sticker_nanobanana_kuliahan",
+            "sticker_nanobanana_korporat",
+            "sticker_nanobanana_pengangguran",
+        ).forEach { id ->
+            val pack = ExpressionPackCatalog.findPack(id)
+            assertNotNull("Missing Indonesian sticker pack $id", pack)
+            assertTrue("Expected animated GIF pack $id", pack!!.isAnimated)
+            assertTrue("Expected bundled Nano Banana art in $id", pack.items.any { it.hasBundledArt })
         }
         assertNotNull(ExpressionPackCatalog.findPack("emoji_tropical"))
         assertNotNull(ExpressionPackCatalog.findPack("emoticon_anime"))
