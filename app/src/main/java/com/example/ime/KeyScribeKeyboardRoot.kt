@@ -1832,7 +1832,11 @@ private fun SuggestionPredictionBar(
                             coil.compose.AsyncImage(
                                 model = item.drawableResId,
                                 contentDescription = item.label,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                contentScale = if (item.isDieCut) {
+                                    androidx.compose.ui.layout.ContentScale.Fit
+                                } else {
+                                    androidx.compose.ui.layout.ContentScale.Crop
+                                },
                                 modifier = Modifier
                                     .size(thumbSize)
                                     .clip(RoundedCornerShape(5.dp)),

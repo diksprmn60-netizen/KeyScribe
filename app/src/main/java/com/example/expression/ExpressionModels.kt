@@ -36,8 +36,10 @@ data class ExpressionItem(
     /** Optional Unicode fallback when inserting custom image emoji into plain-text fields */
     val fallbackEmoji: String = "",
     val mimeType: String = "",
-    /** Optional bundled drawable resource ID for Nano Banana sticker artwork */
+    /** Optional bundled drawable resource ID for Nano Banana or die-cut sticker artwork */
     val drawableResId: Int = 0,
+    /** True for transparent die-cut character stickers (Telegram/WhatsApp/LINE style, no box frame) */
+    val isDieCut: Boolean = false,
 ) {
     val isCustomMedia: Boolean
         get() = customFilePath.isNotBlank()

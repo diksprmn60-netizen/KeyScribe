@@ -29,6 +29,10 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 - **Clipboard History Drawer & Adaptive Keyboard Layout Studio**:
   - Added slide-up `ClipboardDrawerOverlay` accessible from the persistent Paste bar with **Pinned**, **Recent**, and **Templates** tabs, search, quick-add composers, starter macro loader, and macro variable resolution.
   - Added `KeyboardLayoutStudioScreen` with drag/pinch resizing, separate saved **Portrait** and **Landscape** dimension profiles (`OrientationLayoutProfile`), Gboard-compact landscape sizing, and EN/ID JSON UI language asset packs.
+- **50 Expression Packs, Die-Cut Stickers & Complete Wiki Feature Gallery**:
+  - Added `isDieCut` transparent borderless rendering in `StickerRenderer`, `ExpressionPanel`, and prediction chips so character stickers match native Telegram/WhatsApp/LINE style (no dark box frame or caption pill).
+  - Added **6 new die-cut character packs** (`24` unique transparent `320×320` PNG artworks sliced from clean sticker sheets): animated **Mochi Bears GIF**, **Meme Cats GIF**, **Shiba Hype GIF** + static **Reaction Blobs**, **Capybara Chill**, and **Chibi Dumpling** (catalog expanded from `44` → **`50` packs**: `13` Emoji, `24` Stickers, `13` Emoticons).
+  - Created `docs/wiki/Feature-Gallery.md` and generated feature screenshots + looping animated GIF demos covering every KeyScribe feature in `src/assets/images/`.
 
 ### Changed & Cleaned Up
 - Removed dead unreachable online-math code from `InkAndMathPanel.kt` and centered handwriting ink panel (`widthIn(max = 720.dp)`).

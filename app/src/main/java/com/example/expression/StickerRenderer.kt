@@ -158,6 +158,21 @@ object StickerRenderer {
             }
         }
 
+        // Die-cut Telegram/WhatsApp/LINE stickers: render character directly on transparent canvas
+        // with NO dark rectangular badge box or caption pill.
+        if (item.isDieCut && artBitmap != null && !artBitmap.isRecycled) {
+            canvas.save()
+            canvas.translate(cx + tx, cy + ty)
+            canvas.rotate(rotDeg)
+            canvas.scale(scale, scale)
+            val artSize = sizePx * 0.90f
+            val artRect = RectF(-artSize / 2f, -artSize / 2f, artSize / 2f, artSize / 2f)
+            val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(artBitmap, null, artRect, artPaint)
+            canvas.restore()
+            return bmp
+        }
+
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = item.bgColorHex.toInt()
             style = Paint.Style.FILL

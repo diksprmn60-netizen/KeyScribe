@@ -601,9 +601,9 @@ fun RecentQuickReplyBar(
                         contentDescription = item.label,
                         placeholder = previewPainter,
                         error = previewPainter,
-                        contentScale = ContentScale.Crop,
+                        contentScale = if (item.isDieCut) ContentScale.Fit else ContentScale.Crop,
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(if (item.isDieCut) 28.dp else 24.dp)
                             .clip(RoundedCornerShape(5.dp)),
                     )
                 } else {
@@ -750,9 +750,9 @@ fun ContextualExpressionBar(
                             contentDescription = item.label,
                             placeholder = previewPainter,
                             error = previewPainter,
-                            contentScale = ContentScale.Crop,
+                            contentScale = if (item.isDieCut) ContentScale.Fit else ContentScale.Crop,
                             modifier = Modifier
-                                .size(22.dp)
+                                .size(if (item.isDieCut) 26.dp else 22.dp)
                                 .clip(RoundedCornerShape(5.dp)),
                         )
                     }
@@ -848,6 +848,50 @@ fun AnimatedStickerBadge(
             val beat = sin(angle).coerceAtLeast(0f)
             scale = 1f + beat * beat * 0.14f
         }
+    }
+
+    if (item.isDieCut && item.hasBundledArt) {
+        val previewPainter = if (LocalInspectionMode.current) {
+            painterResource(item.drawableResId)
+        } else null
+        Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onClick)
+                .padding(2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = item.drawableResId,
+                contentDescription = item.label,
+                placeholder = previewPainter,
+                error = previewPainter,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .size(68.dp)
+                    .offset { IntOffset(0, offsetY.roundToInt()) }
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        rotationZ = rotation
+                    },
+            )
+            if (item.animated) {
+                Text(
+                    text = "GIF",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(bg.copy(alpha = 0.82f))
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                )
+            }
+        }
+        return
     }
 
     Box(

@@ -3,9 +3,9 @@ package com.example.expression
 import com.example.R
 
 /**
- * Curated catalog of 44 downloadable expression packs:
+ * Curated catalog of 50 downloadable expression packs:
  * - 13 Emoji packs
- * - 18 Sticker packs (static PNG & animated GIF including Nano Banana art)
+ * - 24 Sticker packs (static die-cut PNG & animated GIF including Telegram/WA/LINE-style characters)
  * - 13 Emoticon (kaomoji) packs
  * Starter pack in each category is pre-installed offline so the picker works immediately.
  */
@@ -71,6 +71,7 @@ object ExpressionPackCatalog {
                 accentColorHex = s.accent,
                 stickerSymbol = s.symbol,
                 drawableResId = s.drawableResId,
+                isDieCut = s.isDieCut,
             )
         },
     )
@@ -110,6 +111,7 @@ object ExpressionPackCatalog {
         val motion: StickerMotion = StickerMotion.NONE,
         val keywords: String = "",
         val drawableResId: Int = 0,
+        val isDieCut: Boolean = false,
     )
 
     // ─── 10 EMOJI PACKS ───────────────────────────────────────────────────────
@@ -607,6 +609,85 @@ object ExpressionPackCatalog {
                 StickerSpec("☕", "SANTUY AJA", 0xFF2E2214, 0xFFFDBA74, StickerMotion.BOUNCE, "santuy kalem slow living"),
                 StickerSpec("🎮", "PUSH RANK", 0xFF33152A, 0xFFF472B6, StickerMotion.BEAT, "mabar game push rank"),
                 StickerSpec("🌙", "BEGADANG", 0xFF151936, 0xFFC084FC, StickerMotion.SPIN, "begadang malam insomnia"),
+            ),
+        ),
+        // ─── 6 TELEGRAM / WHATSAPP / LINE-STYLE DIE-CUT PACKS ─────────────────
+        stickerPack(
+            id = "sticker_tg_mochi_bears",
+            title = "Mochi Bears GIF",
+            subtitle = "Animated die-cut cozy twin bear reactions",
+            accent = 0xFFF472B6,
+            animated = true,
+            entries = listOf(
+                StickerSpec("🧸", "HUG!", 0xFF1E293B, 0xFFF472B6, StickerMotion.BEAT, "hug love peluk sayang bear cute mochi bubu dudu", R.drawable.sticker_tg_mochi_hug, isDieCut = true),
+                StickerSpec("👋", "HIYA!", 0xFF1E293B, 0xFF38BDF8, StickerMotion.WIGGLE, "hi hello halo wave bear cute mochi", R.drawable.sticker_tg_mochi_wave, isDieCut = true),
+                StickerSpec("😭", "WAHH", 0xFF1E293B, 0xFF60A5FA, StickerMotion.BOUNCE, "cry sad nangis sedih bear tears", R.drawable.sticker_tg_mochi_cry, isDieCut = true),
+                StickerSpec("🎉", "YAY!", 0xFF1E293B, 0xFFFBBF24, StickerMotion.BOUNCE, "dance happy party joget bear yay", R.drawable.sticker_tg_mochi_dance, isDieCut = true),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_tg_meme_cats",
+            title = "Meme Cats GIF",
+            subtitle = "Animated die-cut viral cat meme reactions",
+            accent = 0xFFFB923C,
+            animated = true,
+            entries = listOf(
+                StickerSpec("😱", "WAIT WHAT", 0xFF1E293B, 0xFFFB923C, StickerMotion.WIGGLE, "shock omg kaget scream cat meme", R.drawable.sticker_tg_cat_shock, isDieCut = true),
+                StickerSpec("💻", "TYPING", 0xFF1E293B, 0xFF38BDF8, StickerMotion.BEAT, "typing work kerja marah laptop cat", R.drawable.sticker_tg_cat_type, isDieCut = true),
+                StickerSpec("😎", "COOL", 0xFF1E293B, 0xFFA78BFA, StickerMotion.PULSE, "cool sunglasses keren santai cat", R.drawable.sticker_tg_cat_cool, isDieCut = true),
+                StickerSpec("😴", "ZZZ", 0xFF1E293B, 0xFF818CF8, StickerMotion.FLOAT, "sleep tidur ngantuk loaf cat", R.drawable.sticker_tg_cat_sleep, isDieCut = true),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_tg_shiba_hype",
+            title = "Shiba Hype GIF",
+            subtitle = "Animated die-cut Shiba Inu reaction squad",
+            accent = 0xFFFBBF24,
+            animated = true,
+            entries = listOf(
+                StickerSpec("🐶", "WOO!", 0xFF1E293B, 0xFFFBBF24, StickerMotion.BOUNCE, "jump excited senang shiba dog", R.drawable.sticker_tg_shiba_jump, isDieCut = true),
+                StickerSpec("😍", "UWU", 0xFF1E293B, 0xFFF472B6, StickerMotion.BEAT, "love heart eyes blush cute shiba", R.drawable.sticker_tg_shiba_love, isDieCut = true),
+                StickerSpec("😏", "HMM?", 0xFF1E293B, 0xFFFB923C, StickerMotion.WIGGLE, "smirk sus side eye cheeky shiba", R.drawable.sticker_tg_shiba_smirk, isDieCut = true),
+                StickerSpec("🥳", "PARTY!", 0xFF1E293B, 0xFF34D399, StickerMotion.SPARKLE, "party confetti celebrate ultah shiba", R.drawable.sticker_tg_shiba_party, isDieCut = true),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_tg_flork_blobs",
+            title = "Reaction Blobs",
+            subtitle = "Static transparent PNG meme blob stickers",
+            accent = 0xFF94A3B8,
+            animated = false,
+            entries = listOf(
+                StickerSpec("👍", "OK!", 0xFF1E293B, 0xFF4ADE80, StickerMotion.NONE, "ok thumbs up sip mantap meme flork blob", R.drawable.sticker_tg_blob_ok, isDieCut = true),
+                StickerSpec("🙅", "NOPE", 0xFF1E293B, 0xFFF43F5E, StickerMotion.NONE, "no nope refuse tidak gak meme blob", R.drawable.sticker_tg_blob_nope, isDieCut = true),
+                StickerSpec("❓", "WHY?", 0xFF1E293B, 0xFFFBBF24, StickerMotion.NONE, "why confused bingung apa meme blob", R.drawable.sticker_tg_blob_why, isDieCut = true),
+                StickerSpec("🍵", "SIP", 0xFF1E293B, 0xFF38BDF8, StickerMotion.NONE, "tea sip calm drama nyimak meme blob", R.drawable.sticker_tg_blob_tea, isDieCut = true),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_tg_capybara",
+            title = "Capybara Chill",
+            subtitle = "Static transparent PNG zen capybara stickers",
+            accent = 0xFF34D399,
+            animated = false,
+            entries = listOf(
+                StickerSpec("🍊", "ZEN", 0xFF1E293B, 0xFFFB923C, StickerMotion.NONE, "capybara zen calm orange yuzu chill", R.drawable.sticker_tg_capy_yuzu, isDieCut = true),
+                StickerSpec("🧋", "ICED", 0xFF1E293B, 0xFF38BDF8, StickerMotion.NONE, "capybara coffee kopi sip drink", R.drawable.sticker_tg_capy_coffee, isDieCut = true),
+                StickerSpec("👍", "GOOD", 0xFF1E293B, 0xFF4ADE80, StickerMotion.NONE, "capybara thumbs up ok nice", R.drawable.sticker_tg_capy_thumb, isDieCut = true),
+                StickerSpec("🛋️", "COZY", 0xFF1E293B, 0xFF2DD4BF, StickerMotion.NONE, "capybara blanket cozy rebahan sleep", R.drawable.sticker_tg_capy_cozy, isDieCut = true),
+            ),
+        ),
+        stickerPack(
+            id = "sticker_tg_pentol",
+            title = "Chibi Dumpling",
+            subtitle = "Static transparent PNG cute dumpling moods",
+            accent = 0xFF38BDF8,
+            animated = false,
+            entries = listOf(
+                StickerSpec("🥺", "PLZ", 0xFF1E293B, 0xFFF472B6, StickerMotion.NONE, "please beg puppy eyes tolong cute dumpling pentol", R.drawable.sticker_tg_dumpling_beg, isDieCut = true),
+                StickerSpec("😎", "SWAG", 0xFF1E293B, 0xFF38BDF8, StickerMotion.NONE, "cool smug sunglasses keren dumpling", R.drawable.sticker_tg_dumpling_cool, isDieCut = true),
+                StickerSpec("🤦", "OOF", 0xFF1E293B, 0xFFFB923C, StickerMotion.NONE, "facepalm stress capek duh dumpling", R.drawable.sticker_tg_dumpling_palm, isDieCut = true),
+                StickerSpec("📣", "GO!", 0xFF1E293B, 0xFFFBBF24, StickerMotion.NONE, "cheer semangat support pom dumpling", R.drawable.sticker_tg_dumpling_cheer, isDieCut = true),
             ),
         ),
     )

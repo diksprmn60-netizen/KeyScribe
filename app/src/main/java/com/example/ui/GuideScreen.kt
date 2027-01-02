@@ -288,7 +288,7 @@ private fun GuideHeroCard() {
                 }
             }
             Text(
-                text = "Smart keyboard, Dynamic Island notch, swipe gestures, 44 expression packs & offline OCR scanner.",
+                text = "Smart keyboard, Dynamic Island notch, swipe gestures, 50 expression packs & offline OCR scanner.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFE2E8F0),
             )
@@ -340,8 +340,8 @@ private fun FeaturesSection() {
             icon = Icons.Filled.Gamepad,
         ),
         GuideFeatureItem(
-            title = "Gen Z Dictionary & 44 Packs",
-            summary = "Custom shortcuts, auto-correct with Indonesian Gen Z slang, plus 44 emoji, kaomoji & animated Nano Banana GIF packs.",
+            title = "Gen Z Dictionary & 50 Packs",
+            summary = "Custom shortcuts, auto-correct with Indonesian Gen Z slang, plus 50 emoji, kaomoji, die-cut & animated GIF packs.",
             icon = Icons.Filled.Language,
         ),
         GuideFeatureItem(

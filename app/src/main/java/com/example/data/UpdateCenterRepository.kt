@@ -154,7 +154,7 @@ class UpdateCenterRepository(
                 latestVersion = "${KeyScribeDatabase.CURRENT_SCHEMA_VERSION}.0.0",
                 status = ToolVersionStatus.INSTALLED,
                 sizeLabel = "SQLite WAL",
-                notes = "History, Clipboard Vault (media + folders), Custom Packs & 44 Expression Packs (Schema v${KeyScribeDatabase.CURRENT_SCHEMA_VERSION})",
+                notes = "History, Clipboard Vault (media + folders), Custom Packs & 50 Expression Packs (Schema v${KeyScribeDatabase.CURRENT_SCHEMA_VERSION})",
                 lastCheckedAt = now,
             ),
             ToolVersionEntity(
@@ -164,8 +164,8 @@ class UpdateCenterRepository(
                 installedVersion = BuildConfig.VERSION_NAME.substringBefore("-"),
                 latestVersion = BuildConfig.VERSION_NAME.substringBefore("-"),
                 status = ToolVersionStatus.INSTALLED,
-                sizeLabel = "44 packs",
-                notes = "13 Emoji, 18 Stickers (incl. Nano Banana ID GIF) & 13 Kaomoji packs + contextual bar",
+                sizeLabel = "50 packs",
+                notes = "13 Emoji, 24 Stickers (die-cut PNG/GIF + Nano Banana ID GIF) & 13 Kaomoji packs + contextual bar",
                 lastCheckedAt = now,
             ),
             ToolVersionEntity(

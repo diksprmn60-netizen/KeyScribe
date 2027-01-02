@@ -2,11 +2,12 @@
 
 - [KeyScribe (Android)](KeyScribe-(Android))
 - [Home](Home)
+- [Complete Feature Gallery](Feature-Gallery)
 - [Latest Updates & Changelog](Latest-Updates-and-Changelog)
 - [Getting Started & Permissions](Getting-Started-and-Permissions)
 - [Desktop Notch HUD](Desktop-Notch-HUD)
 - [Wireless Controller & Receiver](Wireless-Controller-and-Receiver)
-- [Scanner, OCR & 44 Packs](Scanner-OCR-and-Expression-Packs)
+- [Scanner, OCR & 50 Packs](Scanner-OCR-and-Expression-Packs)
 - [Testing Matrix & Feedback](Testing-Matrix-and-Feedback)
 - [Disclosure & Limitations](Disclosure-and-Limitations)
 

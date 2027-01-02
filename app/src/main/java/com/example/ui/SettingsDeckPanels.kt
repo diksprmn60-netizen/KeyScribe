@@ -80,7 +80,7 @@ enum class SettingsDeck(
     THEME("Themes & Width", "Themes", "Palettes, one-handed & landscape", Icons.Filled.Palette),
     TYPING("Typing & AI", "Typing", "Predictions, shortcuts, trackpad & AI", Icons.Filled.AutoAwesome),
     HAPTICS("Haptics", "Haptics", "Per-key vibration intensity & test pad", Icons.Filled.Vibration),
-    TOOLBAR("Toolbar & Packs", "Toolbar", "Buttons, tabs & 44 expression packs", Icons.AutoMirrored.Filled.ViewQuilt),
+    TOOLBAR("Toolbar & Packs", "Toolbar", "Buttons, tabs & 50 expression packs", Icons.AutoMirrored.Filled.ViewQuilt),
     VOICE("Voice & Mini", "Voice", "Dictation, languages & Dynamic Island", Icons.Filled.Mic),
     STORAGE("Storage & Updates", "Storage", "Vault cap, backup & offline models", Icons.Filled.Storage),
 }

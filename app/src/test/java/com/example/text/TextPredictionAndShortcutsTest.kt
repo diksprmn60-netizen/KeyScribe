@@ -83,17 +83,25 @@ class TextPredictionAndShortcutsTest {
     }
 
     @Test
-    fun expressionCatalogHasFortyFourPacksIncludingNanoBananaIndonesianGifs() {
+    fun expressionCatalogHasFiftyPacksIncludingDieCutAndNanoBananaGifs() {
         assertEquals(13, ExpressionPackCatalog.EMOJI_PACKS.size)
-        assertEquals(18, ExpressionPackCatalog.STICKER_PACKS.size)
+        assertEquals(24, ExpressionPackCatalog.STICKER_PACKS.size)
         assertEquals(13, ExpressionPackCatalog.EMOTICON_PACKS.size)
-        assertEquals(44, ExpressionPackCatalog.ALL_PACKS.size)
+        assertEquals(50, ExpressionPackCatalog.ALL_PACKS.size)
 
         val nanoPacks = ExpressionPackCatalog.STICKER_PACKS.filter { it.id.startsWith("sticker_nanobanana_") }
         assertEquals(8, nanoPacks.size)
         nanoPacks.forEach { pack ->
             assertTrue("Expected animated Nano Banana pack ${pack.id}", pack.isAnimated)
             assertTrue("Expected bundled artwork in ${pack.id}", pack.items.any { it.hasBundledArt })
+        }
+        val dieCutPacks = ExpressionPackCatalog.STICKER_PACKS.filter { it.id.startsWith("sticker_tg_") }
+        assertEquals(6, dieCutPacks.size)
+        assertEquals(3, dieCutPacks.count { it.isAnimated })
+        assertEquals(3, dieCutPacks.count { !it.isAnimated })
+        dieCutPacks.forEach { pack ->
+            assertEquals("Expected 4 unique poses in ${pack.id}", 4, pack.items.size)
+            assertTrue("Expected die-cut bundled art in ${pack.id}", pack.items.all { it.isDieCut && it.hasBundledArt })
         }
         listOf(
             "sticker_nanobanana_kantoran",
