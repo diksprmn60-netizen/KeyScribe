@@ -16,6 +16,7 @@ All notable changes to KeyScribe are documented here. This project follows [Sema
 - **User Dictionary & Gen Z Indonesian Slang**: `User Dictionary & Gen Z Slang` sub-setting with separate `Shortcut Words` and `Auto-Correct` tabs, search, rename-safe add/edit/delete CRUD, and one-tap **Gen Z Indo Kekinian** lexicon & shorthand auto-fix loader (`TextPredictionEngine` updated with Indonesian Gen Z words, bigrams, and English `"key"` lexicon fix).
 - **44 Expression Packs & Indonesian Nano Banana GIF Stickers**: expanded catalog from 40 to **44 packs** (`13 Emoji`, `18 Stickers`, `13 Emoticons`), adding 4 animated GIF89a packs with custom Nano Banana artwork for Indonesian youth culture (**Kantoran ID GIF**, **Anak Kuliahan GIF**, **Budak Korporat GIF**, and **Pengangguran GIF**) and adaptive caption scaling in `StickerRenderer`.
 - **Dynamic Island Concept Attribution**: added credit and direct Reddit link for **Nochu** (`nochu.app`) by **u/Abster2970** (`r/SideProject`) in the in-app **Guide** tab, **Dynamic Island & Auto-Collapse** sub-setting, and `README.md`.
+- **Feature Showcase Screenshots & Direct Debug APK Release**: added 4 app/feature screenshots to `src/assets/images/` embedded in `README.md` and configured `.github/workflows/android-ci.yml` to publish `KeyScribe-debug-latest.apk` to GitHub Releases on `main` pushes.
 - **Unit & Robolectric Tests**: added `KeyboardSwipeGesturesTest` and `UserDictionaryGenZTest`, and updated `TextPredictionAndShortcutsTest` to cover all 44 packs and the 4 Indonesian Nano Banana GIF packs.
 
 ### Changed

@@ -13,6 +13,22 @@ KeyScribe is a native Android keyboard / Input Method Editor (IME) and offline-f
 
 The canonical version lives in root [VERSION](VERSION) and must match `versionName` in `app/build.gradle.kts` (`bash scripts/verify-version.sh`). In Help / About, the product version names the release baseline, `versionCode` orders Android updates, and `-debug` marks a test build.
 
+## Debug APK download
+
+- **Direct Debug APK (GitHub `debug-latest` Release)**: [Download KeyScribe-debug-latest.apk](https://github.com/diksprmn60-netizen/KeyScribe/releases/download/debug-latest/KeyScribe-debug-latest.apk) *(auto-published by Android CI on pushes to `main` or manual dispatch)*
+- **All GitHub Releases & Build Info**: [KeyScribe Releases](https://github.com/diksprmn60-netizen/KeyScribe/releases) · [CI Workflow Runs](https://github.com/diksprmn60-netizen/KeyScribe/actions/workflows/android-ci.yml)
+- **Package ID**: `com.aistudio.keyscribe.kvnqtx` · **Version**: `1.2.0-debug` (`versionCode` `3`)
+
+> Note: CI debug APKs are signed with an ephemeral debug key—uninstall any earlier CI debug build before installing a newer one.
+
+## Screenshots & features
+
+| Dynamic Island Floating Notch | Keyboard & Indonesian Nano Banana GIF Stickers |
+| :---: | :---: |
+| ![KeyScribe Dynamic Island Overlay](src/assets/images/screenshot_dynamic_island_1798857871354.jpg) | ![KeyScribe Keyboard & Stickers](src/assets/images/screenshot_keyboard_stickers_1798857873520.jpg) |
+| **Smart Scanner & Math Solver** | **Deck Settings, Swipe Gestures & Gen Z Dictionary** |
+| ![KeyScribe Scanner & Math Solver](src/assets/images/screenshot_scanner_math_1798857873688.jpg) | ![KeyScribe Settings & Sub-Pages](src/assets/images/screenshot_settings_subpages_1798857873625.jpg) |
+
 ## Progress & implemented features
 
 ### Keyboard & Personalization
